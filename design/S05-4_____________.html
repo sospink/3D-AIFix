@@ -1,0 +1,165 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>S05-4 导入流程 · 核对并创建 — RE:FORM</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="e4c4bd2987888aa3===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#EDB263',
+        'on-primary': '#211A12',
+        'primary-hover': '#F6C481',
+        'primary-container': '#342B20',
+        'background': '#141617',
+        'canvas': '#171A1C',
+        'surface': '#1C1F21',
+        'surface-raised': '#24282B',
+        'surface-hover': '#2C3135',
+        'border-subtle': '#33393E',
+        'border-control': '#69737C',
+        'text-primary': '#F0EEE9',
+        'text-secondary': '#BBC0C5',
+        'text-muted': '#929CA5',
+        'success': '#85D4AE',
+        'warning': '#F3C677',
+        'error': '#F28F85',
+        'info': '#8BC7E8',
+        'observed-geometry': '#D8D4CA',
+        'patch-geometry': '#EDB263',
+        'missing-boundary': '#F28F85',
+        'acquisition-data': '#8BC7E8',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'md': '10px',
+        'lg': '14px',
+        'pill': '999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'xxl': '32px',
+        'section': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'heading': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'caption': ['"Inter"', 'sans-serif'],
+        'technical': ['"JetBrains Mono"', 'sans-serif'],
+      },
+      fontSize: {
+        'display': ['36px', { lineHeight: '1.2', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'display-mobile': ['28px', { lineHeight: '1.25', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'title': ['24px', { lineHeight: '1.35', fontWeight: '600' }],
+        'heading': ['18px', { lineHeight: '1.4', fontWeight: '600' }],
+        'workspace-title': ['16px', { lineHeight: '1.4', fontWeight: '600' }],
+        'body': ['14px', { lineHeight: '1.6', fontWeight: '400' }],
+        'label': ['13px', { lineHeight: '1.5', fontWeight: '500' }],
+        'caption': ['12px', { lineHeight: '1.5', fontWeight: '400' }],
+        'technical': ['12px', { lineHeight: '1.6', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'panel-expand': '200ms',
+        'view-reset': '280ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-expand': '0ms',
+        'view-reset': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-expand': 'cubic-bezier(0.2, 0, 0, 1)',
+        'view-reset': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-text-primary font-body antialiased">
+  <div class="min-h-screen flex flex-col bg-background">
+    <header class="h-[56px] shrink-0 bg-surface border-b border-border-subtle px-xl flex items-center justify-between">
+      <div class="flex items-center gap-md">
+        <a href="../s05-import-3/S05_Import_3_Units.html" class="h-[32px] px-sm rounded-sm bg-surface-raised hover:bg-surface-hover border border-border-subtle text-text-secondary inline-flex items-center gap-xs font-label text-label">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_back</span>
+          <span>上一步</span>
+        </a>
+        <h1 data-design-text-token="workspace-title" class="font-heading text-workspace-title text-text-primary">导入模型 · 步骤 4 / 4 核对并创建</h1>
+      </div>
+
+      <div class="flex items-center gap-sm font-label text-label">
+        <a href="../s05-import-1/S05_Import_1_Source.html" class="px-sm py-xs rounded-sm text-success">1. 选择来源</a>
+        <span class="text-text-muted">→</span>
+        <a href="../s05-import-2/S05_Import_2_Files.html" class="px-sm py-xs rounded-sm text-success">2. 文件与资源</a>
+        <span class="text-text-muted">→</span>
+        <a href="../s05-import-3/S05_Import_3_Units.html" class="px-sm py-xs rounded-sm text-success">3. 单位与方向</a>
+        <span class="text-text-muted">→</span>
+        <span class="px-sm py-xs rounded-sm bg-primary-container border border-primary text-primary">4. 核对并创建</span>
+      </div>
+    </header>
+
+    <main class="flex-1 p-xxl max-w-4xl mx-auto w-full flex flex-col gap-xl">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-lg bg-surface p-lg rounded-md border border-border-subtle">
+        <div class="bg-canvas rounded-sm border border-border-subtle flex items-center justify-center p-md">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrD9lig3RjnJWNCeE0ndho_RwUeEbIn9gN4BXFkPMN_99MkuWvIexKgbO-R46TsIZ0-Jt-mHGcOnwEiBuj2aLqpXxyTvaqkRcuCudyYBDNbkBCHdCqodcifv7DstIGOmZcQjW30S3QYeuAVtDMUCmhhs3tw60BFCAt2lmjXwS8GyCIbRqN4jjC1Ysr2Tb8cCFh4RBQZ0fhPJRckEHVwvG9gtQuJCjLSq3qVyTfw6XwZ_BEi30uxvFIrCBSBf" alt="待创建资产预览" class="w-[180px] h-[180px] object-contain" data-stitch-original-src="6a111d3aaee0c783===../../images/pen_holder_damaged.jpg">
+        </div>
+        <div class="md:col-span-2 flex flex-col gap-md">
+          <label class="flex flex-col gap-xs">
+            <span data-design-text-token="label" class="font-label text-label text-text-secondary">资产名称</span>
+            <input type="text" value="桌面笔筒 · HOLDER-002" class="h-[40px] px-sm bg-background text-text-primary border border-border-control rounded-sm font-body text-body focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">
+          </label>
+
+          <div class="grid grid-cols-2 gap-md text-caption font-caption">
+            <div class="p-sm rounded-sm bg-background border border-border-subtle">
+              <div class="text-text-muted">所属项目</div>
+              <div class="text-text-primary font-label text-label">日用品修复验证</div>
+            </div>
+            <div class="p-sm rounded-sm bg-background border border-border-subtle">
+              <div class="text-text-muted">来源与设备</div>
+              <div class="text-text-primary font-label text-label">真实扫描 · MetroY Ultra</div>
+            </div>
+            <div class="p-sm rounded-sm bg-background border border-border-subtle">
+              <div class="text-text-muted">确认单位与尺寸</div>
+              <div class="text-text-primary font-technical text-technical">mm · 56.0 × 80.0 × 56.0</div>
+            </div>
+            <div class="p-sm rounded-sm bg-background border border-border-subtle">
+              <div class="text-text-muted">纹理状态</div>
+              <div class="text-warning font-label text-label">仅几何导入（缺 1 张贴图）</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between pt-md border-t border-border-subtle">
+        <a href="../s05-import-3/S05_Import_3_Units.html" class="h-[40px] px-md bg-surface-raised hover:bg-surface-hover border border-border-subtle rounded-sm font-label text-label text-text-primary inline-flex items-center">上一步</a>
+        <div class="flex items-center gap-sm">
+          <a href="../s04-assets/S04_Assets.html" class="h-[40px] px-md bg-surface-raised hover:bg-surface-hover border border-border-subtle rounded-sm font-label text-label text-text-primary inline-flex items-center">
+            仅保存资产
+          </a>
+          <a href="../s07-analysis/S07_Analysis.html" class="h-[40px] px-lg bg-primary hover:bg-primary-hover text-on-primary rounded-sm font-label text-label inline-flex items-center">
+            创建资产并分析
+          </a>
+        </div>
+      </div>
+    </main>
+  </div>
+
+
+</body></html>

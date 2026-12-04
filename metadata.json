@@ -1,0 +1,6 @@
+{
+  "name": "RE:FORM — 数字修复工作台",
+  "description": "面向三维网格模型资产的局部缺陷检测、方案规划、Agent 修复执行与双视口对比评审工作台。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

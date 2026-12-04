@@ -1,0 +1,192 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>S05-3 导入流程 · 单位与方向 — RE:FORM</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="e4c4bd2987888aa3===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#EDB263',
+        'on-primary': '#211A12',
+        'primary-hover': '#F6C481',
+        'primary-container': '#342B20',
+        'background': '#141617',
+        'canvas': '#171A1C',
+        'surface': '#1C1F21',
+        'surface-raised': '#24282B',
+        'surface-hover': '#2C3135',
+        'border-subtle': '#33393E',
+        'border-control': '#69737C',
+        'text-primary': '#F0EEE9',
+        'text-secondary': '#BBC0C5',
+        'text-muted': '#929CA5',
+        'success': '#85D4AE',
+        'warning': '#F3C677',
+        'error': '#F28F85',
+        'info': '#8BC7E8',
+        'observed-geometry': '#D8D4CA',
+        'patch-geometry': '#EDB263',
+        'missing-boundary': '#F28F85',
+        'acquisition-data': '#8BC7E8',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'md': '10px',
+        'lg': '14px',
+        'pill': '999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'xxl': '32px',
+        'section': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'heading': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'caption': ['"Inter"', 'sans-serif'],
+        'technical': ['"JetBrains Mono"', 'sans-serif'],
+      },
+      fontSize: {
+        'display': ['36px', { lineHeight: '1.2', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'display-mobile': ['28px', { lineHeight: '1.25', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'title': ['24px', { lineHeight: '1.35', fontWeight: '600' }],
+        'heading': ['18px', { lineHeight: '1.4', fontWeight: '600' }],
+        'workspace-title': ['16px', { lineHeight: '1.4', fontWeight: '600' }],
+        'body': ['14px', { lineHeight: '1.6', fontWeight: '400' }],
+        'label': ['13px', { lineHeight: '1.5', fontWeight: '500' }],
+        'caption': ['12px', { lineHeight: '1.5', fontWeight: '400' }],
+        'technical': ['12px', { lineHeight: '1.6', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'panel-expand': '200ms',
+        'view-reset': '280ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-expand': '0ms',
+        'view-reset': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-expand': 'cubic-bezier(0.2, 0, 0, 1)',
+        'view-reset': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-text-primary font-body antialiased">
+  <div class="min-h-screen flex flex-col bg-background">
+    <header class="h-[56px] shrink-0 bg-surface border-b border-border-subtle px-xl flex items-center justify-between">
+      <div class="flex items-center gap-md">
+        <a href="../s05-import-2/S05_Import_2_Files.html" class="h-[32px] px-sm rounded-sm bg-surface-raised hover:bg-surface-hover border border-border-subtle text-text-secondary inline-flex items-center gap-xs font-label text-label">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_back</span>
+          <span>上一步</span>
+        </a>
+        <h1 data-design-text-token="workspace-title" class="font-heading text-workspace-title text-text-primary">导入模型 · 步骤 3 / 4 单位与方向</h1>
+      </div>
+
+      <div class="flex items-center gap-sm font-label text-label">
+        <a href="../s05-import-1/S05_Import_1_Source.html" class="px-sm py-xs rounded-sm text-success">1. 选择来源</a>
+        <span class="text-text-muted">→</span>
+        <a href="../s05-import-2/S05_Import_2_Files.html" class="px-sm py-xs rounded-sm text-success">2. 文件与资源</a>
+        <span class="text-text-muted">→</span>
+        <span class="px-sm py-xs rounded-sm bg-primary-container border border-primary text-primary">3. 单位与方向</span>
+        <span class="text-text-muted">→</span>
+        <a href="../s05-import-4/S05_Import_4_Review.html" class="px-sm py-xs rounded-sm text-text-muted hover:text-text-primary">4. 核对并创建</a>
+      </div>
+    </header>
+
+    <div class="flex-1 flex min-h-0">
+      <!-- Center 3D Preview -->
+      <main class="flex-1 bg-canvas relative flex flex-col justify-between p-lg">
+        <div class="flex items-center justify-between">
+          <span class="px-sm py-xs rounded-sm bg-surface-raised border border-border-subtle font-technical text-technical text-text-primary">
+            原始声明单位：未知（需确认）
+          </span>
+          <span class="px-sm py-xs rounded-sm bg-surface-raised border border-border-subtle font-technical text-technical text-info">
+            规范化包围盒：56.0 × 56.0 × 80.0 mm
+          </span>
+        </div>
+
+        <div class="flex-1 flex items-center justify-center">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrD9lig3RjnJWNCeE0ndho_RwUeEbIn9gN4BXFkPMN_99MkuWvIexKgbO-R46TsIZ0-Jt-mHGcOnwEiBuj2aLqpXxyTvaqkRcuCudyYBDNbkBCHdCqodcifv7DstIGOmZcQjW30S3QYeuAVtDMUCmhhs3tw60BFCAt2lmjXwS8GyCIbRqN4jjC1Ysr2Tb8cCFh4RBQZ0fhPJRckEHVwvG9gtQuJCjLSq3qVyTfw6XwZ_BEi30uxvFIrCBSBf" alt="单位与朝向确认三维预览" class="w-[380px] h-[380px] object-contain rounded-md" data-stitch-original-src="6a111d3aaee0c783===../../images/pen_holder_damaged.jpg">
+        </div>
+
+        <div class="p-sm rounded-sm bg-surface-raised border border-border-subtle flex items-center justify-between">
+          <span data-design-text-token="caption" class="font-caption text-caption text-text-secondary">不通过更改单位偷偷缩放原始文件；工作版本将记录可逆变换。</span>
+          <span data-design-text-token="technical" class="font-technical text-technical text-text-muted">Y-Up · 正面朝向 +Z</span>
+        </div>
+      </main>
+
+      <!-- Right Unit & Axis Controls -->
+      <aside class="w-[360px] shrink-0 bg-surface border-l border-border-subtle p-lg flex flex-col justify-between gap-lg">
+        <div class="flex flex-col gap-lg">
+          <div class="p-md rounded-sm bg-background border border-warning flex items-start gap-sm">
+            <span class="material-symbols-outlined text-[18px] text-warning shrink-0" aria-hidden="true">straighten</span>
+            <p data-design-text-token="caption" class="font-caption text-caption text-warning">
+              输入文件未声明单位。请核对实际尺寸后确认，未知单位无法进入尺寸分析。
+            </p>
+          </div>
+
+          <div class="flex flex-col gap-xs">
+            <span data-design-text-token="label" class="font-label text-label text-text-secondary">模型单位</span>
+            <div class="grid grid-cols-3 gap-xs">
+              <button type="button" class="h-[40px] rounded-sm bg-primary-container border border-primary text-primary font-technical text-technical">mm（毫米）</button>
+              <button type="button" class="h-[40px] rounded-sm bg-background border border-border-control text-text-secondary hover:text-text-primary font-technical text-technical">cm（厘米）</button>
+              <button type="button" class="h-[40px] rounded-sm bg-background border border-border-control text-text-secondary hover:text-text-primary font-technical text-technical">m（米）</button>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-xs">
+            <span data-design-text-token="label" class="font-label text-label text-text-secondary">上方向轴（Up-Axis）</span>
+            <div class="grid grid-cols-2 gap-xs">
+              <button type="button" class="h-[40px] rounded-sm bg-primary-container border border-primary text-primary font-technical text-technical">Y-Up（默认）</button>
+              <button type="button" class="h-[40px] rounded-sm bg-background border border-border-control text-text-secondary hover:text-text-primary font-technical text-technical">Z-Up（旋转 -90°）</button>
+            </div>
+          </div>
+
+          <div class="p-md rounded-sm bg-background border border-border-subtle flex flex-col gap-xs">
+            <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">规范化尺寸核对</span>
+            <div class="flex justify-between font-technical text-technical">
+              <span class="text-text-secondary">X 宽度</span><span class="text-text-primary">56.0 mm</span>
+            </div>
+            <div class="flex justify-between font-technical text-technical">
+              <span class="text-text-secondary">Y 高度</span><span class="text-text-primary">80.0 mm</span>
+            </div>
+            <div class="flex justify-between font-technical text-technical">
+              <span class="text-text-secondary">Z 深度</span><span class="text-text-primary">56.0 mm</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-sm pt-md border-t border-border-subtle">
+          <a href="../s05-import-2/S05_Import_2_Files.html" class="h-[40px] px-md bg-surface-raised hover:bg-surface-hover border border-border-subtle rounded-sm font-label text-label text-text-primary inline-flex items-center">上一步</a>
+          <a href="../s05-import-4/S05_Import_4_Review.html" class="flex-1 h-[40px] px-md bg-primary hover:bg-primary-hover text-on-primary rounded-sm font-label text-label inline-flex items-center justify-center">
+            确认单位并下一步
+          </a>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+
+</body></html>

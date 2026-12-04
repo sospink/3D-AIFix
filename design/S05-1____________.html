@@ -1,0 +1,204 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>S05-1 导入流程 · 选择来源 — RE:FORM</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="e4c4bd2987888aa3===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#EDB263',
+        'on-primary': '#211A12',
+        'primary-hover': '#F6C481',
+        'primary-container': '#342B20',
+        'background': '#141617',
+        'canvas': '#171A1C',
+        'surface': '#1C1F21',
+        'surface-raised': '#24282B',
+        'surface-hover': '#2C3135',
+        'border-subtle': '#33393E',
+        'border-control': '#69737C',
+        'text-primary': '#F0EEE9',
+        'text-secondary': '#BBC0C5',
+        'text-muted': '#929CA5',
+        'success': '#85D4AE',
+        'warning': '#F3C677',
+        'error': '#F28F85',
+        'info': '#8BC7E8',
+        'observed-geometry': '#D8D4CA',
+        'patch-geometry': '#EDB263',
+        'missing-boundary': '#F28F85',
+        'acquisition-data': '#8BC7E8',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'md': '10px',
+        'lg': '14px',
+        'pill': '999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'xxl': '32px',
+        'section': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'heading': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'caption': ['"Inter"', 'sans-serif'],
+        'technical': ['"JetBrains Mono"', 'sans-serif'],
+      },
+      fontSize: {
+        'display': ['36px', { lineHeight: '1.2', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'display-mobile': ['28px', { lineHeight: '1.25', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'title': ['24px', { lineHeight: '1.35', fontWeight: '600' }],
+        'heading': ['18px', { lineHeight: '1.4', fontWeight: '600' }],
+        'workspace-title': ['16px', { lineHeight: '1.4', fontWeight: '600' }],
+        'body': ['14px', { lineHeight: '1.6', fontWeight: '400' }],
+        'label': ['13px', { lineHeight: '1.5', fontWeight: '500' }],
+        'caption': ['12px', { lineHeight: '1.5', fontWeight: '400' }],
+        'technical': ['12px', { lineHeight: '1.6', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'panel-expand': '200ms',
+        'view-reset': '280ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-expand': '0ms',
+        'view-reset': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-expand': 'cubic-bezier(0.2, 0, 0, 1)',
+        'view-reset': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-text-primary font-body antialiased">
+  <div class="min-h-screen flex flex-col bg-background">
+    <!-- Topbar with Back & Stepper -->
+    <header class="h-[56px] shrink-0 bg-surface border-b border-border-subtle px-xl flex items-center justify-between">
+      <div class="flex items-center gap-md">
+        <a href="../s04-assets/S04_Assets.html" class="h-[32px] px-sm rounded-sm bg-surface-raised hover:bg-surface-hover border border-border-subtle text-text-secondary inline-flex items-center gap-xs font-label text-label">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_back</span>
+          <span>返回资产库</span>
+        </a>
+        <h1 data-design-text-token="workspace-title" class="font-heading text-workspace-title text-text-primary">导入模型 · 步骤 1 / 4 选择来源</h1>
+      </div>
+
+      <div class="flex items-center gap-sm font-label text-label">
+        <span class="px-sm py-xs rounded-sm bg-primary-container border border-primary text-primary">1. 选择来源</span>
+        <span class="text-text-muted">→</span>
+        <a href="../s05-import-2/S05_Import_2_Files.html" class="px-sm py-xs rounded-sm text-text-muted hover:text-text-primary">2. 文件与资源</a>
+        <span class="text-text-muted">→</span>
+        <a href="../s05-import-3/S05_Import_3_Units.html" class="px-sm py-xs rounded-sm text-text-muted hover:text-text-primary">3. 单位与方向</a>
+        <span class="text-text-muted">→</span>
+        <a href="../s05-import-4/S05_Import_4_Review.html" class="px-sm py-xs rounded-sm text-text-muted hover:text-text-primary">4. 核对并创建</a>
+      </div>
+    </header>
+
+    <!-- Main 2-Column Wizard -->
+    <div class="flex-1 flex min-h-0">
+      <main class="flex-1 p-xxl overflow-y-auto flex flex-col gap-xl max-w-4xl">
+        <div class="p-md rounded-sm bg-surface border border-border-subtle flex items-center gap-sm">
+          <span class="material-symbols-outlined text-[18px] text-info" aria-hidden="true">info</span>
+          <span data-design-text-token="body" class="font-body text-body text-text-secondary">
+            请先在扫描软件中完成采集与导出，再将模型文件上传至平台。当前未直接连接硬件扫描仪。
+          </span>
+        </div>
+
+        <section class="flex flex-col gap-md">
+          <h2 data-design-text-token="heading" class="font-heading text-heading text-text-primary">接入方式</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+            <label class="p-lg rounded-md bg-primary-container border border-primary flex flex-col gap-xs cursor-pointer">
+              <div class="flex items-center justify-between">
+                <span data-design-text-token="label" class="font-label text-label text-primary">上传模型文件（推荐）</span>
+                <input type="radio" name="sourceMode" checked class="text-primary bg-background border-border-control focus:ring-primary">
+              </div>
+              <p data-design-text-token="caption" class="font-caption text-caption text-text-secondary">
+                支持 GLB、OBJ（含 MTL 与贴图）、STL 格式，单次可成组上传配套资源。
+              </p>
+            </label>
+
+            <div class="p-lg rounded-md bg-surface border border-border-subtle flex flex-col gap-xs">
+              <div class="flex items-center justify-between">
+                <span data-design-text-token="label" class="font-label text-label text-text-muted">从本机导出目录同步</span>
+                <span class="px-sm py-xs rounded-pill bg-background border border-border-subtle text-text-muted font-caption text-caption">后续能力</span>
+              </div>
+              <p data-design-text-token="caption" class="font-caption text-caption text-text-muted">
+                需先配置并授权本机同步服务后启用。前往「采集与接入」查看说明。
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section class="flex flex-col gap-md">
+          <h2 data-design-text-token="heading" class="font-heading text-heading text-text-primary">来源登记信息</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-md bg-surface p-lg rounded-md border border-border-subtle">
+            <label class="flex flex-col gap-xs">
+              <span data-design-text-token="label" class="font-label text-label text-text-secondary">所属项目</span>
+              <select class="h-[40px] px-sm bg-background text-text-primary border border-border-control rounded-sm font-body text-body focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">
+                <option>日用品修复验证</option>
+                <option>桌面容器结构测试</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-xs">
+              <span data-design-text-token="label" class="font-label text-label text-text-secondary">来源类型</span>
+              <select class="h-[40px] px-sm bg-background text-text-primary border border-border-control rounded-sm font-body text-body focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">
+                <option>真实扫描</option>
+                <option>合成验证</option>
+                <option>本地导入</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-xs">
+              <span data-design-text-token="label" class="font-label text-label text-text-secondary">采集设备（可选）</span>
+              <input type="text" value="MetroY Ultra" class="h-[40px] px-sm bg-background text-text-primary border border-border-control rounded-sm font-body text-body focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">
+            </label>
+            <label class="flex flex-col gap-xs">
+              <span data-design-text-token="label" class="font-label text-label text-text-secondary">来源软件 / 操作员</span>
+              <input type="text" value="原厂扫描软件 · 林工" class="h-[40px] px-sm bg-background text-text-primary border border-border-control rounded-sm font-body text-body focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">
+            </label>
+          </div>
+        </section>
+
+        <div class="flex items-center justify-end gap-sm pt-md border-t border-border-subtle">
+          <a href="../s05-import-2/S05_Import_2_Files.html" class="h-[40px] px-lg bg-primary hover:bg-primary-hover text-on-primary rounded-sm font-label text-label inline-flex items-center justify-center transition-colors duration-state-change">
+            下一步：选择文件与资源
+          </a>
+        </div>
+      </main>
+
+      <!-- Right Summary Sidebar -->
+      <aside class="w-[320px] shrink-0 bg-surface border-l border-border-subtle p-lg flex flex-col gap-md">
+        <span data-design-text-token="label" class="font-label text-label text-text-primary">导入摘要</span>
+        <div class="p-md rounded-sm bg-background border border-border-subtle flex flex-col gap-sm text-caption font-caption">
+          <div class="flex justify-between"><span class="text-text-muted">接入方式</span><span class="text-text-primary">上传模型文件</span></div>
+          <div class="flex justify-between"><span class="text-text-muted">目标项目</span><span class="text-text-primary">日用品修复验证</span></div>
+          <div class="flex justify-between"><span class="text-text-muted">来源设备</span><span class="text-text-primary">MetroY Ultra</span></div>
+          <div class="flex justify-between"><span class="text-text-muted">文件清单</span><span class="text-text-muted">待下一步选择</span></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+
+</body></html>

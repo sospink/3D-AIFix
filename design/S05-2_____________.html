@@ -1,0 +1,212 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>S05-2 导入流程 · 文件与资源 — RE:FORM</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="e4c4bd2987888aa3===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#EDB263',
+        'on-primary': '#211A12',
+        'primary-hover': '#F6C481',
+        'primary-container': '#342B20',
+        'background': '#141617',
+        'canvas': '#171A1C',
+        'surface': '#1C1F21',
+        'surface-raised': '#24282B',
+        'surface-hover': '#2C3135',
+        'border-subtle': '#33393E',
+        'border-control': '#69737C',
+        'text-primary': '#F0EEE9',
+        'text-secondary': '#BBC0C5',
+        'text-muted': '#929CA5',
+        'success': '#85D4AE',
+        'warning': '#F3C677',
+        'error': '#F28F85',
+        'info': '#8BC7E8',
+        'observed-geometry': '#D8D4CA',
+        'patch-geometry': '#EDB263',
+        'missing-boundary': '#F28F85',
+        'acquisition-data': '#8BC7E8',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'md': '10px',
+        'lg': '14px',
+        'pill': '999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'xxl': '32px',
+        'section': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'heading': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'caption': ['"Inter"', 'sans-serif'],
+        'technical': ['"JetBrains Mono"', 'sans-serif'],
+      },
+      fontSize: {
+        'display': ['36px', { lineHeight: '1.2', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'display-mobile': ['28px', { lineHeight: '1.25', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'title': ['24px', { lineHeight: '1.35', fontWeight: '600' }],
+        'heading': ['18px', { lineHeight: '1.4', fontWeight: '600' }],
+        'workspace-title': ['16px', { lineHeight: '1.4', fontWeight: '600' }],
+        'body': ['14px', { lineHeight: '1.6', fontWeight: '400' }],
+        'label': ['13px', { lineHeight: '1.5', fontWeight: '500' }],
+        'caption': ['12px', { lineHeight: '1.5', fontWeight: '400' }],
+        'technical': ['12px', { lineHeight: '1.6', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'panel-expand': '200ms',
+        'view-reset': '280ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-expand': '0ms',
+        'view-reset': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-expand': 'cubic-bezier(0.2, 0, 0, 1)',
+        'view-reset': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-text-primary font-body antialiased">
+  <div class="min-h-screen flex flex-col bg-background">
+    <header class="h-[56px] shrink-0 bg-surface border-b border-border-subtle px-xl flex items-center justify-between">
+      <div class="flex items-center gap-md">
+        <a href="../s05-import-1/S05_Import_1_Source.html" class="h-[32px] px-sm rounded-sm bg-surface-raised hover:bg-surface-hover border border-border-subtle text-text-secondary inline-flex items-center gap-xs font-label text-label">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_back</span>
+          <span>上一步</span>
+        </a>
+        <h1 data-design-text-token="workspace-title" class="font-heading text-workspace-title text-text-primary">导入模型 · 步骤 2 / 4 文件与资源</h1>
+      </div>
+
+      <div class="flex items-center gap-sm font-label text-label">
+        <a href="../s05-import-1/S05_Import_1_Source.html" class="px-sm py-xs rounded-sm text-success">1. 选择来源</a>
+        <span class="text-text-muted">→</span>
+        <span class="px-sm py-xs rounded-sm bg-primary-container border border-primary text-primary">2. 文件与资源</span>
+        <span class="text-text-muted">→</span>
+        <a href="../s05-import-3/S05_Import_3_Units.html" class="px-sm py-xs rounded-sm text-text-muted hover:text-text-primary">3. 单位与方向</a>
+        <span class="text-text-muted">→</span>
+        <a href="../s05-import-4/S05_Import_4_Review.html" class="px-sm py-xs rounded-sm text-text-muted hover:text-text-primary">4. 核对并创建</a>
+      </div>
+    </header>
+
+    <div class="flex-1 flex min-h-0">
+      <main class="flex-1 p-xxl overflow-y-auto flex flex-col gap-xl max-w-4xl">
+        <!-- Upload Dropzone -->
+        <div class="p-xl rounded-md bg-surface border border-dashed border-border-control flex flex-col items-center gap-sm text-center">
+          <span class="material-symbols-outlined text-[28px] text-primary" aria-hidden="true">cloud_upload</span>
+          <div data-design-text-token="label" class="font-label text-label text-text-primary">拖拽模型与配套材质文件到此处，或点击选择</div>
+          <p data-design-text-token="caption" class="font-caption text-caption text-text-muted">
+            GLB 为优先预览交付格式；OBJ 需成组上传 MTL 与贴图；STL 无纹理且需确认单位。
+          </p>
+        </div>
+
+        <!-- Missing Resource Alert -->
+        <div class="p-md rounded-sm bg-surface border border-error flex items-start justify-between gap-md">
+          <div class="flex items-start gap-sm">
+            <span class="material-symbols-outlined text-[18px] text-error shrink-0" aria-hidden="true">warning</span>
+            <div class="flex flex-col gap-xs">
+              <span data-design-text-token="label" class="font-label text-label text-error">缺少贴图资源：holder_albedo.png</span>
+              <span data-design-text-token="caption" class="font-caption text-caption text-text-secondary">
+                已保留主模型与 MTL 文件，可补充缺失贴图或确认仅几何导入。
+              </span>
+            </div>
+          </div>
+          <button type="button" class="h-[32px] px-sm rounded-sm bg-surface-raised hover:bg-surface-hover border border-border-control text-text-primary font-label text-label shrink-0">
+            补充贴图
+          </button>
+        </div>
+
+        <!-- Grouped File List -->
+        <section class="flex flex-col gap-sm">
+          <h2 data-design-text-token="heading" class="font-heading text-heading text-text-primary">已校验文件角色</h2>
+          <div class="bg-surface border border-border-subtle rounded-md divide-y divide-border-subtle">
+            <div class="p-md flex items-center justify-between">
+              <div class="flex items-center gap-md">
+                <span class="px-sm py-xs rounded-sm bg-background border border-border-subtle font-caption text-caption text-text-secondary">主模型</span>
+                <div>
+                  <div data-design-text-token="technical" class="font-technical text-technical text-text-primary">holder_002_raw.obj</div>
+                  <div data-design-text-token="caption" class="font-caption text-caption text-text-muted">14.8 MB · 网格完整性校验通过</div>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-xs text-success font-caption text-caption">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check_circle</span>
+                <span>已就绪</span>
+              </span>
+            </div>
+
+            <div class="p-md flex items-center justify-between">
+              <div class="flex items-center gap-md">
+                <span class="px-sm py-xs rounded-sm bg-background border border-border-subtle font-caption text-caption text-text-secondary">材质库</span>
+                <div>
+                  <div data-design-text-token="technical" class="font-technical text-technical text-text-primary">holder_002_raw.mtl</div>
+                  <div data-design-text-token="caption" class="font-caption text-caption text-text-muted">4 KB · 引用 1 张贴图</div>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-xs text-success font-caption text-caption">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check_circle</span>
+                <span>已就绪</span>
+              </span>
+            </div>
+
+            <div class="p-md flex items-center justify-between">
+              <div class="flex items-center gap-md">
+                <span class="px-sm py-xs rounded-sm bg-background border border-border-subtle font-caption text-caption text-error">贴图</span>
+                <div>
+                  <div data-design-text-token="technical" class="font-technical text-technical text-error">holder_albedo.png</div>
+                  <div data-design-text-token="caption" class="font-caption text-caption text-text-muted">MTL 声明但未上传</div>
+                </div>
+              </div>
+              <button type="button" class="h-[32px] px-sm rounded-sm bg-surface-raised hover:bg-surface-hover border border-border-control text-text-primary font-label text-label">
+                重试上传
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <div class="flex items-center justify-between pt-md border-t border-border-subtle">
+          <a href="../s05-import-1/S05_Import_1_Source.html" class="h-[40px] px-md bg-surface-raised hover:bg-surface-hover border border-border-subtle rounded-sm font-label text-label text-text-primary inline-flex items-center">上一步</a>
+          <a href="../s05-import-3/S05_Import_3_Units.html" class="h-[40px] px-lg bg-primary hover:bg-primary-hover text-on-primary rounded-sm font-label text-label inline-flex items-center">
+            仅几何继续 · 单位与方向
+          </a>
+        </div>
+      </main>
+
+      <aside class="w-[320px] shrink-0 bg-surface border-l border-border-subtle p-lg flex flex-col gap-md">
+        <span data-design-text-token="label" class="font-label text-label text-text-primary">资源状态</span>
+        <div class="p-md rounded-sm bg-background border border-border-subtle flex flex-col gap-sm text-caption font-caption">
+          <div class="flex justify-between"><span class="text-text-muted">主模型</span><span class="text-success">OBJ 已就绪</span></div>
+          <div class="flex justify-between"><span class="text-text-muted">材质与贴图</span><span class="text-error">缺 1 项贴图</span></div>
+          <div class="flex justify-between"><span class="text-text-muted">PLY / 点云</span><span class="text-text-muted">适配器未启用</span></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+
+</body></html>

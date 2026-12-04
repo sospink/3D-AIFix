@@ -1,0 +1,470 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>S08 修复工作台 · 方案编辑 — RE:FORM</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="e4c4bd2987888aa3===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#EDB263',
+        'on-primary': '#211A12',
+        'primary-hover': '#F6C481',
+        'primary-container': '#342B20',
+        'background': '#141617',
+        'canvas': '#171A1C',
+        'surface': '#1C1F21',
+        'surface-raised': '#24282B',
+        'surface-hover': '#2C3135',
+        'border-subtle': '#33393E',
+        'border-control': '#69737C',
+        'text-primary': '#F0EEE9',
+        'text-secondary': '#BBC0C5',
+        'text-muted': '#929CA5',
+        'success': '#85D4AE',
+        'warning': '#F3C677',
+        'error': '#F28F85',
+        'info': '#8BC7E8',
+        'observed-geometry': '#D8D4CA',
+        'patch-geometry': '#EDB263',
+        'missing-boundary': '#F28F85',
+        'acquisition-data': '#8BC7E8',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'md': '10px',
+        'lg': '14px',
+        'pill': '999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'xxl': '32px',
+        'section': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'heading': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'caption': ['"Inter"', 'sans-serif'],
+        'technical': ['"JetBrains Mono"', 'sans-serif'],
+      },
+      fontSize: {
+        'display': ['36px', { lineHeight: '1.2', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'display-mobile': ['28px', { lineHeight: '1.25', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'title': ['24px', { lineHeight: '1.35', fontWeight: '600' }],
+        'heading': ['18px', { lineHeight: '1.4', fontWeight: '600' }],
+        'workspace-title': ['16px', { lineHeight: '1.4', fontWeight: '600' }],
+        'body': ['14px', { lineHeight: '1.6', fontWeight: '400' }],
+        'label': ['13px', { lineHeight: '1.5', fontWeight: '500' }],
+        'caption': ['12px', { lineHeight: '1.5', fontWeight: '400' }],
+        'technical': ['12px', { lineHeight: '1.6', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'panel-expand': '200ms',
+        'view-reset': '280ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-expand': '0ms',
+        'view-reset': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-expand': 'cubic-bezier(0.2, 0, 0, 1)',
+        'view-reset': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-text-primary font-body antialiased selection:bg-primary selection:text-on-primary">
+  <div class="min-h-screen flex bg-background">
+
+    <!-- 64px Left Navigation Rail -->
+    <aside class="w-[64px] shrink-0 bg-background border-r border-border-subtle flex flex-col justify-between items-center py-md">
+      <div class="flex flex-col items-center gap-lg">
+        <a href="../s01-overview/S01_Overview.html" title="RE:FORM 工作概览" aria-label="RE:FORM 工作概览" class="w-[40px] h-[40px] rounded-sm bg-surface-raised border border-border-subtle flex items-center justify-center text-primary font-heading text-caption font-semibold tracking-tight">
+          R:F
+        </a>
+        <nav aria-label="主导航" class="flex flex-col items-center gap-sm">
+          <a href="../s01-overview/S01_Overview.html" title="工作概览 (S01)" aria-label="工作概览" class="w-[40px] h-[40px] rounded-sm text-text-muted hover:text-text-primary hover:bg-surface-hover flex items-center justify-center transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
+          </a>
+          <a href="../s02-projects/S02_Projects.html" title="项目 (S02)" aria-label="项目" class="w-[40px] h-[40px] rounded-sm text-text-muted hover:text-text-primary hover:bg-surface-hover flex items-center justify-center transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">folder_open</span>
+          </a>
+          <a href="../s04-assets/S04_Assets.html" title="资产库 (S04)" aria-label="资产库" class="w-[40px] h-[40px] rounded-sm bg-primary-container text-primary border border-primary/40 flex items-center justify-center transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">view_in_ar</span>
+          </a>
+          <a href="../s14-runs/S14_Runs.html" title="修复任务 (S14)" aria-label="修复任务" class="w-[40px] h-[40px] rounded-sm text-text-muted hover:text-text-primary hover:bg-surface-hover flex items-center justify-center transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">precision_manufacturing</span>
+          </a>
+          <a href="../s13-archives/S13_Archives.html" title="归档中心 (S13)" aria-label="归档中心" class="w-[40px] h-[40px] rounded-sm text-text-muted hover:text-text-primary hover:bg-surface-hover flex items-center justify-center transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">inventory_2</span>
+          </a>
+          <a href="../s15-sources/S15_Sources.html" title="采集与接入 (S15)" aria-label="采集与接入" class="w-[40px] h-[40px] rounded-sm text-text-muted hover:text-text-primary hover:bg-surface-hover flex items-center justify-center transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">cable</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="flex flex-col items-center gap-sm">
+        <button type="button" title="相机与操作帮助" aria-label="相机与操作帮助" class="w-[40px] h-[40px] rounded-sm text-text-muted hover:text-text-primary hover:bg-surface-hover flex items-center justify-center transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">help</span>
+        </button>
+        <a href="../s17-resources/S17_Resources.html" title="系统设置 (S16-S18)" aria-label="系统设置" class="w-[40px] h-[40px] rounded-sm text-text-muted hover:text-text-primary hover:bg-surface-hover flex items-center justify-center transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
+        </a>
+        <div title="林工 · 操作员" class="w-[36px] h-[36px] rounded-pill bg-surface-raised border border-border-control flex items-center justify-center text-caption font-label text-text-primary">
+          林
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Column -->
+    <div class="flex-1 min-w-0 flex flex-col min-h-screen">
+
+      <!-- 56px Context Topbar -->
+      <header class="h-[56px] shrink-0 bg-surface border-b border-border-subtle px-lg flex items-center justify-between gap-md">
+        <div class="flex items-center gap-md min-w-0">
+          <span data-design-text-token="label" class="font-label text-label text-text-muted">RE:FORM</span>
+          <span class="text-border-control">/</span>
+          <span data-design-text-token="label" class="font-label text-label text-text-secondary">日用品修复验证</span>
+          <span class="text-border-control">/</span>
+          <h1 data-design-text-token="workspace-title" class="font-heading text-workspace-title text-text-primary">桌面笔筒 · HOLDER-002</h1>
+          <span class="inline-flex items-center gap-xs px-sm py-xs rounded-pill bg-surface-raised border border-border-subtle text-info font-caption text-caption">
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">science</span>
+            <span data-design-text-token="caption">合成验证</span>
+          </span>
+          <span class="inline-flex items-center px-sm py-xs rounded-sm bg-background border border-border-subtle text-text-secondary font-technical text-technical">
+            输入 v02
+          </span>
+          <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">已保存 · 18:15</span>
+        </div>
+
+        <div class="flex items-center gap-sm shrink-0">
+          <div class="inline-flex items-center p-xs bg-background rounded-sm border border-border-subtle gap-xs">
+            <span class="px-sm py-xs rounded-xs bg-surface-raised text-text-primary font-label text-label">S08 方案工作台</span>
+            <a href="../s09-run-detail/S09_RunDetail.html" class="px-sm py-xs rounded-xs text-text-muted hover:text-text-primary font-label text-label transition-colors duration-state-change">S09 执行详情</a>
+            <a href="../s10-compare/S10_Compare.html" class="px-sm py-xs rounded-xs text-text-muted hover:text-text-primary font-label text-label transition-colors duration-state-change">S10 候选评审</a>
+          </div>
+          <button type="button" aria-label="打开命令面板" class="h-[36px] px-sm bg-background hover:bg-surface-hover border border-border-subtle rounded-sm text-text-secondary font-technical text-technical inline-flex items-center gap-xs transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">search</span>
+            <span>⌘K</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Middle Area: Asset Context + 3D Canvas + Agent Inspector -->
+      <div class="flex-1 min-h-0 flex">
+
+        <!-- 224px Collapsible Asset Sidebar -->
+        <aside class="w-[224px] shrink-0 bg-surface border-r border-border-subtle flex flex-col justify-between p-md gap-lg">
+          <div class="flex flex-col gap-md">
+            <div class="flex items-center justify-between">
+              <span data-design-text-token="label" class="font-label text-label text-text-primary">资产上下文</span>
+              <button type="button" title="折叠资产栏" aria-label="折叠资产栏" class="w-[28px] h-[28px] rounded-xs hover:bg-surface-hover text-text-muted hover:text-text-primary flex items-center justify-center">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_left</span>
+              </button>
+            </div>
+
+            <div class="p-sm rounded-sm bg-background border border-border-subtle flex flex-col gap-xs">
+              <div class="flex items-center justify-between">
+                <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">外径 × 高度</span>
+                <span data-design-text-token="technical" class="font-technical text-technical text-text-primary tabular-nums">56 × 80 mm</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">待修复边界</span>
+                <span data-design-text-token="technical" class="font-technical text-technical text-error tabular-nums">90 条边</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">单位状态</span>
+                <span data-design-text-token="caption" class="font-caption text-caption text-success">已确认 (mm)</span>
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-xs">
+              <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">模型区域与边界</span>
+              <button type="button" class="w-full text-left p-sm rounded-sm bg-primary-container border border-primary flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span data-design-text-token="label" class="font-label text-label text-primary">区域 R-01</span>
+                  <span data-design-text-token="technical" class="font-technical text-technical text-error">B-01</span>
+                </div>
+                <span data-design-text-token="caption" class="font-caption text-caption text-text-secondary">上缘侧壁局部缺失</span>
+              </button>
+
+              <div class="p-sm rounded-sm bg-background border border-border-subtle flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span data-design-text-token="label" class="font-label text-label text-text-secondary">自然开口 O-01</span>
+                  <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">已排除</span>
+                </div>
+                <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">笔筒顶部功能开口</span>
+              </div>
+
+              <div class="p-sm rounded-sm bg-background border border-border-subtle flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span data-design-text-token="label" class="font-label text-label text-text-secondary">底座 F-01</span>
+                  <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">已保护</span>
+                </div>
+                <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">保持原始底面不变</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-md border-t border-border-subtle flex flex-col gap-xs">
+            <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">说明</span>
+            <p data-design-text-token="caption" class="font-caption text-caption text-text-secondary leading-relaxed">
+              当前为静态工作台设计稿，三维交互与后端计算在正式工程中接入。
+            </p>
+          </div>
+        </aside>
+
+        <!-- Central 3D Model Viewport -->
+        <main class="flex-1 min-w-0 bg-canvas relative flex flex-col justify-between p-lg">
+          <!-- Top Viewport HUD -->
+          <div class="flex items-start justify-between gap-md z-10">
+            <div class="bg-surface-raised/90 border border-border-subtle rounded-sm px-md py-sm flex flex-wrap items-center gap-md">
+              <div class="flex items-center gap-xs">
+                <span class="w-[8px] h-[8px] rounded-xs bg-observed-geometry inline-block"></span>
+                <span data-design-text-token="caption" class="font-caption text-caption text-text-secondary">保留区域</span>
+              </div>
+              <div class="flex items-center gap-xs">
+                <span class="w-[8px] h-[8px] rounded-xs border border-dashed border-missing-boundary inline-block"></span>
+                <span data-design-text-token="caption" class="font-caption text-caption text-error">问题边界 B-01</span>
+              </div>
+              <div class="flex items-center gap-xs">
+                <span class="w-[8px] h-[8px] rounded-xs bg-patch-geometry inline-block"></span>
+                <span data-design-text-token="caption" class="font-caption text-caption text-primary">新增补片 · 方案预览</span>
+              </div>
+            </div>
+
+            <div class="bg-surface-raised/90 border border-border-subtle rounded-sm px-md py-sm flex items-center gap-sm">
+              <span class="material-symbols-outlined text-[16px] text-warning" aria-hidden="true">visibility</span>
+              <span data-design-text-token="caption" class="font-caption text-caption text-warning">方案预览（未执行）</span>
+            </div>
+          </div>
+
+          <!-- Center 3D Pen Holder Visual -->
+          <div class="flex-1 flex items-center justify-center relative my-sm">
+            <div class="relative w-[420px] h-[420px] flex items-center justify-center">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrD9lig3RjnJWNCeE0ndho_RwUeEbIn9gN4BXFkPMN_99MkuWvIexKgbO-R46TsIZ0-Jt-mHGcOnwEiBuj2aLqpXxyTvaqkRcuCudyYBDNbkBCHdCqodcifv7DstIGOmZcQjW30S3QYeuAVtDMUCmhhs3tw60BFCAt2lmjXwS8GyCIbRqN4jjC1Ysr2Tb8cCFh4RBQZ0fhPJRckEHVwvG9gtQuJCjLSq3qVyTfw6XwZ_BEi30uxvFIrCBSBf" alt="桌面笔筒 HOLDER-002 三维模型，外径 56mm 高 80mm，上缘侧壁局部残缺" class="w-full h-full object-contain rounded-md" data-stitch-original-src="6a111d3aaee0c783===../../images/pen_holder_damaged.jpg">
+              <!-- Overlay SVG for Coral Boundary B-01 & Amber Patch Preview -->
+              <svg viewBox="0 0 420 420" class="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true">
+                <!-- Amber semi-transparent cylindrical patch preview over missing chip -->
+                <path d="M 244 128 Q 268 122 288 118 L 288 152 Q 268 166 254 150 Z" fill="#EDB263" fill-opacity="0.38" stroke="#EDB263" stroke-width="2"></path>
+                <!-- Coral dashed boundary B-01 -->
+                <path d="M 244 128 L 254 150 L 266 164 L 288 152 L 288 118" fill="none" stroke="#F28F85" stroke-width="2" stroke-dasharray="4 3"></path>
+                <!-- Callout pointer to R-01 -->
+                <line x1="274" y1="136" x2="332" y2="96" stroke="#EDB263" stroke-width="1.2"></line>
+                <circle cx="274" cy="136" r="3" fill="#EDB263"></circle>
+              </svg>
+              <!-- HTML Callout Label -->
+              <div class="absolute top-[72px] right-[8px] bg-surface-raised border border-primary/60 rounded-sm px-sm py-xs pointer-events-none">
+                <div data-design-text-token="technical" class="font-technical text-technical text-primary">区域 R-01 · 方案预览</div>
+                <div data-design-text-token="caption" class="font-caption text-caption text-text-secondary">圆柱曲面拟合 · B-01</div>
+              </div>
+              <!-- Dimension Callout -->
+              <div class="absolute bottom-[16px] left-[24px] bg-surface-raised/90 border border-border-subtle rounded-sm px-sm py-xs pointer-events-none">
+                <span data-design-text-token="technical" class="font-technical text-technical text-info tabular-nums">Ø 56.0 mm × H 80.0 mm</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Viewport Toolbar & Axis -->
+          <div class="flex items-end justify-between gap-md z-10">
+            <div class="bg-surface-raised border border-border-subtle rounded-sm p-xs flex items-center gap-xs">
+              <button type="button" title="查看与旋转" class="h-[36px] px-sm rounded-xs hover:bg-surface-hover text-text-secondary hover:text-text-primary inline-flex items-center gap-xs font-label text-label">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">pan_tool</span>
+                <span data-design-text-token="label">查看</span>
+              </button>
+              <button type="button" title="区域选择" class="h-[36px] px-sm rounded-xs bg-primary-container text-primary border border-primary/50 inline-flex items-center gap-xs font-label text-label">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">select_all</span>
+                <span data-design-text-token="label">区域选择</span>
+              </button>
+              <button type="button" title="框选边界" class="h-[36px] px-sm rounded-xs hover:bg-surface-hover text-text-secondary hover:text-text-primary inline-flex items-center gap-xs font-label text-label">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">crop_free</span>
+                <span data-design-text-token="label">框选</span>
+              </button>
+              <button type="button" title="线框显示" class="h-[36px] px-sm rounded-xs hover:bg-surface-hover text-text-secondary hover:text-text-primary inline-flex items-center gap-xs font-label text-label">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">grid_on</span>
+                <span data-design-text-token="label">线框</span>
+              </button>
+              <button type="button" title="尺度测量" class="h-[36px] px-sm rounded-xs hover:bg-surface-hover text-text-secondary hover:text-text-primary inline-flex items-center gap-xs font-label text-label">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">straighten</span>
+                <span data-design-text-token="label">测量</span>
+              </button>
+              <button type="button" title="复位相机" class="h-[36px] px-sm rounded-xs hover:bg-surface-hover text-text-secondary hover:text-text-primary inline-flex items-center gap-xs font-label text-label">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">center_focus_strong</span>
+                <span data-design-text-token="label">复位</span>
+              </button>
+            </div>
+
+            <div class="bg-surface-raised/90 border border-border-subtle rounded-sm px-sm py-xs flex items-center gap-sm font-technical text-technical">
+              <span class="text-error">X</span>
+              <span class="text-success">Y</span>
+              <span class="text-info">Z</span>
+            </div>
+          </div>
+        </main>
+
+        <!-- 360px Right Agent Inspector -->
+        <aside class="w-[360px] shrink-0 bg-surface border-l border-border-subtle flex flex-col min-h-0">
+          <!-- Fixed Inspector Header Tabs -->
+          <div class="px-lg pt-md border-b border-border-subtle shrink-0">
+            <div role="tablist" aria-label="Agent 检查器" class="flex items-center gap-lg">
+              <button role="tab" aria-selected="true" class="h-[40px] border-b-2 border-primary text-text-primary font-label text-label">
+                <span data-design-text-token="label">方案</span>
+              </button>
+              <a href="../s09-run-detail/S09_RunDetail.html" role="tab" aria-selected="false" class="h-[40px] border-b-2 border-transparent text-text-muted hover:text-text-secondary font-label text-label inline-flex items-center">
+                <span data-design-text-token="label">执行</span>
+              </a>
+              <a href="../s10-compare/S10_Compare.html" role="tab" aria-selected="false" class="h-[40px] border-b-2 border-transparent text-text-muted hover:text-text-secondary font-label text-label inline-flex items-center">
+                <span data-design-text-token="label">检查</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Scrollable Plan Content -->
+          <div class="flex-1 overflow-y-auto p-lg flex flex-col gap-md">
+            <!-- Context Summary -->
+            <div class="p-md rounded-sm bg-background border border-border-subtle flex flex-col gap-xs">
+              <div class="flex items-center justify-between">
+                <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">当前绑定上下文</span>
+                <span data-design-text-token="caption" class="font-caption text-caption text-primary">方案待确认</span>
+              </div>
+              <div data-design-text-token="technical" class="font-technical text-technical text-text-primary">
+                HOLDER-002 · 输入 v02 · 区域 R-01
+              </div>
+            </div>
+
+            <!-- Repair Goal -->
+            <div class="flex flex-col gap-xs">
+              <label data-design-text-token="label" class="font-label text-label text-text-secondary">修复目标</label>
+              <textarea rows="2" class="w-full p-sm bg-background text-text-primary border border-border-control rounded-sm font-body text-body focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">补齐笔筒侧壁缺失，保持现有外径和开口，不修改底座。</textarea>
+            </div>
+
+            <!-- References & Constraints -->
+            <div class="flex flex-col gap-xs">
+              <span data-design-text-token="label" class="font-label text-label text-text-secondary">参考与约束</span>
+              <div class="p-sm rounded-sm bg-background border border-border-subtle flex flex-col gap-sm">
+                <div class="flex items-center justify-between">
+                  <span data-design-text-token="caption" class="font-caption text-caption text-text-secondary">参考：圆柱容器尺寸约束 (56×80mm)</span>
+                  <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">内部先验</span>
+                </div>
+                <label class="flex items-center gap-sm text-label font-label text-text-primary">
+                  <input type="checkbox" checked class="rounded-xs bg-surface border-border-control text-primary focus:ring-primary">
+                  <span>保护保留区域（目标约束）</span>
+                </label>
+                <label class="flex items-center gap-sm text-label font-label text-text-primary">
+                  <input type="checkbox" checked class="rounded-xs bg-surface border-border-control text-primary focus:ring-primary">
+                  <span>保留自然开口 O-01 与底座 F-01</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Structured Agent Plan -->
+            <div class="p-md rounded-md bg-surface-raised border border-border-subtle flex flex-col gap-sm">
+              <div class="flex items-center justify-between">
+                <span data-design-text-token="label" class="font-label text-label text-primary">修复 Agent 方案 · p03</span>
+                <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">圆柱曲面补全</span>
+              </div>
+
+              <div class="flex flex-col gap-xs">
+                <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">方法与依据</span>
+                <p data-design-text-token="body" class="font-body text-body text-text-primary">
+                  保留侧壁曲率稳定且开口边缘连续，拟合外径 56mm 圆柱面补全区域 R-01 缺损。
+                </p>
+              </div>
+
+              <div class="flex flex-col gap-xs pt-xs border-t border-border-subtle">
+                <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">待确认假设</span>
+                <p data-design-text-token="caption" class="font-caption text-caption text-warning">
+                  本方案假设缺失侧与保留侧壁厚一致，且缺损处无额外凸起结构。
+                </p>
+              </div>
+
+              <div class="flex flex-col gap-xs pt-xs border-t border-border-subtle">
+                <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">执行资源与数据去向</span>
+                <div class="flex items-center justify-between">
+                  <span data-design-text-token="caption" class="font-caption text-caption text-text-secondary">执行位置</span>
+                  <span data-design-text-token="caption" class="font-caption text-caption text-text-primary">本地 CPU 几何计算</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span data-design-text-token="caption" class="font-caption text-caption text-text-secondary">数据去向</span>
+                  <span data-design-text-token="caption" class="font-caption text-caption text-success">不上传云端</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span data-design-text-token="caption" class="font-caption text-caption text-text-secondary">耗时 / 费用</span>
+                  <span data-design-text-token="technical" class="font-technical text-technical text-text-muted">待估算</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Fixed Inspector Footer Actions -->
+          <div class="p-lg border-t border-border-subtle bg-surface flex items-center gap-sm shrink-0">
+            <a href="../s09-run-detail/S09_RunDetail.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="flex-1 h-[40px] px-md bg-primary hover:bg-primary-hover text-on-primary rounded-sm font-label text-label inline-flex items-center justify-center transition-colors duration-state-change">
+              <span data-design-text-token="label">确认并执行</span>
+            </a>
+            <button type="button" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="h-[40px] px-md bg-surface-raised hover:bg-surface-hover text-text-primary border border-border-subtle rounded-sm font-label text-label inline-flex items-center justify-center transition-colors duration-state-change">
+              <span data-design-text-token="label">另存版本</span>
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      <!-- 72px Version Rail -->
+      <div class="h-[72px] shrink-0 bg-surface border-t border-border-subtle px-lg flex items-center justify-between gap-lg">
+        <div class="flex items-center gap-md">
+          <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">版本轨道</span>
+          <div class="flex items-center gap-sm">
+            <div class="px-md py-xs rounded-sm bg-background border border-border-subtle flex flex-col">
+              <span data-design-text-token="technical" class="font-technical text-technical text-text-muted">原始扫描 v01</span>
+              <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">只读输入</span>
+            </div>
+            <span class="text-text-muted">→</span>
+            <div class="px-md py-xs rounded-sm bg-primary-container border border-primary flex flex-col">
+              <span data-design-text-token="technical" class="font-technical text-technical text-primary">工作版本 v02</span>
+              <span data-design-text-token="caption" class="font-caption text-caption text-text-primary">当前输入</span>
+            </div>
+            <span class="text-text-muted">→</span>
+            <div class="px-md py-xs rounded-sm bg-background border border-dashed border-border-control flex flex-col">
+              <span data-design-text-token="technical" class="font-technical text-technical text-text-muted">候选 v03</span>
+              <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">待执行生成</span>
+            </div>
+            <span class="text-text-muted">→</span>
+            <div class="px-md py-xs rounded-sm bg-background border border-dashed border-border-subtle flex flex-col">
+              <span data-design-text-token="technical" class="font-technical text-technical text-text-muted">已采用版本</span>
+              <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">暂无</span>
+            </div>
+          </div>
+        </div>
+        <span data-design-text-token="caption" class="font-caption text-caption text-text-muted">切换版本保持相机视角</span>
+      </div>
+
+      <!-- 24px Status Bar -->
+      <footer class="h-[24px] shrink-0 bg-background border-t border-border-subtle px-md flex items-center justify-between text-caption font-technical text-text-muted">
+        <span>坐标系: Y-Up · 单位: mm · 模型: HOLDER-002 (合成验证)</span>
+        <span>本机同步服务: 未配置 · 扫描仪未直连</span>
+      </footer>
+    </div>
+  </div>
+
+
+</body></html>

@@ -1,0 +1,217 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>S07 模型分析 — RE:FORM</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="e4c4bd2987888aa3===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#EDB263',
+        'on-primary': '#211A12',
+        'primary-hover': '#F6C481',
+        'primary-container': '#342B20',
+        'background': '#141617',
+        'canvas': '#171A1C',
+        'surface': '#1C1F21',
+        'surface-raised': '#24282B',
+        'surface-hover': '#2C3135',
+        'border-subtle': '#33393E',
+        'border-control': '#69737C',
+        'text-primary': '#F0EEE9',
+        'text-secondary': '#BBC0C5',
+        'text-muted': '#929CA5',
+        'success': '#85D4AE',
+        'warning': '#F3C677',
+        'error': '#F28F85',
+        'info': '#8BC7E8',
+        'observed-geometry': '#D8D4CA',
+        'patch-geometry': '#EDB263',
+        'missing-boundary': '#F28F85',
+        'acquisition-data': '#8BC7E8',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'md': '10px',
+        'lg': '14px',
+        'pill': '999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'xxl': '32px',
+        'section': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'heading': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'caption': ['"Inter"', 'sans-serif'],
+        'technical': ['"JetBrains Mono"', 'sans-serif'],
+      },
+      fontSize: {
+        'display': ['36px', { lineHeight: '1.2', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'display-mobile': ['28px', { lineHeight: '1.25', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'title': ['24px', { lineHeight: '1.35', fontWeight: '600' }],
+        'heading': ['18px', { lineHeight: '1.4', fontWeight: '600' }],
+        'workspace-title': ['16px', { lineHeight: '1.4', fontWeight: '600' }],
+        'body': ['14px', { lineHeight: '1.6', fontWeight: '400' }],
+        'label': ['13px', { lineHeight: '1.5', fontWeight: '500' }],
+        'caption': ['12px', { lineHeight: '1.5', fontWeight: '400' }],
+        'technical': ['12px', { lineHeight: '1.6', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'panel-expand': '200ms',
+        'view-reset': '280ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-expand': '0ms',
+        'view-reset': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-expand': 'cubic-bezier(0.2, 0, 0, 1)',
+        'view-reset': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-text-primary font-body antialiased">
+  <div class="min-h-screen flex bg-background">
+
+    <!-- 64px Left Navigation Rail -->
+    <aside class="w-[64px] shrink-0 bg-background border-r border-border-subtle flex flex-col justify-between items-center py-md">
+      <div class="flex flex-col items-center gap-lg">
+        <a href="../s01-overview/S01_Overview.html" title="RE:FORM 工作概览" aria-label="RE:FORM 工作概览" class="w-[40px] h-[40px] rounded-sm bg-surface-raised border border-border-subtle flex items-center justify-center text-primary font-heading text-caption font-semibold">R:F</a>
+        <nav aria-label="主导航" class="flex flex-col items-center gap-sm">
+          <a href="../s01-overview/S01_Overview.html" title="工作概览 (S01)" aria-label="工作概览" class="w-[40px] h-[40px] rounded-sm text-text-muted hover:text-text-primary hover:bg-surface-hover flex items-center justify-center"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span></a>
+          <a href="../s02-projects/S02_Projects.html" title="项目 (S02)" aria-label="项目" class="w-[40px] h-[40px] rounded-sm text-text-muted hover:text-text-primary hover:bg-surface-hover flex items-center justify-center"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">folder_open</span></a>
+          <a href="../s04-assets/S04_Assets.html" title="资产库 (S04)" aria-label="资产库" class="w-[40px] h-[40px] rounded-sm bg-primary-container text-primary border border-primary/40 flex items-center justify-center"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">view_in_ar</span></a>
+          <a href="../s14-runs/S14_Runs.html" title="修复任务 (S14)" aria-label="修复任务" class="w-[40px] h-[40px] rounded-sm text-text-muted hover:text-text-primary hover:bg-surface-hover flex items-center justify-center"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">precision_manufacturing</span></a>
+          <a href="../s13-archives/S13_Archives.html" title="归档中心 (S13)" aria-label="归档中心" class="w-[40px] h-[40px] rounded-sm text-text-muted hover:text-text-primary hover:bg-surface-hover flex items-center justify-center"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">inventory_2</span></a>
+          <a href="../s15-sources/S15_Sources.html" title="采集与接入 (S15)" aria-label="采集与接入" class="w-[40px] h-[40px] rounded-sm text-text-muted hover:text-text-primary hover:bg-surface-hover flex items-center justify-center"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">cable</span></a>
+        </nav>
+      </div>
+      <div class="w-[36px] h-[36px] rounded-pill bg-surface-raised border border-border-control flex items-center justify-center text-caption font-label text-text-primary">林</div>
+    </aside>
+
+    <div class="flex-1 min-w-0 flex flex-col min-h-screen">
+      <header class="h-[56px] shrink-0 bg-surface border-b border-border-subtle px-lg flex items-center justify-between">
+        <div class="flex items-center gap-md">
+          <h1 data-design-text-token="workspace-title" class="font-heading text-workspace-title text-text-primary">S07 模型分析 · 桌面笔筒 HOLDER-002</h1>
+          <span class="px-sm py-xs rounded-pill bg-surface-raised border border-border-subtle text-info font-caption text-caption">合成验证</span>
+          <span class="px-sm py-xs rounded-sm bg-background border border-border-subtle text-text-secondary font-technical text-technical">输入 v02</span>
+        </div>
+        <a href="../s08-studio/S08_Studio.html" class="h-[36px] px-md bg-primary hover:bg-primary-hover text-on-primary rounded-sm font-label text-label inline-flex items-center">基于分析制定方案</a>
+      </header>
+
+      <div class="flex-1 min-h-0 flex">
+        <!-- Left 3D Model Canvas -->
+        <main class="flex-1 min-w-0 bg-canvas relative flex flex-col justify-between p-lg">
+          <div class="flex items-center justify-between">
+            <div class="bg-surface-raised/90 border border-border-subtle rounded-sm px-md py-sm flex items-center gap-md">
+              <span class="font-caption text-caption text-error">珊瑚虚线：检测到边界 B-01</span>
+              <span class="text-text-muted">|</span>
+              <span class="font-caption text-caption text-text-secondary">顶圈开口 O-01：建议排除</span>
+            </div>
+            <span class="px-sm py-xs rounded-sm bg-surface-raised border border-border-subtle font-technical text-technical text-text-muted">连通分量: 1 · 非流形边: 0</span>
+          </div>
+
+          <div class="flex-1 flex items-center justify-center relative">
+            <div class="relative w-[420px] h-[420px] flex items-center justify-center">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrD9lig3RjnJWNCeE0ndho_RwUeEbIn9gN4BXFkPMN_99MkuWvIexKgbO-R46TsIZ0-Jt-mHGcOnwEiBuj2aLqpXxyTvaqkRcuCudyYBDNbkBCHdCqodcifv7DstIGOmZcQjW30S3QYeuAVtDMUCmhhs3tw60BFCAt2lmjXwS8GyCIbRqN4jjC1Ysr2Tb8cCFh4RBQZ0fhPJRckEHVwvG9gtQuJCjLSq3qVyTfw6XwZ_BEi30uxvFIrCBSBf" alt="模型分析视图：桌面笔筒边界 B-01" class="w-full h-full object-contain rounded-md" data-stitch-original-src="6a111d3aaee0c783===../../images/pen_holder_damaged.jpg">
+              <svg viewBox="0 0 420 420" class="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true">
+                <path d="M 244 128 L 254 150 L 266 164 L 288 152 L 288 118" fill="none" stroke="#F28F85" stroke-width="2.5" stroke-dasharray="4 3"></path>
+              </svg>
+              <div class="absolute top-[72px] right-[8px] bg-surface-raised border border-error rounded-sm px-sm py-xs">
+                <div class="font-technical text-technical text-error">边界 B-01 · 90 条边</div>
+                <div class="font-caption text-caption text-text-secondary">标记：待修复</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between text-caption font-technical text-text-muted">
+            <span>输入版本: input-v02 (56.0 × 80.0 mm)</span>
+            <span>面数: 48,210 · 法线方向一致</span>
+          </div>
+        </main>
+
+        <!-- Right Analysis Inspector -->
+        <aside class="w-[360px] shrink-0 bg-surface border-l border-border-subtle flex flex-col min-h-0">
+          <div class="p-lg border-b border-border-subtle">
+            <h2 data-design-text-token="heading" class="font-heading text-heading text-text-primary">边界与分析摘要</h2>
+          </div>
+
+          <div class="flex-1 overflow-y-auto p-lg flex flex-col gap-md">
+            <!-- Objective Detection Results -->
+            <div class="flex flex-col gap-xs">
+              <span data-design-text-token="label" class="font-label text-label text-text-secondary">几何检测结果（客观测量）</span>
+              <div class="p-md rounded-sm bg-background border border-border-subtle flex flex-col gap-sm">
+                <div class="flex items-center justify-between">
+                  <span class="font-technical text-technical text-error">边界 B-01 · 侧壁缺损</span>
+                  <span class="px-sm py-xs rounded-pill bg-surface-raised text-primary font-caption text-caption">待修复</span>
+                </div>
+                <span class="font-caption text-caption text-text-muted">90 条开放边界边 · 位于上缘右侧</span>
+                <div class="flex items-center gap-xs pt-xs">
+                  <button type="button" class="px-sm py-xs rounded-xs bg-primary-container border border-primary text-primary font-caption text-caption">待修复</button>
+                  <button type="button" class="px-sm py-xs rounded-xs bg-surface-raised border border-border-subtle text-text-secondary font-caption text-caption">设计开口</button>
+                  <button type="button" class="px-sm py-xs rounded-xs bg-surface-raised border border-border-subtle text-text-secondary font-caption text-caption">待确认</button>
+                </div>
+              </div>
+
+              <div class="p-md rounded-sm bg-background border border-border-subtle flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-technical text-technical text-text-primary">开口 O-01 · 笔筒顶口</span>
+                  <span class="px-sm py-xs rounded-pill bg-surface-raised text-text-secondary font-caption text-caption">设计开口（已排除）</span>
+                </div>
+                <span class="font-caption text-caption text-text-muted">规则圆形内壁开口，不纳入封闭修复</span>
+              </div>
+            </div>
+
+            <!-- Agent Suggestions (Clearly Separated) -->
+            <div class="p-md rounded-md bg-surface-raised border border-border-subtle flex flex-col gap-xs">
+              <div class="flex items-center justify-between">
+                <span data-design-text-token="label" class="font-label text-label text-primary">Agent 分析建议（推断）</span>
+                <span class="font-caption text-caption text-text-muted">待人工确认</span>
+              </div>
+              <p class="font-caption text-caption text-text-secondary leading-relaxed">
+                检测到保留侧壁曲率接近恒定外径 56mm 圆柱，建议对 B-01 采用「圆柱曲面拟合补全」，并排除顶圈开口 O-01。
+              </p>
+            </div>
+
+            <!-- Unchecked Items -->
+            <div class="p-sm rounded-sm bg-background border border-border-subtle flex items-center justify-between">
+              <span class="font-caption text-caption text-text-muted">壁厚均匀性高级检查</span>
+              <span class="font-caption text-caption text-text-muted">未检查</span>
+            </div>
+          </div>
+
+          <div class="p-lg border-t border-border-subtle bg-surface">
+            <a href="../s08-studio/S08_Studio.html" class="w-full h-[40px] px-md bg-primary hover:bg-primary-hover text-on-primary rounded-sm font-label text-label inline-flex items-center justify-center">
+              基于分析制定方案
+            </a>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+
+</body></html>
