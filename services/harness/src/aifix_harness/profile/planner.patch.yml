@@ -1,0 +1,23 @@
+# Applied above the pinned sdk-minimal composition. No default host tools.
+- id: persistent-bash
+  disabled: true
+- id: persistent-pwsh
+  disabled: true
+- id: terminal-bash
+  disabled: true
+- id: terminal-pwsh
+  disabled: true
+- id: tool-fs
+  disabled: true
+- id: session-log-deepseek
+  disabled: true
+- id: plugin-package-inventory-deepseek
+  disabled: true
+- id: llm-retry
+  disabled: true
+- insert:
+    - id: reform-planner-tools
+      name: './planner-tools.mjs'
+      config:
+        context: !!js JSON.parse(process.env.AIFIX_PLAN_CONTEXT)
+        methods: !!js JSON.parse(process.env.AIFIX_REPAIR_METHODS)

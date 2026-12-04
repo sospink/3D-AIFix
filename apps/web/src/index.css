@@ -1,0 +1,206 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #EDB263;
+  --color-on-primary: #211A12;
+  --color-primary-hover: #F6C481;
+  --color-primary-container: #342B20;
+  --color-background: #141617;
+  --color-canvas: #171A1C;
+  --color-surface: #1C1F21;
+  --color-surface-raised: #24282B;
+  --color-surface-hover: #2C3135;
+  --color-border-subtle: #33393E;
+  --color-border-control: #69737C;
+  --color-text-primary: #F0EEE9;
+  --color-text-secondary: #BBC0C5;
+  --color-text-muted: #929CA5;
+  --color-success: #85D4AE;
+  --color-warning: #F3C677;
+  --color-error: #F28F85;
+  --color-info: #8BC7E8;
+  --color-observed-geometry: #D8D4CA;
+  --color-patch-geometry: #EDB263;
+  --color-missing-boundary: #F28F85;
+  --color-acquisition-data: #8BC7E8;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 12px;
+  --spacing-lg: 16px;
+  --spacing-xl: 24px;
+  --spacing-xxl: 32px;
+  --spacing-section: 48px;
+
+  --font-display: "Inter", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-title: "Inter", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-heading: "Inter", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: "Inter", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-label: "Inter", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-caption: "Inter", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-technical: "SFMono-Regular", "Consolas", "Menlo", monospace;
+
+  --text-display: 36px;
+  --text-display--line-height: 1.2;
+  --text-display--letter-spacing: -0.02em;
+  --text-display--font-weight: 600;
+
+  --text-title: 24px;
+  --text-title--line-height: 1.35;
+  --text-title--font-weight: 600;
+
+  --text-heading: 18px;
+  --text-heading--line-height: 1.4;
+  --text-heading--font-weight: 600;
+
+  --text-workspace-title: 16px;
+  --text-workspace-title--line-height: 1.4;
+  --text-workspace-title--font-weight: 600;
+
+  --text-body: 14px;
+  --text-body--line-height: 1.6;
+  --text-body--font-weight: 400;
+
+  --text-label: 13px;
+  --text-label--line-height: 1.5;
+  --text-label--font-weight: 500;
+
+  --text-caption: 12px;
+  --text-caption--line-height: 1.5;
+  --text-caption--font-weight: 400;
+
+  --text-technical: 12px;
+  --text-technical--line-height: 1.6;
+  --text-technical--font-weight: 400;
+
+  --ease-state-change: ease-out;
+  --ease-panel-expand: cubic-bezier(0.2, 0, 0, 1);
+  --ease-view-reset: cubic-bezier(0.2, 0, 0, 1);
+}
+
+html,
+body,
+#root {
+  background-color: #141617;
+  color: #F0EEE9;
+  min-height: 100%;
+}
+
+/* Primary Amber CTA with subtle top edge highlight & tactile press */
+.btn-primary-craft {
+  background-color: #EDB263;
+  color: #211A12;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 2px 10px rgba(0, 0, 0, 0.32);
+  transition:
+    background-color 120ms ease-out,
+    transform 120ms ease-out,
+    box-shadow 120ms ease-out;
+}
+
+.btn-primary-craft:hover:not(:disabled) {
+  background-color: #F6C481;
+}
+
+.btn-primary-craft:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Floating studio surface craft */
+.floating-panel-craft {
+  background-color: #1C1F21;
+  border: 1px solid #33393E;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 18px 42px rgba(0, 0, 0, 0.48),
+    0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+.dock-surface-craft {
+  background-color: rgba(27, 31, 34, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid #33393E;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 30px rgba(0, 0, 0, 0.45);
+}
+
+/* Custom subtle scrollbars for dark studio theme */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #33393E;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #69737C;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (max-width: 767px) {
+  .top-nav {
+    height: 108px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 42px 44px;
+    column-gap: 8px;
+    row-gap: 4px;
+    padding: 8px 12px;
+    overflow: visible;
+  }
+  .top-nav-brand { gap: 4px; min-width: 0; }
+  .top-nav-brand > span { display: none; }
+  .top-nav-brand button > span { max-width: 76px; }
+  .top-nav-brand a > span { font-size: 14px; }
+  .top-nav-actions { gap: 4px; }
+  .top-nav-actions > button { padding: 0 7px; }
+  .top-nav-actions > button > span { display: none; }
+  .top-nav-modules {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    width: 100%;
+    overflow-x: auto;
+    justify-content: flex-start;
+  }
+  .top-nav-modules > div { min-width: 0; width: 100%; flex: 1; }
+  .top-nav-modules a { padding-left: 8px; padding-right: 8px; font-size: 12px; }
+  .studio-agent-host {
+    top: auto !important;
+    right: 12px !important;
+    bottom: 72px !important;
+    max-height: 52%;
+    width: calc(100% - 24px);
+  }
+  .studio-agent-aside { width: 100% !important; }
+  .compare-body { flex-direction: column; }
+  .compare-panel { width: 100%; max-height: 42%; border-left: 0; border-top: 1px solid #33393E; }
+  .compare-header { height: auto; min-height: 52px; flex-wrap: wrap; padding: 8px 12px; }
+  .compare-header > div { min-width: 0; flex-wrap: wrap; }
+  .compare-grid { grid-template-columns: minmax(0, 1fr); }
+}

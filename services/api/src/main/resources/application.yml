@@ -1,0 +1,58 @@
+spring:
+  application:
+    name: reform-aifix-api
+  datasource:
+    url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:reform_aifix}?useUnicode=true&characterEncoding=UTF-8&connectionTimeZone=UTC
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 8
+      connection-timeout: 5000
+  flyway:
+    enabled: true
+  session:
+    timeout: 30m
+    jdbc:
+      initialize-schema: never
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 110MB
+server:
+  address: ${APP_BIND_ADDRESS:127.0.0.1}
+  port: ${APP_PORT:8080}
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${COOKIE_SECURE:false}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+app:
+  admin-username: ${APP_ADMIN_USERNAME:admin}
+  admin-password: ${APP_ADMIN_PASSWORD}
+  worker-token: ${WORKER_TOKEN}
+  harness-enabled: ${HARNESS_ENABLED:false}
+  harness-token: ${HARNESS_TOKEN:}
+  storage:
+    enabled: ${S3_ENABLED:false}
+    endpoint: ${S3_ENDPOINT:http://127.0.0.1:9000}
+    region: ${S3_REGION:us-east-1}
+    bucket: ${S3_BUCKET:reform-aifix}
+    access-key: ${S3_ACCESS_KEY:}
+    secret-key: ${S3_SECRET_KEY:}
+    create-bucket: ${S3_CREATE_BUCKET:false}

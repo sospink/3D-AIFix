@@ -1,0 +1,58 @@
+name: reform-aifix
+# Reuses host MySQL and the existing host MinIO; does not create/replace either.
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: services/api/Dockerfile
+    env_file: ../.env.local
+    environment:
+      APP_BIND_ADDRESS: 0.0.0.0
+      DB_HOST: host.docker.internal
+      S3_ENDPOINT: http://host.docker.internal:9000
+    ports:
+      - "127.0.0.1:8080:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+  worker:
+    build:
+      context: ..
+      dockerfile: services/worker/Dockerfile
+    env_file: ../.env.local
+    environment:
+      WORKER_API_URL: http://api:8080
+    depends_on:
+      - api
+    restart: unless-stopped
+  harness:
+    profiles: ["agent"]
+    build:
+      context: ..
+      dockerfile: services/harness/Dockerfile
+    environment:
+      HARNESS_API_URL: http://api:8080
+      HARNESS_TOKEN: ${HARNESS_TOKEN:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com/anthropic}
+      HARNESS_TIMEOUT_SECONDS: 120
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=256m
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    mem_limit: 768m
+    depends_on:
+      - api
+    restart: unless-stopped
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - "127.0.0.1:3001:80"
+    depends_on:
+      - api
+    restart: unless-stopped

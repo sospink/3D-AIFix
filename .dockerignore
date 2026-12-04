@@ -1,0 +1,11 @@
+**/node_modules
+**/target
+**/.venv
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/.env*
+.git
+deepseek-harness/
+.run
+docs

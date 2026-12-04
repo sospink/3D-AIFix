@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "reform-aifix-harness"
+version = "0.1.0"
+description = "Restricted DeepSeek Harness planning runner for RE:FORM"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+  "deepseek-harness-sdk==0.2.3a3",
+  "httpx==0.28.1",
+  "python-dotenv==1.1.0",
+  "pydantic>=2.12,<3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==8.4.1", "ruff==0.12.2"]
+
+[project.scripts]
+aifix-harness = "aifix_harness.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aifix_harness"]
+artifacts = ["src/aifix_harness/profile/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100

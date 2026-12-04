@@ -1,38 +1,21 @@
 {
-  "name": "react-example",
+  "name": "@reform/aifix",
   "private": true,
-  "version": "0.0.0",
-  "type": "module",
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.30.2",
+  "engines": {
+    "node": ">=22.12.0 <25"
+  },
   "scripts": {
-    "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "vite build",
-    "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
-  },
-  "dependencies": {
-    "@google/genai": "^2.4.0",
-    "@tailwindcss/vite": "^4.3.3",
-    "@types/three": "^0.187.0",
-    "@vitejs/plugin-react": "^6.1.1",
-    "dotenv": "^17.2.3",
-    "express": "^4.21.2",
-    "lucide-react": "^0.546.0",
-    "motion": "^12.23.24",
-    "react": "^19.0.1",
-    "react-dom": "^19.0.1",
-    "three": "^0.187.0",
-    "vite": "^8.3.0"
-  },
-  "devDependencies": {
-    "@types/node": "^22.14.0",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "autoprefixer": "^10.4.21",
-    "esbuild": "^0.25.0",
-    "tailwindcss": "^4.3.3",
-    "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "dev": "pnpm --filter @reform/web dev",
+    "build": "pnpm --filter @reform/web build",
+    "lint": "pnpm --filter @reform/web lint",
+    "test": "pnpm --filter @reform/web test",
+    "dev:api": "python3 scripts/dev.py api",
+    "dev:worker": "python3 scripts/dev.py worker",
+    "dev:harness": "python3 scripts/dev.py harness",
+    "check": "python3 scripts/check.py",
+    "smoke": "python3 scripts/smoke.py",
+    "smoke:harness": "python3 scripts/harness_smoke.py"
   }
 }
