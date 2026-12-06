@@ -20,7 +20,7 @@ export function apply(ctx, config) {
   };
   ctx.tools.register({
     name: 'get_asset_analysis',
-    description: 'Read this task’s user-provided summary. It is unverified, not computed mesh analysis.',
+    description: 'Read version-bound measured analysis, saved boundary roles, and user-provided reference metadata. Images are not visually analyzed; declared dimensions are not measurements.',
     parameters: {
       type: 'object', additionalProperties: false,
       required: ['asset_version_id'],
@@ -34,8 +34,13 @@ export function apply(ctx, config) {
       }
       return {
         assetVersionId: config.context.assetVersionId,
-        evidenceSource: 'USER_PROVIDED_SUMMARY',
+        evidenceSource: config.context.evidenceSource,
         analysisSummary: config.context.analysisSummary,
+        ...(config.context.analysis ? {analysis: config.context.analysis} : {}),
+        selectionContext: config.context.selectionContext ?? {},
+        references: config.context.references ?? [],
+        ...(config.context.referenceConsistency
+          ? {referenceConsistency: config.context.referenceConsistency} : {}),
       };
     },
   });

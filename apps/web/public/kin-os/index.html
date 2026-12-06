@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>RE:FORM · AI 三维数字修复</title>
+  <meta name="theme-color" content="#000000">
+  <script>
+    // Detect the local text face before paint so the fallback does not make an extra request on Macs.
+    document.documentElement.classList.add('js');
+    const context = document.createElement('canvas').getContext('2d');
+    context.font = '72px monospace';
+    const fallbackWidth = context.measureText('mmmmmlliiWWQ@').width;
+    context.font = '72px "Helvetica Neue", monospace';
+    if (context.measureText('mmmmmlliiWWQ@').width === fallbackWidth) {
+      document.documentElement.classList.add('no-helvetica');
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap';
+      document.head.append(link);
+    }
+  </script>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <style>
+    @font-face { font-family: "Geist Pixel Square"; src: url("https://cdn.jsdelivr.net/npm/geist@1.8.1/dist/fonts/geist-pixel/GeistPixel-Square.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+    @font-face { font-family: "Geist Pixel Circle"; src: url("https://cdn.jsdelivr.net/npm/geist@1.8.1/dist/fonts/geist-pixel/GeistPixel-Circle.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+  </style>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+    } }
+  </script>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<header class="hd" data-header>
+  <div class="hd__bar" data-sq>
+    <a class="hd__tile" href="#top" aria-label="RE:FORM" data-sq><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></a>
+    <nav class="hd__nav" aria-label="产品介绍">
+      <a href="#status">工作台</a><a href="#agents">修复 Agent</a><a href="#memory">资产归档</a>
+    </nav>
+    <a class="hd__btn hd__btn--card" href="/?page=workspace" target="_top" data-sq>进入工作区</a>
+    <a class="hd__btn hd__btn--main" href="/?page=import" target="_top" data-sq>导入模型</a>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <h1 class="sr-only">RE:FORM · 扫描、规划与三维数字修复</h1>
+    <div class="hero__note" data-sq>
+      <div class="hero__meta">
+        <span class="badge" data-sq><i class="badge__dot" aria-hidden="true"></i>内部试点</span>
+        <span>RE:FORM · 物品三维数字修复</span>
+      </div>
+      <p class="hero__lead">从扫描模型，走向修复候选。<br>让 AI 规划，让几何工具执行。<span>关键前提与结果，由你确认。</span></p>
+    </div>
+  </section>
+
+  <section class="os" id="os" data-screen="os" aria-labelledby="os-title">
+    <h2 class="sr-only" id="os-title">从扫描文件到修复归档，在同一工作台完成。</h2>
+    <div class="os__pin">
+      <figure class="ow ow--img ow--img-b" data-at=".42" data-drift="12" data-sq><img class="ph" src="https://d2ol7oe51mr4n9.cloudfront.net/user_3GJaYKPxdnQG0Q9O26lu6DPmcHu/65780413-cd15-4e63-a0db-af11c2837342.webp" alt="" width="640" height="430" decoding="async" data-sq><figcaption>图片参考 · 示例 <span>4</span></figcaption></figure>
+      <figure class="ow ow--img ow--img-c" data-at=".48" data-drift="16" data-sq><img class="ph" src="https://d2ol7oe51mr4n9.cloudfront.net/user_3GJaYKPxdnQG0Q9O26lu6DPmcHu/e84aba94-1b85-4773-88a8-dd75214d4a9e.webp" alt="" width="640" height="430" decoding="async" data-sq><figcaption>资料附件 · 示例 <span>9</span></figcaption></figure>
+      <div class="ow ow--add" data-at=".50" data-drift="18" data-sq><span>添加参考</span><span class="lkey" data-sq aria-hidden="true"><i class="plus"></i></span></div>
+      <div class="ow ow--tools" data-at=".40" data-drift="9" data-sq>
+        <span class="lchip" data-sq>分析<kbd data-sq>01</kbd></span>
+        <span class="lchip" data-sq>规划<kbd data-sq>02</kbd></span>
+        <span class="lchip" data-sq>评审<kbd data-sq>03</kbd></span>
+      </div>
+      <article class="ow ow--chart" data-at=".46" data-drift="14" data-sq>
+        <div class="ow__head"><span>流程节奏 · 示意</span><span class="ow__up">+12% · 示例</span></div>
+        <div class="minibars" aria-hidden="true"><i style="--h:46"></i><i style="--h:62"></i><i style="--h:34"></i><i style="--h:28"></i><i style="--h:74"></i><i style="--h:58"></i><i class="now" style="--h:66"></i></div>
+        <div class="minibars__axis"><span>输入</span><span>候选</span></div>
+      </article>
+      <div class="ow ow--composer" data-at=".58" data-drift="6" data-sq>
+        <p class="composer__text" data-type="修补 B001 缺口，保留现有几何与功能开口；请先生成方案，等待确认。"><span data-typed>描述缺损、修复目标与保留要求…</span><i class="caret-text" aria-hidden="true"></i></p>
+        <div class="composer__bar">
+          <span class="lkey" data-sq aria-hidden="true"><i class="plus"></i></span>
+          <span class="lchip" data-sq>参考图</span>
+          <span class="lchip" data-sq>尺寸与说明</span>
+          <span class="composer__end">
+            <span class="lkey" data-sq aria-hidden="true"><i class="mic"></i></span>
+            <span class="lkey lkey--send" data-sq aria-hidden="true"><i class="arrow arrow--up"></i></span>
+          </span>
+        </div>
+        <i class="composer__glow" aria-hidden="true"></i>
+      </div>
+      <div class="ow ow--toast" data-at=".72" data-drift="11" data-sq role="status">
+        <span class="done" aria-hidden="true"></span>方案草案已就绪，等待人工确认。
+      </div>
+    </div>
+  </section>
+
+  <section class="screen screen--right" id="memory" data-screen="memory">
+    <div class="screen__col">
+      <header class="screen__head" data-reveal data-depth="0.04">
+        <p class="screen__eyebrow"><span class="badge" data-sq><i class="badge__dot" aria-hidden="true"></i>可追溯</span><span>资产与方案</span></p>
+        <h2 class="screen__title">修复有据，版本可溯。<span class="screen__sub">模型与过程，一起归档。</span></h2>
+        <p class="screen__text">保留原始文件、方案上下文、执行记录与评审意见，让每个候选都能追溯到来源。</p>
+      </header>
+      <ul class="chips" data-reveal data-depth="0.06">
+        <li class="chip" data-sq>模型版本</li><li class="chip" data-sq>选区上下文</li><li class="chip" data-sq>参考资料</li><li class="chip" data-sq>评审记录</li>
+      </ul>
+      <article class="panel" data-sq data-reveal data-depth="0.1">
+        <div class="panel__head">
+          <h3 class="panel__title">版本记录 · 示例</h3>
+          <div class="seg" data-sq role="tablist" aria-label="时间范围">
+            <button class="seg__btn" data-sq role="tab" aria-selected="false" type="button" data-range="Day">日</button>
+            <button class="seg__btn is-on" data-sq role="tab" aria-selected="true" type="button" data-range="Week">周</button>
+            <button class="seg__btn" data-sq role="tab" aria-selected="false" type="button" data-range="Month">月</button>
+          </div>
+        </div>
+        <div class="bars" data-bars='{"Day":{"values":[14,22,46,38,18,26,58,44,30,62,40,72],"axis":["08时","10时","12时","14时","16时","当前"],"now":11},"Week":{"values":[48,62,30,24,70,56,66],"axis":["周一","周二","周三","周四","周五","周六","当前"],"now":6},"Month":{"values":[34,52,28,61,44,22,57,70,38,26,49,63,31,55,72,40,24,58,66,35,47,69,29,53,74,42,36,60,51,68],"axis":["第1周","第2周","第3周","第4周","当前"],"now":29}}'>
+          <div class="bars__plot" aria-hidden="true"></div>
+          <div class="bars__axis"></div>
+        </div>
+        <p class="panel__note"><span data-count="1204">1,204</span> 条记录 · <span data-count="312">312</span> 个历史版本（展示示例）</p>
+      </article>
+      <article class="panel" data-sq data-reveal data-depth="0.1">
+        <div class="panel__head">
+          <h3 class="panel__title">项目存储与追溯</h3>
+          <span class="badge badge--quiet" data-sq>权限控制</span>
+        </div>
+        <div class="track" aria-hidden="true"><i style="--w:100;--c:var(--lavender)"></i></div>
+        <div class="legend"><span><i style="--c:var(--lavender)"></i>原始文件 · 只读保留</span><span><i style="--c:var(--fill-3)"></i>修复产物 · 独立版本</span></div>
+        <ul class="chips">
+          <li class="chip" data-sq>来源追溯<kbd data-sq>版本</kbd></li>
+          <li class="chip" data-sq>归档下载<kbd data-sq>OBJ</kbd></li>
+        </ul>
+      </article>
+    </div>
+  </section>
+
+  <section class="screen screen--left" id="agents" data-screen="agents">
+    <div class="screen__col">
+      <header class="screen__head" data-reveal data-depth="0.04">
+        <p class="screen__eyebrow"><span class="badge" data-sq><i class="badge__dot badge__dot--live" aria-hidden="true"></i>受控执行</span><span>修复 Agent</span></p>
+        <h2 class="screen__title">先看方案，再执行。<span class="screen__sub">补全结果，由你确认。</span></h2>
+        <p class="screen__text">Agent 读取网格分析、选区和人工参考，提出修复草案。你确认适用前提后，CPU 工具计算候选，再由团队评审采用。</p>
+      </header>
+      <ul class="chips" data-reveal data-depth="0.06">
+        <li class="chip" data-sq>分析网格<kbd data-sq>01</kbd></li><li class="chip" data-sq>制定方案<kbd data-sq>02</kbd></li><li class="chip" data-sq>确认执行<kbd data-sq>03</kbd></li>
+      </ul>
+      <article class="panel" data-sq data-reveal data-depth="0.1">
+        <div class="panel__head">
+          <h3 class="panel__title">修复流程 · 示意</h3>
+          <span class="badge" data-sq><span data-count="134" data-format="hm">2 h 14 m</span></span>
+        </div>
+        <div class="bars" data-bars='{"Today":{"values":[10,10,10,10,10,10,10,10,10,10,84,10,10,10,10,24,24,24,66,40,10,10,10,52,10,92,30,10,10,48,64],"axis":["输入","分析","规划","确认","修复","当前"],"now":30}}'>
+          <div class="bars__plot" aria-hidden="true"></div>
+          <div class="bars__axis"></div>
+        </div>
+        <p class="panel__note"><span data-count="3240">3,240</span> 个任务事件 · 3 项等待确认（展示示例）</p>
+      </article>
+      <article class="panel" data-sq data-reveal data-depth="0.1">
+        <div class="panel__head">
+          <h3 class="panel__title">人工确认与评审</h3>
+          <span class="badge badge--yellow" data-sq>待确认 · 示例</span>
+        </div>
+        <div class="stat">
+          <p class="stat__value"><span data-count="78">78</span><small>%</small></p>
+          <p class="stat__label">演示进度 · 非实时任务</p>
+        </div>
+        <div class="ticks" data-ticks="48" data-on="37" aria-hidden="true"></div>
+        <p class="panel__note">模型规划不自动执行，候选需评审采用。</p>
+      </article>
+    </div>
+  </section>
+</main>
+
+<div class="stage" data-stage aria-hidden="true">
+  <p class="hero__title"><span>SCAN,</span> <span>REPAIR</span></p>
+  <div class="frame-head" data-frame-head>
+    <span class="badge" data-sq><i class="badge__dot" aria-hidden="true"></i>RE:FORM</span>
+    <p class="frame-head__title">扫描数据进入，<span>选区、规划、修复与归档。</span></p>
+  </div>
+</div>
+
+<script type="module" src="main.js"></script>
+
+</body>
+</html>

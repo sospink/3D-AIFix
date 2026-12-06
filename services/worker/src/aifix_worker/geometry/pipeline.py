@@ -1,0 +1,403 @@
+"""Validated format ingestion, measured analysis and immutable candidate generation."""
+from dataclasses import dataclass
+import hashlib
+import io
+import json
+from pathlib import Path
+import struct
+import time
+import numpy as np
+import trimesh
+from .mesh_core import Mesh, boundary_loops, topology
+from .repair import boundary_method_eligibility, mirror_surface, patch_surface
+from .context import validate_repair_selection
+from .ply import load_ply
+from .quality import boundary_sampling, mesh_input_quality
+
+MAX_INPUT_BYTES = 100 * 1024 * 1024
+MAX_FACES = 500_000
+MAX_VERTICES = 1_000_000
+ALGORITHM_VERSION = "reform-cpu-geometry-1.2"
+STRATEGIES = ("planar_patch_v1", "cylindrical_patch_v1", "mirror_patch_v1")
+
+
+@dataclass
+class Output:
+    result: dict
+    files: dict[str, Path]
+
+
+def _validate_glb(raw):
+    if len(raw) < 20 or struct.unpack_from("<III", raw)[:2] != (0x46546C67, 2):
+        raise ValueError("INVALID_GLB")
+    if struct.unpack_from("<I", raw, 8)[0] != len(raw):
+        raise ValueError("INVALID_GLB_LENGTH")
+    length, kind = struct.unpack_from("<II", raw, 12)
+    if kind != 0x4E4F534A or length > len(raw) - 20:
+        raise ValueError("INVALID_GLB_JSON")
+    document = json.loads(raw[20:20 + length])
+    if document.get("extensionsRequired"):
+        raise ValueError("COMPRESSED_OR_REQUIRED_GLB_EXTENSION_UNSUPPORTED")
+    for accessor in document.get("accessors", []):
+        count = accessor.get("count", 0)
+        if not isinstance(count, int) or count < 0 or count > MAX_FACES * 3:
+            raise ValueError("GLB_ACCESSOR_COMPLEXITY_LIMIT")
+    for view in document.get("bufferViews", []):
+        length, offset = view.get("byteLength", 0), view.get("byteOffset", 0)
+        if not isinstance(length, int) or not isinstance(offset, int) or (
+                length < 0 or offset < 0 or length + offset > len(raw)):
+            raise ValueError("INVALID_GLB_BUFFER_RANGE")
+    accessors = document.get("accessors", [])
+    mesh_sizes = []
+    for mesh in document.get("meshes", []):
+        face_count = 0
+        for primitive in mesh.get("primitives", []):
+            if primitive.get("mode", 4) != 4 or primitive.get("targets"):
+                raise ValueError("STATIC_GLB_TRIANGLES_REQUIRED")
+            accessor_id = primitive.get("indices", primitive.get("attributes", {}).get("POSITION"))
+            if not isinstance(accessor_id, int) or not 0 <= accessor_id < len(accessors):
+                raise ValueError("INVALID_GLB_MESH_ACCESSOR")
+            face_count += accessors[accessor_id].get("count", 0) // 3
+        mesh_sizes.append(face_count)
+    nodes = document.get("nodes", [])
+    if len(nodes) > 10_000:
+        raise ValueError("GLB_SCENE_INSTANCE_LIMIT")
+    if document.get("skins") or document.get("animations"):
+        raise ValueError("STATIC_GLB_ONLY")
+    parents = set()
+    adjacency = {}
+    expanded_faces = 0
+    for index, node in enumerate(nodes):
+        if "mesh" in node:
+            mesh_id = node["mesh"]
+            if not isinstance(mesh_id, int) or not 0 <= mesh_id < len(mesh_sizes):
+                raise ValueError("INVALID_GLB_NODE_MESH")
+            expanded_faces += mesh_sizes[mesh_id]
+        children = node.get("children", [])
+        for child in children:
+            if not isinstance(child, int) or not 0 <= child < len(nodes) or child in parents:
+                raise ValueError("INVALID_GLB_SCENE_TREE")
+            parents.add(child)
+        adjacency[index] = children
+    if (expanded_faces if nodes else sum(mesh_sizes)) > MAX_FACES:
+        raise ValueError("GLB_EXPANDED_SCENE_COMPLEXITY_LIMIT")
+    # The glTF node graph is a forest. Reject cycles before the loader traverses it.
+    remaining = set(range(len(nodes)))
+    roots = list(remaining - parents)
+    while roots:
+        current = roots.pop()
+        if current not in remaining:
+            raise ValueError("INVALID_GLB_SCENE_TREE")
+        remaining.remove(current)
+        roots.extend(adjacency[current])
+    if remaining:
+        raise ValueError("INVALID_GLB_SCENE_TREE")
+    for item in document.get("buffers", []) + document.get("images", []):
+        if "uri" in item and not item["uri"].startswith("data:"):
+            raise ValueError("EXTERNAL_GLB_RESOURCE_FORBIDDEN")
+
+
+def _preflight_stl(raw):
+    if len(raw) >= 84:
+        count = struct.unpack_from("<I", raw, 80)[0]
+        expected = 84 + count * 50
+        if expected == len(raw) or not raw.lstrip().lower().startswith(b"solid"):
+            if count > MAX_FACES:
+                raise ValueError("MODEL_COMPLEXITY_LIMIT")
+            if expected != len(raw):
+                raise ValueError("INVALID_BINARY_STL_LENGTH")
+            return
+    faces = vertices = 0
+    for line in io.BytesIO(raw):
+        keyword = line.split(maxsplit=1)[:1]
+        faces += keyword == [b"facet"]
+        vertices += keyword == [b"vertex"]
+        if faces > MAX_FACES or vertices > MAX_FACES * 3:
+            raise ValueError("MODEL_COMPLEXITY_LIMIT")
+
+
+def load_mesh(raw: bytes, input_format: str, units: str, up_axis: str):
+    fmt = input_format.lower().removeprefix(".")
+    if fmt not in ("obj", "stl", "glb", "ply") or units not in ("mm", "cm", "m") or up_axis not in ("Y", "Z"):
+        raise ValueError("UNSUPPORTED_FORMAT_OR_COORDINATES")
+    if not raw or len(raw) > MAX_INPUT_BYTES:
+        raise ValueError("EMPTY_OR_OVERSIZED_MODEL")
+    if fmt == "glb":
+        _validate_glb(raw)
+    if fmt == "stl":
+        _preflight_stl(raw)
+    if fmt == "obj":
+        text = raw.decode("utf-8-sig")
+        vertices = triangles = 0
+        geometry_lines = []
+        for line in io.StringIO(text):
+            if len(line) > 65_536:
+                raise ValueError("OBJ_LINE_COMPLEXITY_LIMIT")
+            tokens = line.split()
+            if not tokens:
+                continue
+            vertices += tokens[0] == "v"
+            if tokens[0] == "f":
+                if len(tokens) < 4 or len(tokens) > 2001:
+                    raise ValueError("OBJ_FACE_COMPLEXITY_LIMIT")
+                triangles += len(tokens) - 3
+            if vertices > MAX_VERTICES or triangles > MAX_FACES:
+                raise ValueError("MODEL_COMPLEXITY_LIMIT")
+            if tokens[0] not in ("mtllib", "usemtl"):
+                geometry_lines.append(line)
+        # Geometry-only OBJ ingestion never resolves material or object paths.
+        text = "".join(geometry_lines)
+        raw_for_parser = text.encode()
+    else:
+        raw_for_parser = raw
+    format_metadata = {}
+    if fmt == "ply":
+        vertices, faces, format_metadata = load_ply(raw, MAX_VERTICES, MAX_FACES)
+    else:
+        loaded = trimesh.load_scene(
+            io.BytesIO(raw_for_parser), file_type=fmt, process=False,
+            maintain_order=True, skip_materials=True,
+        )
+        model = loaded.to_geometry()
+        if not isinstance(model, trimesh.Trimesh):
+            raise ValueError("TRIANGLE_MESH_REQUIRED")
+        vertices = np.asarray(model.vertices, dtype=np.float64)
+        faces = np.asarray(model.faces, dtype=np.int64)
+    if vertices.ndim != 2 or vertices.shape[1] != 3 or faces.ndim != 2 or faces.shape[1] != 3:
+        raise ValueError("TRIANGLE_MESH_REQUIRED")
+    if not len(faces) or not len(vertices):
+        raise ValueError("EMPTY_MODEL")
+    if len(faces) > MAX_FACES or len(vertices) > MAX_VERTICES:
+        raise ValueError("MODEL_COMPLEXITY_LIMIT")
+    if not np.all(np.isfinite(vertices)) or np.any(faces < 0) or np.any(faces >= len(vertices)):
+        raise ValueError("INVALID_VERTEX_OR_INDEX")
+    source_units, source_axis = ("m", "Y") if fmt == "glb" else (units, up_axis)
+    factor = {"mm": 1.0, "cm": 10.0, "m": 1000.0}[source_units]
+    vertices = vertices * factor
+    if source_axis == "Z":
+        vertices = vertices[:, [0, 2, 1]] * np.array([1, 1, -1])
+    if not np.all(np.isfinite(vertices)):
+        raise ValueError("INVALID_TRANSFORMED_VERTEX")
+    if np.ptp(vertices, axis=0).max() > 100_000:
+        raise ValueError("MODEL_DIMENSIONS_LIMIT_CHECK_UNITS")
+    # STL and UV seams commonly repeat exact positions; weld exact duplicates only.
+    # Original uploaded bytes remain immutable and independently hashable.
+    _, first, inverse = np.unique(vertices, axis=0, return_index=True, return_inverse=True)
+    order = np.argsort(first)
+    remap = np.empty(len(order), dtype=np.int64)
+    remap[order] = np.arange(len(order))
+    count_before = len(vertices)
+    mesh = Mesh(vertices[first[order]], remap[inverse][faces])
+    metadata = {
+        "format": fmt, "sha256": hashlib.sha256(raw).hexdigest(),
+        "units": source_units, "upAxis": source_axis, "scaleToMm": factor,
+        "exactDuplicateVerticesMerged": count_before - len(mesh.vertices),
+        "geometryOnly": True, "texturesPreserved": False,
+        **format_metadata,
+    }
+    return mesh, metadata
+
+
+def _topology_summary(mesh: Mesh):
+    stats = topology(mesh)
+    return {
+        "vertexCount": stats["vertices"], "faceCount": stats["faces"],
+        "boundaryEdgeCount": stats["boundary_edges"],
+        "nonManifoldEdgeCount": stats["nonmanifold_edges"],
+        "degenerateFaceCount": stats["degenerate_faces"],
+        "connectedComponents": stats["components"], "watertight": stats["watertight"],
+        "consistentWinding": stats["consistent_winding"],
+        "inconsistentWindingEdgeCount": stats["inconsistent_winding_edges"],
+    }
+
+
+def analyze(mesh: Mesh, asset_version_id: str, source: dict | None = None):
+    lower, upper = mesh.vertices.min(axis=0), mesh.vertices.max(axis=0)
+    stats = _topology_summary(mesh)
+    input_quality = mesh_input_quality(mesh)
+    warnings, loops = [], []
+    if stats["nonManifoldEdgeCount"]:
+        warnings.append("NON_MANIFOLD_MESH_REQUIRES_MANUAL_REVIEW")
+    if stats["degenerateFaceCount"]:
+        warnings.append("DEGENERATE_FACES_REQUIRE_MANUAL_REVIEW")
+    if not stats["consistentWinding"]:
+        warnings.append("INCONSISTENT_WINDING_REQUIRES_MANUAL_REVIEW")
+    try:
+        boundaries = boundary_loops(mesh)
+        if sum(len(loop) for loop in boundaries) > 20_000:
+            warnings.append("BOUNDARY_VISUALIZATION_LIMIT")
+        else:
+            for index, loop in enumerate(boundaries):
+                points = mesh.vertices[loop]
+                center = points.mean(axis=0)
+                _, _, vh = np.linalg.svd(points - center, full_matrices=False)
+                residual = np.max(np.abs((points - center) @ vh[-1]))
+                loops.append({
+                    "id": f"B{index + 1:03d}", "vertexIndices": loop.tolist(),
+                    "points": points.tolist(), "center": center.tolist(),
+                    "perimeterMm": float(np.linalg.norm(points - np.roll(points, -1, axis=0),
+                                                       axis=1).sum()),
+                    "edgeCount": len(loop), "planarityResidualMm": float(residual),
+                    "methodEligibility": boundary_method_eligibility(mesh, loop),
+                    "sampling": boundary_sampling(points),
+                })
+    except ValueError:
+        warnings.append("BRANCHED_OR_OPEN_BOUNDARY_REQUIRES_MANUAL_REVIEW")
+    if loops:
+        warnings.append("OPEN_BOUNDARY_IS_NOT_AUTOMATICALLY_A_DEFECT_CONFIRM_FUNCTIONAL_OPENINGS")
+    if len(loops) > 1:
+        warnings.append("EXPLICIT_BOUNDARY_SELECTION_REQUIRED")
+    if source and not source.get("texturesPreserved"):
+        warnings.append("GEOMETRY_ONLY_PREVIEW_MATERIALS_NOT_PRESERVED")
+    if input_quality["duplicateFaceCount"]:
+        warnings.append("DUPLICATE_TRIANGLES_REQUIRE_MANUAL_REVIEW")
+    blockers = [warning for warning in warnings if warning in (
+        "NON_MANIFOLD_MESH_REQUIRES_MANUAL_REVIEW", "DEGENERATE_FACES_REQUIRE_MANUAL_REVIEW",
+        "INCONSISTENT_WINDING_REQUIRES_MANUAL_REVIEW",
+        "BRANCHED_OR_OPEN_BOUNDARY_REQUIRES_MANUAL_REVIEW",
+        "DUPLICATE_TRIANGLES_REQUIRE_MANUAL_REVIEW",
+    )]
+    diagnostics = []
+    for code, count, message in (
+        ("NON_MANIFOLD_MESH_REQUIRES_MANUAL_REVIEW", stats["nonManifoldEdgeCount"],
+         "存在非流形边，请人工处理拓扑后重新分析。"),
+        ("DEGENERATE_FACES_REQUIRE_MANUAL_REVIEW", stats["degenerateFaceCount"],
+         "存在退化三角面，保留原输入并转人工处理。"),
+        ("INCONSISTENT_WINDING_REQUIRES_MANUAL_REVIEW", stats["inconsistentWindingEdgeCount"],
+         "相邻面的绕序不一致，自动补片暂不可执行。"),
+        ("BRANCHED_OR_OPEN_BOUNDARY_REQUIRES_MANUAL_REVIEW",
+         int("BRANCHED_OR_OPEN_BOUNDARY_REQUIRES_MANUAL_REVIEW" in warnings),
+         "开放边界分叉或未形成闭环，需先人工确认。"),
+        ("DUPLICATE_TRIANGLES_REQUIRE_MANUAL_REVIEW", input_quality["duplicateFaceCount"],
+         "存在重复或反向重叠三角面，未自动删除，请人工处理后重新分析。"),
+    ):
+        if count:
+            diagnostics.append({"code": code, "severity": "ERROR", "count": count,
+                                "message": message, "blocksAutomaticRepair": True})
+    if input_quality["unusedVertexCount"]:
+        diagnostics.append({
+            "code": "UNREFERENCED_VERTICES_PRESERVED", "severity": "WARNING",
+            "count": input_quality["unusedVertexCount"], "blocksAutomaticRepair": False,
+            "message": "部分顶点未被三角面使用；仍原样保留，不自动删除或移动，不据此判定扫描噪声。",
+        })
+    if stats["connectedComponents"] > 1:
+        diagnostics.append({
+            "code": "MULTIPLE_CONNECTED_COMPONENTS", "severity": "INFO",
+            "count": stats["connectedComponents"], "blocksAutomaticRepair": False,
+            "message": "输入包含多个连通部件；可能是正常多壳结构，不因此自动判为坏网格。",
+        })
+    if blockers:
+        for loop in loops:
+            for eligibility in loop["methodEligibility"].values():
+                eligibility.update({
+                    "fitEligible": eligibility["eligible"],
+                    "fitReasonCode": eligibility["reasonCode"],
+                    "eligible": False, "reasonCode": "INPUT_TOPOLOGY_BLOCKED",
+                    "automaticRepairBlockers": blockers,
+                })
+    repairable = bool(loops) and not blockers
+    return {
+        "kind": "MESH_ANALYSIS", "schemaVersion": 1, "assetVersionId": asset_version_id,
+        "units": "mm", "upAxis": "Y",
+        "bounds": {"min": lower.tolist(), "max": upper.tolist(),
+                   "center": ((lower + upper) / 2).tolist(), "dimensions": (upper - lower).tolist()},
+        **stats, "boundaryLoops": loops, "repairable": repairable,
+        "inputQuality": input_quality, "diagnostics": diagnostics,
+        "automaticRepairBlockers": blockers,
+        "supportedStrategies": sorted({
+            method for loop in loops for method, eligibility in loop["methodEligibility"].items()
+            if repairable and eligibility["eligible"]
+        }),
+        "conditionalStrategies": ["mirror_patch_v1"] if repairable and len(loops) == 1 else [],
+        "warnings": warnings, "hasGroundTruth": False,
+        "source": source or {}, "algorithmVersion": ALGORITHM_VERSION,
+    }
+
+
+def analyze_file(raw: bytes, payload: dict, output_dir: Path) -> Output:
+    mesh, source = load_mesh(raw, payload["inputFormat"], payload["units"], payload["upAxis"])
+    output_dir.mkdir(parents=True, exist_ok=True)
+    analysis = analyze(mesh, payload["assetVersionId"], source)
+    canonical, preview, report = (output_dir / name for name in (
+        "canonical.obj", "preview.glb", "analysis.json"))
+    mesh.write_obj(canonical)
+    mesh.write_glb(preview)
+    report.write_text(json.dumps(analysis, ensure_ascii=False, indent=2))
+    return Output({"kind": "MESH_ANALYSIS", "assetVersionId": payload["assetVersionId"],
+                   "analysis": analysis}, {"canonical": canonical, "preview": preview, "report": report})
+
+
+def repair_file(raw: bytes, payload: dict, output_dir: Path) -> Output:
+    start = time.monotonic()
+    if payload.get("assumptionsConfirmed") is not True:
+        raise ValueError("APPROVED_PLAN_REQUIRED")
+    mesh, source = load_mesh(raw, payload["inputFormat"], payload["units"], payload["upAxis"])
+    before = analyze(mesh, payload["assetVersionId"], source)
+    validate_repair_selection(payload, before)
+    if not before["repairable"]:
+        raise ValueError("MESH_NOT_SUITABLE_FOR_AUTOMATIC_REPAIR")
+    params = payload.get("parameters") or {}
+    strategy = payload["strategy"]
+    if strategy not in STRATEGIES:
+        raise ValueError("UNSUPPORTED_REPAIR_STRATEGY")
+    if strategy == "mirror_patch_v1":
+        if len(before["boundaryLoops"]) != 1:
+            raise ValueError("MIRROR_REQUIRES_ONE_BOUNDARY")
+        candidate, fit = mirror_surface(mesh, params.get("symmetryPlane"))
+    else:
+        candidate, fit = patch_surface(mesh, "planar" if strategy == "planar_patch_v1" else "cylinder",
+                                       params.get("boundaryLoopId"))
+    if len(candidate.faces) > MAX_FACES or len(candidate.vertices) > MAX_VERTICES:
+        raise ValueError("CANDIDATE_COMPLEXITY_LIMIT")
+    if not np.all(np.isfinite(candidate.vertices)):
+        raise ValueError("CANDIDATE_NON_FINITE_GEOMETRY")
+    after = _topology_summary(candidate)
+    output_quality = mesh_input_quality(candidate)
+    preserved_delta = float(np.max(np.abs(candidate.vertices[:len(mesh.vertices)] - mesh.vertices)))
+    preserved_faces = bool(np.array_equal(candidate.faces[:len(mesh.faces)], mesh.faces))
+    patch_faces = len(candidate.faces) - len(mesh.faces)
+    passed = preserved_delta == 0 and preserved_faces and patch_faces > 0 and (
+        after["nonManifoldEdgeCount"] <= before["nonManifoldEdgeCount"] and
+        after["degenerateFaceCount"] <= before["degenerateFaceCount"] and
+        after["boundaryEdgeCount"] < before["boundaryEdgeCount"] and
+        after["consistentWinding"] and not output_quality["duplicateFaceCount"]
+    )
+    if not passed:
+        raise ValueError("CANDIDATE_FAILED_INDEPENDENT_TOPOLOGY_CHECK")
+    quality = {
+        "kind": "MESH_QUALITY", "schemaVersion": 1, "assetVersionId": payload["assetVersionId"],
+        "algorithmVersion": ALGORITHM_VERSION, "strategy": strategy,
+        "before": {key: before[key] for key in after}, "after": after,
+        "observedVerticesMaxDeltaMm": preserved_delta, "observedFacesPreserved": preserved_faces,
+        "patchFaceCount": patch_faces, "fit": fit,
+        "inputQuality": before["inputQuality"], "outputQuality": output_quality,
+        "hasGroundTruth": False, "shapeAccuracy": "NOT_EVALUATED", "requiresHumanReview": True,
+        "usesGPU": False, "usesGroundTruth": False, "checksPassed": passed,
+        "checks": [
+            {"id": "observed_geometry_preserved", "status": "PASS", "value": preserved_delta,
+             "message": "输入规范化网格的顶点和面均保留"},
+            {"id": "boundary_reduced", "status": "PASS", "value": after["boundaryEdgeCount"],
+             "message": "目标边界已减少；其他功能开口不自动封闭"},
+            {"id": "nonmanifold_and_winding", "status": "PASS",
+             "message": "未增加非流形或退化面，绕序检查通过"},
+            {"id": "duplicate_triangles", "status": "PASS", "value": 0,
+             "message": "输出网格未检出同向或反向重复三角面"},
+            {"id": "shape_accuracy", "status": "NOT_EVALUATED",
+             "message": "无完整真值，不声明不可见缺失形状的真实误差"},
+            {"id": "self_intersection_wall_thickness", "status": "NOT_EVALUATED",
+             "message": "未执行全局自交与壁厚检查，不作为可制造性验收"},
+        ],
+        "elapsedSeconds": time.monotonic() - start,
+    }
+    output_dir.mkdir(parents=True, exist_ok=True)
+    candidate_file, patch_file, preview_file, report_file = (output_dir / name for name in (
+        "candidate.obj", "patch.obj", "candidate.glb", "quality.json"))
+    candidate.write_obj(candidate_file)
+    candidate.write_glb(preview_file, len(mesh.faces))
+    patch = Mesh(candidate.vertices, candidate.faces[len(mesh.faces):]).subset(
+        np.ones(patch_faces, dtype=bool))
+    patch.write_obj(patch_file)
+    report_file.write_text(json.dumps(quality, ensure_ascii=False, indent=2))
+    return Output({"kind": "MESH_REPAIR", "assetVersionId": payload["assetVersionId"],
+                   "quality": quality}, {"candidate": candidate_file, "patch": patch_file,
+                                         "preview": preview_file, "report": report_file})

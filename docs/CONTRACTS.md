@@ -1,0 +1,314 @@
+# 正式业务协同接口
+
+冻结日期：2026-12-05。frontend/backend/ai共同实现，主Agent维护。变更先通知其他调用方并修改本文；不得依靠前端mock掩盖不一致。任务状态见 [TODO](TODO.md)。
+
+## 通用约定
+
+- Web根路径 `/api/v1`；会话Cookie认证；写请求先获取 `/auth/csrf` 并发送返回的headerName/token。登录为表单请求，不是JSON。
+- 成功JSON统一 `{data: ...}`；204无响应体；失败 `{error:{code,message}}`，401未认证、403无权/CSRF失败、404不存在或不在授权范围、409版本/状态冲突、400输入错误、413过大、503服务未启用。
+- 列表分页统一 `{items:[],total,page,size}`，page从1开始，size由服务端限制。既有`GET /projects`保持授权数组兼容。
+- 新业务JSON使用camelCase；既有`GET /jobs/{id}`可保留snake_case兼容，但前端使用新增camelCase。
+- 所有ID由服务端产生；文件contentUrl是受会话鉴权的同源URL，不是永久S3密钥或任意外链。
+
+## 认证、账户与用户
+
+| 方法与路径 | 输入 | 输出 / 行为 |
+|---|---|---|
+| GET /auth/csrf | 无 | headerName、token |
+| POST /auth/login | 表单username、password，含CSRF | 登录成功建立会话；失败统一反馈，不泄露用户是否存在 |
+| GET /auth/session | 无 | authenticated、username、displayName、role（ADMIN/MEMBER） |
+| POST /auth/logout | CSRF | 204，失效会话 |
+| POST /auth/password | currentPassword、newPassword | 校验原密码；更新并撤销旧授权 |
+| GET /users | q、page、size、enabled、role | 分页items，每项username/displayName/role/enabled/createdAt |
+| POST /users | username、displayName、password、role | ADMIN；创建并返回非敏感用户资料 |
+| PATCH /users/{username} | displayName、role、enabled | ADMIN；允许的字段更新，保护最后管理员 |
+| DELETE /users/{username} | 无 | ADMIN；处理关联与自锁约束 |
+| POST /users/{username}/reset-password | password | ADMIN；新密码校验、撤销旧会话 |
+
+密码规则和失败限制由后端返回可读错误，前端同步校验但不代替服务端。用户响应绝不含密码或哈希。用户停用、角色变更、删除、改密/重置后旧权限必须失效。非ADMIN不能调用用户管理。
+
+## 项目与成员
+
+| 方法与路径 | 输入 / 输出 |
+|---|---|
+| GET /projects | 授权项目数组；id、name、description、ownerUsername、createdAt、currentRole |
+| POST /projects | name、description；创建者OWNER |
+| PATCH /projects/{id} | name、description；OWNER/ADMIN |
+| DELETE /projects/{id} | OWNER/ADMIN；有资产/活动记录的项目拒绝或按明确软删除规则处理，不能级联误删原始数据 |
+| GET /projects/{id}/members | 授权成员列表与role |
+| PUT /projects/{id}/members/{username} | role=EDITOR/REVIEWER/VIEWER；项目OWNER/ADMIN |
+| DELETE /projects/{id}/members/{username} | OWNER/ADMIN；最后所有者保护 |
+
+项目currentRole=OWNER/EDITOR/REVIEWER/VIEWER。EDITOR可上传/分析/规划/执行；REVIEWER可评审采用/驳回；VIEWER只读；OWNER/ADMIN兼有操作和评审。服务端逐资源鉴权。
+
+## 资产与文件
+
+| 方法与路径 | 输入 / 输出 |
+|---|---|
+| GET /assets | projectId、q、page、size；分页授权资产 |
+| POST /assets | multipart：projectId、name、units=mm/cm/m、upAxis=Y/Z、file；创建SOURCE资产版本并排队ANALYZE_MODEL |
+| GET /assets/{id} | id、projectId、name、status、units、upAxis、currentVersionId、versions、plans、tasks、decisions |
+| GET /files/{id}/content | 同源授权文件内容；可用于Blob预览或下载；不接收客户端提供对象key/URL |
+| POST /assets/{id}/analyze | 对当前源/输入版本重新分析；返回job的id/status |
+
+版本字段：`id,kind(SOURCE/CANONICAL/CANDIDATE),sourceVersionId,status,files,analysis,quality`。文件字段：`id,role,name,format,byteSize,sha256,contentUrl`。原始SOURCE字节保持不变，canonical/preview/candidate/patch/report为独立文件。
+
+支持单文件OBJ/STL/GLB几何。外部OBJ材质、ZIP或GLB外链不应悄悄加载；明确拒绝不支持组合或提示几何限制。单位/up轴必须显式记录。上传失败不产生可用资产假象；重复提交和重试须明确处理。
+
+## 分析、方案与执行
+
+| 方法与路径 | 输入 / 输出 |
+|---|---|
+| POST /assets/{id}/plans | `{goal}`；使用当前真实analysis生成AGENT_PLAN；返回计划记录id/status，客户端GET计划轮询 |
+| GET /plans/{id} | 草案状态、goal、assetVersionId、结构化draft、关联task/run与错误 |
+| POST /plans/{id}/approve | `{assumptionsConfirmed:true,parameters?:object}`；批准并提交REPAIR_MODEL，返回修复job的id/status |
+| GET /jobs | 授权任务分页/筛选，供任务中心 |
+| GET /jobs/{id} | 状态、type、输入/关联信息、阶段、result/errorCode；按项目权限 |
+| POST /jobs/{id}/cancel | 权限与任务归属检查；QUEUED直接取消，RUNNING进入CANCEL_REQUESTED并使回传失效 |
+
+批准即确认本次执行。相同参数重复批准返回原job；不同参数、旧输入/分析、已变更目标或manual_review计划必须拒绝。多边界缺损通过`parameters.boundaryLoopId`明确选择；镜像需要确认对称面参数。算法参数名由AI与后端实现后在本文追加，不允许任意代码或工具名。
+
+生产规划payload：
+
+```text
+projectId, assetVersionId, goal,
+analysis: <Java保存的真实网格分析>,
+evidenceSource: MESH_ANALYSIS
+```
+
+保留既有`POST /agent/plans`和USER_PROVIDED_SUMMARY联通探针作为兼容路径，但生产工作台不得把用户摘要当实算分析。
+
+方案结构包括assetVersionId、strategy、assumptions、requiresHumanConfirmation=true、usesGPU=false、candidateCount、rationale；strategy仅登记方法或manual_review。生产版本和分析上下文必须由Java装配、由Harness读取，不能由浏览器伪造质量事实。
+
+## Worker协议
+
+所有内部Worker请求使用WORKER_TOKEN。Harness使用独立HARNESS_TOKEN与`/internal/harness/`。任务能力严格分开；不能跨类型领取/回传。
+
+```text
+ANALYZE_MODEL payload:
+  assetVersionId, inputFormat, units, upAxis
+
+REPAIR_MODEL payload:
+  assetVersionId, inputFormat, units, upAxis,
+  planId, strategy, parameters, assumptionsConfirmed:true
+```
+
+| 方法与路径 | 行为 |
+|---|---|
+| POST /internal/worker/tasks/claim | workerId、capabilities；返回id/type/payload/leaseToken/leaseSeconds/attempt，空队列204 |
+| GET /internal/worker/tasks/{id}/input | Header `X-Task-Lease`；验证当前租约与任务类型后返回绑定输入字节 |
+| POST /internal/worker/tasks/{id}/artifacts | multipart：leaseToken、role、file；role为canonical/preview/candidate/patch/report；返回fileId |
+| POST /internal/worker/tasks/{id}/heartbeat | leaseToken；续租；取消/过期409 |
+| POST /internal/worker/tasks/{id}/complete | leaseToken、result；校验当前尝试、输入版本和产物归属后发布 |
+| POST /internal/worker/tasks/{id}/fail | leaseToken、errorCode；保存失败，禁止原始provider错误或凭据 |
+
+分析complete：
+
+```text
+result = {
+  kind: MESH_ANALYSIS, assetVersionId,
+  artifacts: {canonical?, preview, report},
+  analysis: <真实分析对象>
+}
+```
+
+修复complete：
+
+```text
+result = {
+  kind: MESH_REPAIR, assetVersionId,
+  artifacts: {preview, candidate, patch, report},
+  quality: <独立质量检查对象>
+}
+```
+
+artifacts中的值均为本次有效任务通过上传网关获得的fileId。不同任务/尝试/资产的fileId不能发布。修复结果要保留原始区，canonical/preview的单位与变换可追溯；产物上传不等于候选已发布。
+
+分析对象至少包含面/顶点、尺寸、单位、边界/连通/退化/非流形和方法前提。质量对象至少区分计算项、未检查项、原始区变化、方法/版本和无真值限制。精确字段由AI与后端对齐后追加，前端不能猜造指标。
+
+### 已冻结的几何字段
+
+```text
+analysis = {
+  kind: MESH_ANALYSIS, schemaVersion: 1, assetVersionId,
+  units: mm, upAxis: Y,
+  bounds: {min:[3],max:[3],center:[3],dimensions:[3]},
+  vertexCount, faceCount, boundaryEdgeCount, nonManifoldEdgeCount,
+  degenerateFaceCount, connectedComponents, watertight, consistentWinding,
+  boundaryLoops: [{
+    id:B001, vertexIndices:[...], points:[[x,y,z],...], center:[3],
+    perimeterMm, edgeCount, planarityResidualMm
+  }],
+  repairable, warnings:[string], supportedStrategies:[methodId],
+  conditionalStrategies:[methodId], hasGroundTruth:false,
+  source:{
+    format,sha256,units,upAxis,scaleToMm,exactDuplicateVerticesMerged,
+    geometryOnly:true,texturesPreserved:false
+  },
+  algorithmVersion: reform-cpu-geometry-1.1
+}
+
+quality = {
+  kind:MESH_QUALITY,schemaVersion:1,assetVersionId,algorithmVersion,strategy,
+  before:<topology>,after:<topology>,
+  observedVerticesMaxDeltaMm,observedFacesPreserved,patchFaceCount,fit,
+  hasGroundTruth:false,shapeAccuracy:NOT_EVALUATED,
+  requiresHumanReview:true,usesGPU:false,usesGroundTruth:false,checksPassed,
+  checks:[{id,status:PASS|FAIL|NOT_EVALUATED,value?,message}],elapsedSeconds
+}
+```
+
+`topology`仅包含vertexCount、faceCount、boundaryEdgeCount、nonManifoldEdgeCount、degenerateFaceCount、connectedComponents、watertight、consistentWinding。
+
+canonical/candidate/patch文件为mm、Y-Up OBJ，preview为m、Y-Up GLB。GLB源文件本身采用m、Y-Up，不能再按用户输入重复缩放。OBJ/STL按上传单位/轴转换，精确重复顶点归并数与geometryOnly限制明确记录。
+
+参数采用：
+
+```json
+{
+  "boundaryLoopId": "B001",
+  "symmetryPlane": {
+    "normal": [1, 0, 0],
+    "offsetMm": 0,
+    "source": "user_confirmed"
+  }
+}
+```
+
+boundaryLoopId在多个边界时必填，单边界允许自动绑定；镜像需要显式确认平面且法向指向缺失侧。平面边界离面、圆柱邻域拟合残差与缺损弧等方法前提由Worker严格检查，失败不自动更换方法。
+
+较大的analysis由独立JSON产物和受限DB字段保存，ANALYZE_MODEL回传限额须满足合理边界规模；送入Harness的摘要必须删除points/vertexIndices，只保留真实量化摘要和边界ID，不能把完整点列或原始文件发送给语言模型。
+
+每个boundaryLoop新增methodEligibility，以完整策略ID为key，值为`{eligible,reasonCode,fit,requiresHumanConfirmation}`。平面fit包含最大离面残差、平面原点/法向与阈值；圆柱fit包含radiusMm、axis、axisPointMm、最大/均方径向残差、arcDegrees、邻域面/顶点数、normalAxisMaxAbsDot与阈值。分析只执行只读拟合，不能偷偷修复后用候选结果证明方法可行。
+
+supportedStrategies仅列实算拟合通过的方法；conditionalStrategies仅提供需先验的候选。mirror的CONFIRMED_SYMMETRY_PLANE_REQUIRED不是已验证通过，必须有具体用户确认平面才能提出并批准；平面/圆柱不能以另一个边界eligible=true替代当前选区检查。
+
+Harness工具传输副本会把IEEE负零规范成普通零，以满足上游严格无损JSON要求；有限非零实测值不舍入，NaN/Inf及非JSON值拒绝。原始观测、数据库分析与报告不因传输适配而改写。
+
+## 评审、归档与审计
+
+| 方法与路径 | 行为 |
+|---|---|
+| POST /assets/{id}/decisions | candidateVersionId、decision=ADOPT/REJECT、note；OWNER/REVIEWER/ADMIN，绑定本资产和有效候选 |
+| GET /archives | projectId、q、page、size；授权分页 |
+| GET /archives/{id} | 不可变归档详情、关联文件、质量与人员决定 |
+| GET /archives/{id}/manifest | 下载本次归档流程清单；文件仍经授权contentUrl读取 |
+| GET /audit | ADMIN，q/page/size搜索分页真实审计 |
+| GET /system/resources | 非敏感配置与资源状态；只返回configured/model等，不返回Key |
+
+资产补充接口为`PATCH /assets/{id} {name}`、`DELETE /assets/{id}`及`POST multipart /assets/{id}/versions`。删除由OWNER/ADMIN执行，有活动任务或已归档记录时拒绝；新源版本创建后旧草案失效，原始文件保留。计划状态为GENERATING/DRAFT/APPROVED/FAILED/STALE/CANCELLED，GET计划返回draft、taskId、taskStatus、errorCode、approvedParameters等，批准即执行按输入快照幂等。
+
+必须分别表达“执行完成”“质量指标/限制”“待评审”“采用/驳回”。采用后能下载实际候选、补片与流程元数据；归档不被后续重试覆盖。任务列表、审计列表、资产元数据更新和资源配置状态等补充查询由后端与前端沟通后同步本文，不可只做无数据页面。
+
+## 原生运行台合同
+
+`GET /agent/console/authorize?projectId`仅返回当前有效ADMIN身份、projectId、`readOnly:true`及`scope:GLOBAL_ADMIN_DIAGNOSTICS`；`GET /agent/console/status?projectId`返回enabled/available/reason/profile/entryUrl；`POST /agent/console/launch {projectId}`经CSRF及相同授权后记录审计。固定entryUrl为`/harness-native/{projectId}/`，浏览器拒绝外部域名、查询参数、hash或其他项目路径。
+
+Python网关仅转SESSION给Java，不缓存或转发上游Cookie给原生。原生Peer为非owner，少量只读资源/流和脱敏settings描述在精确白名单内。每HTTP/WS握手、上行帧及约5秒周期检查当前身份，撤权关闭连接。原Web负责真实会话与工具轨迹显示；三维工作台仍负责规划目标、人工批准、修复和归档。原生JSONL原字节保留，包含实际任务及输入版本关联，测试记录只进临时目录，接入前日志不补造。
+
+## 版本选区与参考资料合同
+
+下表前缀为`/assets/{assetId}/versions/{versionId}`，仍使用同源会话与CSRF：
+
+| 方法与路径 | 输入与行为 |
+|---|---|
+| GET `/context` | 返回`{assetVersionId,revision,selectionContext,references,readOnly}` |
+| PUT `/context` | `{revision,selections,protectionNote}`，保存本版本人工说明 |
+| POST `/references` JSON | `{revision,kind,title,description,dimensions}`，kind为NOTE或DIMENSION |
+| POST `/references` multipart | `revision,title,description,file`，上传真实PNG/JPEG |
+| PATCH `/references/{id}` | `{revision,title?,description?,dimensions?}`，修改参考说明 |
+| DELETE `/references/{id}?revision=...` | 解除当前版本引用；保留历史方案的图片字节 |
+| GET `/references/{id}/content` | 逐项目鉴权的图片预览，`?download=true`下载原图 |
+
+`selectionContext`含`assetVersionId,revision,selections,preserveObservedGeometry:true,protectionNote,source:"USER_PROVIDED"`。`selections`最多20项，每项`{boundaryLoopId,role,name?,note}`必须对应本版本实算边界；role为REPAIR或OPENING，同一边界不能重复。F代表全部已观测几何的保护规则，不代表已绘制空间保护区。一次修复只针对一个实际边界；存在保存标记时，执行目标必须标为REPAIR，OPENING不得自动补洞。
+
+每版本最多12条参考，每条都有`id,assetVersionId,kind,title,description,dimensions,source:"USER_PROVIDED",visualAnalysisPerformed:false`。DIMENSION包含1—12项`{label,value,unit}`，value为有限正数且不超过100万，unit为mm/cm/m；其余类型不带尺寸。图片上限8MiB、每边8192px、总像素2000万，服务端核验格式签名和完整解码，拒绝SVG/HTML/外链及伪造图片。文件记录名称、格式、MIME、实际字节数、SHA256、宽高和平台授权contentUrl。
+
+写操作只允许ADMIN或项目OWNER/EDITOR，且版本须为当前已分析工作版本。所有修改需准确非负整数revision；成功后递增revision并让该输入的GENERATING/DRAFT草案失效，冲突返回409。前端保留未提交内容并提供明确重读，不静默覆盖服务端。
+
+生成方案时，Java把当时的`contextRevision,selectionContext,references`冻结到方案和规划任务；批准时再次校验版本、修订、角色及尺寸声明冲突。执行任务和归档保留同一`contextSnapshot`，后续编辑不修改既有执行或归档。历史候选只读取它对应方案的快照，缺失时明确显示未记录，不借用其他方案或当前资料。
+
+Harness只接收参考说明与文件元信息，不接收图片字节或contentUrl；只读工具区分`USER_PROVIDED_REFERENCE`与`MESH_ANALYSIS`。同名尺寸转换单位后冲突则转人工复核，尺寸不替代扫描实测、不直接缩放网格。Worker复核冻结版本、revision与边界角色。参考图自动识别和任意空间画笔仍未实现。
+
+## 项目生命周期（V4）
+
+项目新增`status:ACTIVE|ARCHIVED`、`revision`（初始0）及归档操作者、时间、原因；元数据更新成功后也递增revision。`GET /projects?status=ACTIVE|ARCHIVED|ALL&q=...`默认ALL，仅返回当前身份有权访问的项目。
+
+| 接口 | 输入 | 行为 |
+|---|---|---|
+| POST `/projects/{id}/archive` | `{revision,reason?}`，原因最多500字 | ADMIN/OWNER将项目内容归档为只读；有QUEUED/RUNNING/CANCEL_REQUESTED任务则409 |
+| POST `/projects/{id}/restore` | `{revision}` | ADMIN/OWNER恢复为ACTIVE并递增revision |
+
+revision为严格非负整数，不能缺失、取字符串/布尔/小数；旧值冲突返回409。项目归档与新的任务/资产写入使用一致项目锁串行处理，不能只在前端禁用按钮。归档后模型、版本、选区、参考资料、方案、批准、评审、模板和项目元数据写入均拒绝；成员授权管理保留OWNER权限，便于撤销历史访问。历史模型、任务、方案、归档、模板和授权下载继续可读，恢复不改历史内容。
+
+## 项目方案模板（V5）
+
+首版为可版本化的目标文字配方；不保存或直接套用资产/边界/模型文件、已批准参数或镜像平面。模板的约束是供规划阅读的人工说明，不代表算法已支持任意空间硬约束。
+
+前缀`/projects/{projectId}/repair-templates`，使用现有会话和CSRF：
+
+| 接口 | 行为 |
+|---|---|
+| GET `/` | `q,enabled=true|false,page,size`；默认全部未删除模板，返回标准PageResult |
+| POST `/` | 创建模板，revision为1 |
+| GET `/{id}` | 读取本项目模板详情 |
+| PATCH `/{id}` | 必须带当前revision及至少一个修改字段，可编辑或启停；成功后形成新版本 |
+| DELETE `/{id}?revision=...` | 软删除；保留修订与已产生方案的快照 |
+| GET `/{id}/revisions` | 分页读取不可变版本历史，历史访问仍按项目权限 |
+
+字段为`id,projectId,name,description,goal,constraints,enabled,revision,deleted,createdBy,createdAt,updatedBy,updatedAt`。name必填、最多80字，同项目未删除名称trim后不区分大小写唯一；description最多500字，goal必填最多1600字，constraints最多300字。请求拒绝未知字段与非法修订值。OWNER/EDITOR及ADMIN可维护和应用；REVIEWER/VIEWER可查询。归档项目模板只读，跨项目ID不能读取或应用。
+
+原工作台应用模板前确认替换或合并目标，随后允许编辑实际目标；清除模板关联不自动清掉用户目标，也不套用另一个物体的选区或批准。`POST /assets/{id}/plans`可选增加成对`templateId,templateRevision`。Java验证同项目、启用、未删除和准确revision，再把当时完整`templateSnapshot`冻结到方案、规划任务、执行任务和归档；实际goal仍独立保存用户最后编辑值。创建新方案时模板过期返回409，保留用户输入便于重新选择。
+
+后续修改、停用或删除模板不改既有方案快照，不自动使已经冻结的方案过期；输入版本/选区上下文变化仍按原规则失效。无模板的历史方案保持null。内部任务传输给Harness/Worker的副本去掉templateSnapshot，实际目标和选区仍经原严格协议；模板来源在Java任务/方案/归档中保留，不将模板元数据冒充网格分析。
+## 本轮新增上传协议（2026-12-06，V6已验收）
+
+原multipart上传继续兼容。新增`/api/v1/upload-sessions`，必须当前登录、本人会话及当前项目权限；写操作需要OWNER/EDITOR/ADMIN且项目ACTIVE。V6已实际应用，原UI续传和独立API验收见TODO。
+
+- `POST /upload-sessions`：`{projectId,name,filename,sizeBytes,sha256,units,upAxis,idempotencyKey}`；201返回session。同用户+项目+key同元数据复用，冲突409；取消/过期的key不复活。
+- `GET /upload-sessions?projectId=&status=OPEN|COMPLETED|CANCELLED|EXPIRED|ALL&page=1&size=12`：本人会话PageResult；`GET /upload-sessions/{id}`读取当前状态。
+- `PUT /upload-sessions/{id}/chunks/{index}`：multipart `file`及`sha256`，index从0。8MiB块，末块严格余数，重复块须相同hash。
+- `POST /upload-sessions/{id}/complete`：空JSON对象，200返回既有AssetRecord；整文件hash校验成功后只创建一次资产和分析任务。已完成时重复调用只读同结果，归档项目仍可读取既有结果。
+- `DELETE /upload-sessions/{id}`：204取消并清理暂存；完成态409。
+- session字段：`id,projectId,name,filename,sizeBytes,sha256,units,upAxis,status,chunkSizeBytes,chunkCount,uploadedBytes,uploadedChunks:[{index,sizeBytes,sha256}],assetId,taskId,createdAt,expiresAt,updatedAt`。
+- 总文件上限100MiB，会话24小时，每用户最多10个未过期OPEN会话；hash为64位小写十六进制。会话不授予额外文件访问权限，权限撤销立即生效。暂存清理不删除正式源模型。
+- PLY1.0有面网格支持ASCII及binary little/big endian，首批三角与平面简单凸四边面；纯点云、复杂多边形、非平面或凹四边面需先在原厂软件转三角网格。颜色/法线不随几何规范化保留，不冒充点云重建。
+
+## 完整归档ZIP导出（已验收）
+
+- `GET /api/v1/archives/{id}/export-info`：当前项目读取权限，返回`{archiveId,fileCount,totalBytes,maxBytes,maxFiles,includesReferenceImages,snapshotOnly:true,format:"zip"}`；只计算不可变快照文件清单，不读取后续新增的参考或模板。
+- `GET /api/v1/archives/{id}/export`：当前读取权限，`application/zip`附件、`Cache-Control:no-store`。项目已归档仍可读取，成员撤权后拒绝。正式文件和参考图片均经过当前授权和原快照SHA-256/大小复核，完整构建后才响应；对象缺失或损坏409，不交付半包。
+- 包含`manifest.json`（原不可变流程快照）、`bundle-index.json`（每个安全包内路径、fileId、assetVersionId、原始文件名、role、byteSize、sha256）、`README.txt`，及去重后的`models/`、当时引用的`references/`。文件名使用编号和受限role/format生成，用户文件名只保存在索引里，不能影响解压路径。
+- 默认未压缩文件合计最多512MiB、128文件，超限413；同时最多2个导出构建/传输，繁忙429。使用私有临时文件，构建失败、完成或客户端中断均释放。`ARCHIVE_EXPORT_PREPARED`审计记录“准备成功”，不把准备记录宣称为用户已成功收取。
+- 历史归档缺少有效文件清单时明确拒绝，不从最新资产补造归档材料。此ZIP为资产/流程交付包，不替代MySQL与对象存储联合备份。
+
+## 项目文件访问策略（V7，已验收）
+
+`GET /projects/{id}/download-policy`返回`projectId,revision,rules,effective`及维护能力；`PUT`必须完整提交`{revision,rules}`。rules包含OWNER/EDITOR/REVIEWER/VIEWER，每角色完整包含SOURCE/WORKING/CANDIDATE/REPORT/REFERENCE/ARCHIVE六个严格布尔值，拒绝缺失、未知字段和错误类型。初始revision0、全部允许。OWNER/ADMIN管理，归档项目仍可维护；项目锁、修订与审计避免丢失更新。ADMIN内容读取按OWNER规则，无隐式文件绕过；即使拒绝自身内容，仍能修复授权。
+
+内容分类优先按文件role=report使用REPORT，其余依据版本SOURCE/CANONICAL/CANDIDATE映射SOURCE/WORKING/CANDIDATE；参考图片内容为REFERENCE，归档详情/清单/ZIP为ARCHIVE。已有业务元信息继续按项目view可读。`export-info`增加`requiredCategories`，按实际快照所含类别计算；导出前后及各文件校验当前策略，任一必要类别拒绝则整包拒绝，不交付删减但仍声称完整的ZIP。Worker/Harness已有租约读取保持独立内部授权。
+
+前端缓存范围包含账户/项目/角色/策略revision，权限变动清除模型/图片并重新检查；后台定期刷新，401/403/404/429停止自动重试。保存冲突保留本地草稿和旧base revision，只有用户明确丢弃或确认重新处理才改变草稿。策略控制后续访问，不声称能撤回已经下载或缓存至客户端之外的文件。
+
+## 可选参考图理解（V8，已验收）
+
+默认`HARNESS_VISION_ENABLED=false`及`HARNESS_VISION_PROXY_SUPPORTED=false`。仅显式启用、Harness启用、proxy配置完备且当前模型图像能力经过验证后才创建任务；DeepSeek文字路线不据此推定支持图片。`GET /system/resources`增加`referenceVision:{enabled,available,provider:"proxy",model,proxyImageSupported,reason,maxImageEdge:768,maxThumbnailBytes:393216,maxManualNoteChars:1600}`。模型名最多120字符。
+
+| 接口 | 输入与结果 |
+|---|---|
+| POST `/assets/{a}/versions/{v}/references/{r}/vision-requests` | 严格`{revision,consent:true,idempotencyKey,expectedProvider:"proxy",expectedModel}`；201返回RequestView，幂等重放仍201 |
+| GET `/assets/{a}/versions/{v}/references/{r}/vision-requests` | `page,size`；该图的PageResult，历史保留 |
+| GET `/assets/{a}/versions/{v}/vision-requests` | `page,size`；本版本所有历史，含已移除原图 |
+| GET `/vision-requests/{id}` | RequestView；逐当前project view及REFERENCE授权 |
+| POST `/vision-requests/{id}/apply` | `{revision,description}`；200返回`{request,context,referenceId}`，仅明确人工发布为NOTE |
+| GET `/internal/harness/tasks/{id}/vision-image` | 独立Harness认证及`X-Task-Lease`；JPEG二进制及`X-Source-Sha256/X-Image-Sha256/X-Image-Width/X-Image-Height` |
+
+创建要求当前OWNER/EDITOR/ADMIN、ACTIVE项目、当前已分析CANONICAL/READY版本、未移除IMAGE及准确context revision，并有REFERENCE权限。任意资产活动任务存在时拒绝；当前参考已达12条时拒绝，为人工引用保留空间。`expectedProvider/expectedModel`精确绑定界面本次同意的目标，配置变化409且不入队；未知响应使用原key和原目标核对，不能静默切模型。key为16—128位安全字母数字/下划线/连字符；同项目+同操作者+同key只能复用同资产/版本/原图/修订/模型请求，不复活终态。
+
+RequestView包含`id,projectId,assetId,assetVersionId,referenceId,taskId,idempotencyKey,sourceSha256,contextRevision,provider,model,requestedBy,consentAt,createdAt,status,errorCode,normalization,result,applicable,appliedReferenceId,appliedBy,appliedAt,appliedDescription,appliedContextRevision`。normalization记录`sha256,width,height,byteSize,mimeType:"image/jpeg",alphaBackground:"WHITE",metadataStripped:true,exifOrientationApplied:false`；原图不改写，派生图最长边768、最多384KiB，白底、去元信息，不自动旋转EXIF。
+
+`REFERENCE_VISION`只由双开关启用的proxy Harness认领，CPU不能认领。maxAttempts=1，模型请求和图像各最多1次、2048输出token、无工具、无自动模型重试；取消/丢失租约结束子进程组。取图、心跳、发布均独立核对当前权限、项目状态、版本、原图hash、context revision、配置模型、完整11字段任务快照与有效租约。输出严格为`observations`1—6条、`uncertainties`0—6条、`limitations`1—6条，每条1—500字符。没有尺寸测量、隐藏原貌或修复成功保证。
+
+尚未人工引用的结果按REFERENCE保护，通用job详情同样鉴权，列表剥除所有原始/camel/解析result字段，资产任务摘要不携结果。视觉SDK临时HOME/附件/JSONL不复制到全局Native Viewer；旧文字AGENT_PLAN的真实历史保留路径不变。图片移除后可读历史，但不可新识别或初次引用。
+
+人工引用description最多1600字，首次引用还需当前revision等于原请求revision、源图/hash与版本未变。Java通过原contexts.create保存固定标题“人工引用AI识图建议”的USER_PROVIDED NOTE，附请求号/提供商/模型/原图SHA、非实测/非硬约束说明，并递增revision使旧草案失效。界面需先明确：**发布后是普通项目文字资料，项目可见成员可读，原图权限不再保护这段已公开文字**。相同请求/文字重复引用返回原NOTE，不新增修订；不同文字409。以后删除NOTE不自动恢复。原计划仍只接文字与元信息，不自动读取未引用视觉结果或图片像素；含视觉来源NOTE的完整ZIP额外列REFERENCE为必需类别。

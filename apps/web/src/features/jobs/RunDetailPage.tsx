@@ -6,13 +6,22 @@ import { CameraPose } from '../../three/viewportMath';
 import { Asset, RepairRun, ScreenId } from '../../types';
 
 interface RunDetailPageProps {
-  asset: Asset;
+  asset: Pick<Asset, 'id' | 'displayTitle' | 'sourceType' | 'candidateVersion' | 'regionId'>;
   run: RepairRun;
   onNavigate: (screen: ScreenId) => void;
   onCancelRun: () => void;
   onCompleteRunNow: () => void;
   sharedCameraPose: CameraPose | null;
   onSharedCameraChange: (pose: CameraPose) => void;
+  connection?: {
+    statusLabel: string;
+    viewport: React.ReactNode | ((controls: { resetSignal: number; onQuaternionChange: (quaternion: [number, number, number, number]) => void }) => React.ReactNode);
+    result?: React.ReactNode; onBack?: () => void;
+    canCancel: boolean; sourceVersionLabel?: string; resultTitle?: string;
+    reviewLabel?: string;
+    hasCandidate?: boolean; candidateStatusLabel?: string;
+    templateLabel?: string;
+  };
 }
 
 const formatElapsed = (totalSeconds: number) => {
@@ -29,6 +38,7 @@ export const RunDetailPage: React.FC<RunDetailPageProps> = ({
   onCompleteRunNow,
   sharedCameraPose,
   onSharedCameraChange,
+  connection,
 }) => {
   const [resetSignal, setResetSignal] = useState(0);
   const [gizmoQuat, setGizmoQuat] = useState<[number, number, number, number]>([0, 0, 0, 1]);
@@ -41,6 +51,7 @@ export const RunDetailPage: React.FC<RunDetailPageProps> = ({
       <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
         <header className="h-[52px] shrink-0 bg-surface border-b border-border-subtle px-lg flex items-center justify-between gap-md">
           <div className="flex items-center gap-sm min-w-0">
+            {connection?.onBack && <button className="w-[28px] h-[30px] shrink-0 rounded-sm hover:bg-surface-hover inline-flex items-center justify-center text-text-muted" aria-label="返回任务列表" onClick={connection.onBack}><AppIcon name="arrow_back" size={16} /></button>}
             <span className="font-label text-label text-text-muted whitespace-nowrap">RE:FORM</span>
             <span className="text-border-control">/</span>
             <h1 className="font-heading text-workspace-title text-text-primary truncate">
@@ -52,19 +63,19 @@ export const RunDetailPage: React.FC<RunDetailPageProps> = ({
             {run.status === 'running' && (
               <span className="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-primary-container border border-primary/50 text-primary font-caption text-caption whitespace-nowrap shrink-0">
                 <AppIcon name="sync" size={13} className="animate-spin" />
-                <span>运行中 · {run.id}</span>
+                <span>{connection?.statusLabel ?? '运行中'} · {run.id.slice(0, 12)}</span>
               </span>
             )}
             {run.status === 'completed' && (
               <span className="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-surface-raised border border-success/60 text-success font-caption text-caption whitespace-nowrap shrink-0">
                 <AppIcon name="check_circle" size={13} />
-                <span>已完成 · 候选已就绪</span>
+                <span>{connection?.statusLabel ?? '已完成 · 候选已就绪'}</span>
               </span>
             )}
             {run.status === 'cancelled' && (
               <span className="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-surface-raised border border-error/60 text-error font-caption text-caption whitespace-nowrap shrink-0">
                 <AppIcon name="cancel" size={13} />
-                <span>已取消</span>
+                <span>{connection?.statusLabel ?? '已取消'}</span>
               </span>
             )}
           </div>
@@ -86,17 +97,17 @@ export const RunDetailPage: React.FC<RunDetailPageProps> = ({
                 onClick={() => onNavigate('s10')}
                 className="px-sm py-xs rounded-xs text-text-muted hover:text-text-primary font-label text-label transition-colors duration-state-change whitespace-nowrap"
               >
-                候选评审
+                {connection && !connection.hasCandidate ? '资产工作台' : '候选评审'}
               </button>
             </div>
           </div>
         </header>
 
-        <div className="flex-1 min-h-0 flex overflow-hidden">
-          <div className="flex-1 min-w-0 flex flex-col min-h-0 overflow-hidden">
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-auto lg:overflow-hidden">
+          <div className="flex-1 min-w-0 flex flex-col min-h-[320px] lg:min-h-0 overflow-hidden">
             {/* Continuous 3D Canvas */}
             <main className="flex-1 min-h-0 bg-[#15181A] relative overflow-hidden">
-              <SpatialViewport3D
+              {(typeof connection?.viewport === 'function' ? connection.viewport({ resetSignal, onQuaternionChange: setGizmoQuat }) : connection?.viewport) ?? <SpatialViewport3D
                 assetId={asset.id}
                 showPatch={run.status === 'completed'}
                 showBoundary={run.status !== 'completed'}
@@ -112,17 +123,17 @@ export const RunDetailPage: React.FC<RunDetailPageProps> = ({
                 onCameraPoseChange={(pose) => onSharedCameraChange(pose)}
                 onQuaternionChange={setGizmoQuat}
                 testId="run-3d-viewport"
-              />
+              />}
 
               <div className="absolute top-lg left-lg z-10 bg-[#1C1F21]/90 border border-border-subtle rounded-sm px-md py-xs flex items-center gap-md pointer-events-none">
                 <span className="font-caption text-caption text-text-primary">
-                  {run.status === 'completed'
+                  {connection?.resultTitle ?? (run.status === 'completed'
                     ? `候选产物 ${run.candidateFile} 已生成`
-                    : `当前显示输入版本 ${run.inputVersion}`}
+                    : `当前显示输入版本 ${run.inputVersion}`)}
                 </span>
                 <span className="text-border-control">|</span>
                 <span className="font-caption text-caption text-text-muted">
-                  {run.status === 'completed'
+                  {connection ? connection.hasCandidate ? '可前往对比评审页面检查本次候选' : '状态以服务端记录为准，可返回资产工作台继续处理' : run.status === 'completed'
                     ? '可前往对比评审页面进行双视口检查'
                     : '候选产物就绪后刷新画布'}
                 </span>
@@ -130,7 +141,7 @@ export const RunDetailPage: React.FC<RunDetailPageProps> = ({
 
               <div className="absolute top-lg right-lg z-10 bg-[#1C1F21]/90 border border-border-subtle rounded-sm px-md py-xs pointer-events-none">
                 <span className="font-technical text-technical text-primary tabular-nums">
-                  已用时 {formatElapsed(run.elapsedSeconds)}
+                  {connection ? '提交后历时' : '已用时'} {formatElapsed(run.elapsedSeconds)}
                 </span>
               </div>
 
@@ -165,14 +176,14 @@ export const RunDetailPage: React.FC<RunDetailPageProps> = ({
                 <span className="font-caption text-caption text-text-muted">版本轨道</span>
                 <div className="flex items-center gap-xs">
                   <div className="px-sm py-xs rounded-xs bg-background border border-border-subtle font-technical text-caption text-text-muted">
-                    原始扫描 v01
+                    {connection?.sourceVersionLabel ?? '原始扫描 v01'}
                   </div>
                   <span className="text-text-muted text-caption">→</span>
                   <div className="px-sm py-xs rounded-xs bg-primary-container border border-primary font-technical text-caption text-primary">
                     工作版本 {run.inputVersion}
                   </div>
                   <span className="text-text-muted text-caption">→</span>
-                  <button
+                  {connection && !connection.hasCandidate ? <span className="px-sm py-xs rounded-xs bg-background border border-border-subtle font-technical text-caption text-text-muted">{connection.candidateStatusLabel ?? '本任务没有已发布候选'}</span> : <button
                     type="button"
                     onClick={() => onNavigate('s10')}
                     className="px-sm py-xs rounded-xs bg-background border border-dashed border-primary/60 font-technical text-caption text-warning"
@@ -183,7 +194,7 @@ export const RunDetailPage: React.FC<RunDetailPageProps> = ({
                       : run.status === 'cancelled'
                       ? '已中止'
                       : '生成中...'}
-                  </button>
+                  </button>}
                 </div>
               </div>
               <span className="font-caption text-caption text-text-muted hidden md:inline">
@@ -193,7 +204,7 @@ export const RunDetailPage: React.FC<RunDetailPageProps> = ({
           </div>
 
           {/* Independent 348px Right Run Timeline Inspector */}
-          <aside className="w-[348px] shrink-0 bg-surface border-l border-border-subtle flex flex-col min-h-0">
+          <aside className="w-full lg:w-[348px] shrink-0 bg-surface border-l border-border-subtle flex flex-col min-h-0">
             <div className="px-lg pt-sm border-b border-border-subtle shrink-0">
               <div role="tablist" aria-label="Agent 检查器" className="flex items-center gap-lg">
                 <button
@@ -220,7 +231,7 @@ export const RunDetailPage: React.FC<RunDetailPageProps> = ({
                   onClick={() => onNavigate('s10')}
                   className="h-[38px] border-b-2 border-transparent text-text-muted hover:text-text-secondary font-label text-label inline-flex items-center"
                 >
-                  <span>检查</span>
+                  <span>{connection && !connection.hasCandidate ? '结果' : '检查'}</span>
                 </button>
               </div>
             </div>
@@ -229,13 +240,14 @@ export const RunDetailPage: React.FC<RunDetailPageProps> = ({
               <div className="p-md rounded-sm bg-background border border-border-subtle grid grid-cols-2 gap-sm">
                 <div>
                   <div className="font-caption text-caption text-text-muted">任务编号</div>
-                  <div className="font-technical text-technical text-text-primary">{run.id}</div>
+                  <div className="font-technical text-technical text-text-primary break-all">{run.id}</div>
                 </div>
                 <div>
                   <div className="font-caption text-caption text-text-muted">绑定方案</div>
                   <div className="font-technical text-technical text-text-primary">
                     {run.planId} · {run.inputVersion}
                   </div>
+                  {connection?.templateLabel && <p className="font-caption text-[11px] text-text-muted mt-1">{connection.templateLabel}</p>}
                 </div>
                 <div>
                   <div className="font-caption text-caption text-text-muted">执行位置</div>
@@ -244,7 +256,7 @@ export const RunDetailPage: React.FC<RunDetailPageProps> = ({
                   </div>
                 </div>
                 <div>
-                  <div className="font-caption text-caption text-text-muted">已用时间</div>
+                  <div className="font-caption text-caption text-text-muted">{connection ? '提交后历时' : '已用时间'}</div>
                   <div className="font-technical text-technical text-primary tabular-nums">
                     {formatElapsed(run.elapsedSeconds)}
                   </div>
@@ -254,7 +266,7 @@ export const RunDetailPage: React.FC<RunDetailPageProps> = ({
               <div className="flex flex-col gap-sm">
                 <div className="flex items-center justify-between">
                   <span className="font-label text-label text-text-secondary">结构化执行事件</span>
-                  {run.status === 'running' && (
+                  {run.status === 'running' && run.isDemo !== false && (
                     <button
                       type="button"
                       onClick={onCompleteRunNow}
@@ -307,7 +319,7 @@ export const RunDetailPage: React.FC<RunDetailPageProps> = ({
                             isRunning ? 'text-primary' : 'text-text-muted'
                           }`}
                         >
-                          {isRunning ? formatElapsed(stage2Elapsed) : stage.elapsed}
+                          {isRunning && !connection ? formatElapsed(stage2Elapsed) : stage.elapsed}
                         </span>
                       </div>
                       <p
@@ -330,11 +342,12 @@ export const RunDetailPage: React.FC<RunDetailPageProps> = ({
                   );
                 })}
               </div>
+              {connection?.result}
 
               <div className="p-sm rounded-sm bg-background border border-border-subtle flex items-start gap-sm">
                 <AppIcon name="info" size={16} className="text-info mt-[1px]" />
                 <p className="font-caption text-caption text-text-secondary">
-                  任务完成后将生成候选版本并等待评审，系统不会自动采用或覆盖原始输入。
+                  {connection ? '此处展示服务端保存的任务与输入版本；执行完成不等于人员采用，原始文件保持只读。' : '任务完成后将生成候选版本并等待评审，系统不会自动采用或覆盖原始输入。'}
                 </p>
               </div>
             </div>
@@ -346,10 +359,10 @@ export const RunDetailPage: React.FC<RunDetailPageProps> = ({
                 className="flex-1 h-[38px] px-md bg-surface-raised hover:bg-surface-hover text-text-primary border border-border-subtle rounded-sm font-label text-label inline-flex items-center justify-center transition-colors duration-state-change"
               >
                 <span>
-                  {run.status === 'completed' ? '进入 候选评审' : '查看已就绪候选'}
+                  {connection?.reviewLabel ?? (run.status === 'completed' ? '进入 候选评审' : '查看已就绪候选')}
                 </span>
               </button>
-              {run.status === 'running' && !confirmCancel && (
+              {run.status === 'running' && (!connection || connection.canCancel) && !confirmCancel && (
                 <button
                   type="button"
                   onClick={() => setConfirmCancel(true)}
@@ -358,7 +371,7 @@ export const RunDetailPage: React.FC<RunDetailPageProps> = ({
                   <span>请求取消</span>
                 </button>
               )}
-              {run.status === 'running' && confirmCancel && (
+              {run.status === 'running' && (!connection || connection.canCancel) && confirmCancel && (
                 <button
                   type="button"
                   onClick={() => {

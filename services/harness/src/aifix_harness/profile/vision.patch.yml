@@ -1,0 +1,48 @@
+# One image, no tools and no automatic model retries. SDK history stays temporary.
+- id: persistent-bash
+  disabled: true
+- id: persistent-pwsh
+  disabled: true
+- id: terminal-bash
+  disabled: true
+- id: terminal-pwsh
+  disabled: true
+- id: tool-fs
+  disabled: true
+- id: session-log-deepseek
+  disabled: true
+- id: plugin-package-inventory-deepseek
+  disabled: true
+- id: llm-retry
+  disabled: true
+- id: llm-deepseek
+  disabled: true
+- id: deepseek-auth
+  disabled: true
+- id: deepseek-llm-api-extensions
+  disabled: true
+- insert:
+    - id: reform-vision-guard
+      name: './vision-guard.mjs'
+    - id: reform-proxy-vision-llm
+      name: '@deepseek-ai/dsh-llm-pi-ai'
+      config:
+        providers:
+          reform-proxy-vision:
+            apiKeyEnv: AI_PROXY_API_KEY
+            api: openai-completions
+            baseURL: !!js process.env.AI_PROXY_BASE_URL
+            models:
+              - id: !!js process.env.AI_PROXY_MODEL
+                contextWindow: 131072
+                maxTokens: 2048
+                input: [text, image]
+            maxRequestImages: 1
+            requestImageBudgetCount: 1
+            requestImageMaxDimension: 768
+            requestImageMaxBytes: 393216
+            maxRequestImageBytes: 524288
+            requestImagePixelBudget: 589824
+            retryPolicy:
+              mode: normal
+              maxRetries: 0

@@ -59,6 +59,13 @@ public class S3ObjectStorage implements ObjectStorageService,ApplicationRunner {
       return Arrays.equals(expected,client.getObjectAsBytes(r->r.bucket(bucket).key(key)).asByteArray());
     }finally{client.deleteObject(r->r.bucket(bucket).key(key));}
   }
+  public void put(String key,byte[] data,String contentType){
+    requireClient();validateKey(key);
+    client.putObject(r->r.bucket(bucket).key(key).contentType(contentType),RequestBody.fromBytes(data));
+  }
+  public byte[] get(String key){requireClient();validateKey(key);return client.getObjectAsBytes(r->r.bucket(bucket).key(key)).asByteArray();}
+  public void delete(String key){requireClient();validateKey(key);client.deleteObject(r->r.bucket(bucket).key(key));}
+  private void validateKey(String key){if(key.isBlank()||key.contains("..")||key.startsWith("/")||key.contains("\\"))throw new IllegalArgumentException("Unsupported object key");}
   private void requireClient(){if(client==null)throw new IllegalStateException("Object storage not configured");}
   @PreDestroy public void close(){if(client!=null)client.close();if(presigner!=null)presigner.close();}
 }

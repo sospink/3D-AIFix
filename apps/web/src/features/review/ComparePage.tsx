@@ -5,8 +5,39 @@ import { SpatialViewport3D } from '../../components/SpatialViewport3D';
 import { CameraPose } from '../../three/viewportMath';
 import { Asset, ScreenId } from '../../types';
 import { canAdopt, canReview } from '../../domain/workflow';
+import type { QualityReport } from '../production/types';
+import { ActualQualityEvidence } from '../studio/StudioPage';
+
+export interface CompareViewportContext {
+  side: 'input' | 'candidate' | 'overlay';
+  wireframe: boolean; patchOnly: boolean; patchOpacity: number;
+  camera: CameraPose | null; cameraSource: string; resetSignal: number;
+  onCamera: (pose: CameraPose, source: string) => void;
+  onQuaternion: (value: [number, number, number, number]) => void;
+}
+export interface CompareBackendBinding {
+  renderViewport: (context: CompareViewportContext) => React.ReactNode;
+  candidates: { id: string; label: string; method: string }[];
+  selectedCandidateId: string;
+  onSelectCandidate: (id: string) => void;
+  candidateAvailable: boolean;
+  quality: QualityReport | null;
+  decision?: 'ADOPT' | 'REJECT';
+  reviewerName: string;
+  canDecide: boolean;
+  canAdopt: boolean;
+  busy: boolean;
+  comment: string;
+  onCommentChange: (comment: string) => void;
+  onAdopt: () => void;
+  onReject: () => void;
+  onArchives: () => void;
+  error: string;
+  readOnlyReason?: string;
+}
 
 interface ComparePageProps {
+  backend?: CompareBackendBinding;
   asset: Asset;
   onNavigate: (screen: ScreenId) => void;
   onUpdateAsset: (assetId: string, patch: Partial<Asset>) => void;
@@ -26,6 +57,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
   onRejectCandidate,
   sharedCameraPose,
   onSharedCameraChange,
+  backend,
 }) => {
   const [compareLayout, setCompareLayout] = useState<'side-by-side' | 'overlay'>('side-by-side');
   const [renderMode, setRenderMode] = useState<'material' | 'wireframe'>('material');
@@ -47,7 +79,12 @@ export const ComparePage: React.FC<ComparePageProps> = ({
     }
   };
 
-  if (!canReview(asset)) return <div className="p-xl text-body">当前输入尚无可评审候选。<button onClick={() => onNavigate('s08')} className="ml-md text-primary">返回工作台</button></div>;
+  if (backend ? !backend.candidateAvailable : !canReview(asset)) return <div className="p-xl text-body">当前输入尚无可评审候选。<button onClick={() => onNavigate('s08')} className="ml-md text-primary">返回工作台</button></div>;
+  const actualViewport = (side: CompareViewportContext['side']) => backend?.renderViewport({
+    side, wireframe: renderMode === 'wireframe', patchOnly, patchOpacity: patchOpacityPct / 100,
+    camera: syncCamera ? syncedPose : null, cameraSource: syncSource, resetSignal,
+    onCamera: handleViewportPoseChange, onQuaternion: setGizmoQuat,
+  });
   return (
     <div className="flex-1 min-h-0 overflow-hidden flex flex-col bg-background">
       <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
@@ -63,16 +100,16 @@ export const ComparePage: React.FC<ComparePageProps> = ({
             </span>
             <span
               className={`inline-flex items-center gap-xs font-caption text-caption whitespace-nowrap shrink-0 ${
-                asset.status === 'rejected' ? 'text-error' : 'text-success'
+                asset.status === 'rejected' ? 'text-error' : backend && !asset.isArchived ? 'text-warning' : 'text-success'
               }`}
             >
-              <AppIcon name={asset.status === 'rejected' ? 'cancel' : 'check_circle'} size={14} />
+              <AppIcon name={asset.status === 'rejected' ? 'cancel' : backend && !asset.isArchived ? 'hourglass_empty' : 'check_circle'} size={14} />
               <span>
                 {asset.status === 'rejected'
                   ? '形状判定已驳回'
                   : asset.isArchived
                   ? '已采用并归档'
-                  : '示例候选 · 待评审'}
+                  : backend ? '真实候选 · 待评审' : '示例候选 · 待评审'}
               </span>
             </span>
           </div>
@@ -209,14 +246,14 @@ export const ComparePage: React.FC<ComparePageProps> = ({
 
             <div className="md:hidden flex gap-sm px-md py-xs bg-surface text-caption">
               <button aria-pressed={mobileVersion === 'input'} onClick={() => setMobileVersion('input')} className="px-md py-xs rounded-sm border border-border-control">输入 {asset.version}</button>
-              <button aria-pressed={mobileVersion === 'candidate'} onClick={() => setMobileVersion('candidate')} className="px-md py-xs rounded-sm border border-primary text-primary">示例候选 {asset.candidateVersion}</button>
+              <button aria-pressed={mobileVersion === 'candidate'} onClick={() => setMobileVersion('candidate')} className="px-md py-xs rounded-sm border border-primary text-primary">{backend ? '真实候选' : '示例候选'} {asset.candidateVersion}</button>
             </div>
             {/* Dual Synchronized Real 3D Viewports or Overlay Mode */}
             {compareLayout === 'side-by-side' ? (
               <div className="compare-grid flex-1 min-h-0 grid grid-cols-2 gap-[1px] bg-border-subtle">
                 {/* Left: Input v02 (Damaged only, coral boundary) */}
                 <section className={`${mobileVersion === 'input' ? '' : 'hidden md:block'} bg-[#15181A] relative overflow-hidden`}>
-                  <SpatialViewport3D
+                  {backend ? actualViewport('input') : <SpatialViewport3D
                     assetId={asset.id}
                     showPatch={false}
                     showBoundary={true}
@@ -233,7 +270,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                     onCameraPoseChange={handleViewportPoseChange}
                     onQuaternionChange={setGizmoQuat}
                     testId="compare-left-3d"
-                  />
+                  />}
                   <div className="absolute top-md left-md z-10 px-sm py-xs rounded-sm bg-[#1C1F21]/90 border border-border-subtle font-technical text-caption text-text-primary pointer-events-none">
                     输入版本 {asset.version}（原始缺损）
                   </div>
@@ -244,7 +281,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
 
                 {/* Right: Candidate v03 (Warm gray + amber patch) */}
                 <section className={`${mobileVersion === 'candidate' ? '' : 'hidden md:block'} bg-[#15181A] relative overflow-hidden`}>
-                  <SpatialViewport3D
+                  {backend ? actualViewport('candidate') : <SpatialViewport3D
                     assetId={asset.id}
                     showPatch={true}
                     showBoundary={true}
@@ -261,12 +298,12 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                     onCameraPoseChange={handleViewportPoseChange}
                     onQuaternionChange={setGizmoQuat}
                     testId="compare-right-3d"
-                  />
+                  />}
                   <div className="absolute top-md left-md z-10 px-sm py-xs rounded-sm bg-primary-container/90 border border-primary text-primary font-technical text-caption pointer-events-none">
-                    示例候选 A · {asset.candidateVersion}（非实际文件）
+                    {backend ? '真实候选' : '示例候选 A'} · {asset.candidateVersion}{!backend && '（非实际文件）'}
                   </div>
                   <div className="absolute bottom-md left-md z-10 font-technical text-caption text-text-muted tabular-nums pointer-events-none">
-                    演示造型 · 同相机同比例对比 · 未执行检查
+                    {backend ? '实际计算产物 · 同相机同比例 · 质量见报告' : '演示造型 · 同相机同比例对比 · 未执行检查'}
                   </div>
                   <div className="absolute bottom-md right-md z-10">
                     <OrientationGizmo
@@ -278,7 +315,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
               </div>
             ) : (
               <section className="flex-1 bg-[#15181A] relative overflow-hidden">
-                <SpatialViewport3D
+                {backend ? actualViewport('overlay') : <SpatialViewport3D
                   assetId={asset.id}
                   showPatch={true}
                   showBoundary={true}
@@ -294,12 +331,12 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                   onCameraPoseChange={handleViewportPoseChange}
                   onQuaternionChange={setGizmoQuat}
                   testId="compare-overlay-3d"
-                />
+                />}
                 <div className="absolute top-md left-md z-10 px-sm py-xs rounded-sm bg-primary-container/90 border border-primary text-primary font-technical text-caption pointer-events-none">
                   叠加对比视图：输入 {asset.version} + 候选 A ({asset.candidateVersion})
                 </div>
                 <div className="absolute bottom-md left-md z-10 font-technical text-caption text-text-muted tabular-nums pointer-events-none">
-                  边界边: {asset.edgeCount} → 0 · 补片透明度 {patchOpacityPct}%
+                  边界边: {asset.edgeCount} → {backend ? backend.quality?.after.boundaryEdgeCount ?? '—' : 0} · 补片透明度 {patchOpacityPct}%
                 </div>
                 <div className="absolute bottom-md right-md z-10">
                   <OrientationGizmo
@@ -325,7 +362,11 @@ export const ComparePage: React.FC<ComparePageProps> = ({
             </div>
 
             <div className="flex-1 overflow-y-auto p-md flex flex-col gap-md">
-              <div className="flex items-center gap-sm">
+              {backend ? <div className="flex flex-wrap items-center gap-sm">{backend.candidates.map(item => <button key={item.id} type="button"
+                onClick={() => backend.onSelectCandidate(item.id)} aria-pressed={backend.selectedCandidateId === item.id}
+                className={`flex-1 min-w-[120px] p-sm rounded-sm text-left transition-colors duration-state-change ${backend.selectedCandidateId === item.id ? 'bg-primary-container border border-primary' : 'bg-background border border-border-subtle'}`}>
+                <div className="font-technical text-technical text-primary">{item.label}</div><div className="font-caption text-caption text-text-secondary">{item.method}</div>
+              </button>)}</div> : <div className="flex items-center gap-sm">
                 <button
                   type="button"
                   onClick={() => setSelectedCandidate('A')}
@@ -350,9 +391,9 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                   <div className="font-technical text-technical text-text-muted">候选 B</div>
                   <div className="font-caption text-caption text-text-muted">尚未生成</div>
                 </button>
-              </div>
+              </div>}
 
-              <div className="p-md rounded-sm bg-background border border-border-subtle flex flex-col gap-xs">
+              {backend ? <ActualQualityEvidence quality={backend.quality} /> : <div className="p-md rounded-sm bg-background border border-border-subtle flex flex-col gap-xs">
                 <span className="font-label text-label text-text-secondary">
                   检查摘要 · 报告 {asset.reportId}
                 </span>
@@ -386,7 +427,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                     几何检查完成；形状合理性仍需人员判断。
                   </p>
                 </div>
-              </div>
+              </div>}
 
               <div className="p-md rounded-sm bg-background border border-border-subtle flex flex-col gap-xs">
                 <span className="font-caption text-caption text-text-muted">方案依据与前提</span>
@@ -401,14 +442,18 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                 </label>
                 <textarea
                   rows={3}
-                  value={asset.reviewerComment}
+                  value={backend?.comment ?? asset.reviewerComment}
+                  disabled={backend ? !backend.canDecide || backend.busy || !!backend.decision : false}
                   onChange={(e) =>
-                    onUpdateAsset(asset.id, { reviewerComment: e.target.value })
+                    backend ? backend.onCommentChange(e.target.value) : onUpdateAsset(asset.id, { reviewerComment: e.target.value })
                   }
-                  placeholder="记录采用依据、例外情况或退回修改要求..."
+                  placeholder="记录采用依据、例外情况或退回修改要求（必填）..."
                   className="w-full p-sm bg-background text-text-primary placeholder:text-text-muted border border-border-control rounded-sm font-body text-label focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
                 />
               </div>
+              {backend?.error && <p role="alert" className="p-sm border border-error/40 rounded-sm text-error text-caption">{backend.error}</p>}
+              {backend && !backend.canDecide && <p className="text-caption text-warning">{backend.readOnlyReason || '当前角色仅可查看；评审员、项目所有者或管理员才能采用与驳回。'}</p>}
+              {backend?.decision && <p className="text-caption text-success">{backend.decision === 'ADOPT' ? '该候选已采用并形成不可变归档。' : '该候选已驳回，原始资料与历史记录仍保留。'}</p>}
             </div>
 
             <div className="p-md border-t border-border-subtle bg-surface flex flex-col gap-sm shrink-0">
@@ -417,15 +462,15 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                 <span className="text-text-primary font-technical">
                   候选 A · {asset.candidateVersion}
                 </span>
-                （评审人：张评审）
+                （{backend ? '当前账号' : '评审人'}：{backend?.reviewerName ?? '张评审'}）
               </div>
               <button
                 type="button"
-                disabled={!canAdopt(asset)}
-                onClick={onOpenArchiveConfirm}
+                disabled={backend ? backend.decision === 'ADOPT' ? false : !backend.canAdopt : !canAdopt(asset)}
+                onClick={backend ? backend.decision === 'ADOPT' ? backend.onArchives : backend.onAdopt : onOpenArchiveConfirm}
                 className="w-full h-[38px] px-md bg-primary hover:bg-primary-hover text-on-primary rounded-sm font-label text-label inline-flex items-center justify-center transition-colors duration-state-change disabled:opacity-40"
               >
-                <span>采用候选 {asset.candidateVersion}</span>
+                <span>{backend?.decision === 'ADOPT' ? '查看归档' : `采用候选 ${asset.candidateVersion}`}</span>
               </button>
               <div className="grid grid-cols-2 gap-sm">
                 <button
@@ -437,7 +482,8 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onRejectCandidate(asset.id, asset.reviewerComment)}
+                  disabled={backend ? !backend.canDecide || backend.busy || !!backend.decision || !backend.comment.trim() : false}
+                  onClick={backend ? backend.onReject : () => onRejectCandidate(asset.id, asset.reviewerComment)}
                   className="h-[34px] px-sm bg-surface-raised hover:bg-surface-hover text-error border border-border-control rounded-sm font-label text-label transition-colors duration-state-change"
                 >
                   驳回候选

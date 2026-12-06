@@ -14,8 +14,10 @@
     "dev:api": "python3 scripts/dev.py api",
     "dev:worker": "python3 scripts/dev.py worker",
     "dev:harness": "python3 scripts/dev.py harness",
+    "dev:harness-web": "python3 scripts/dev.py harness-web",
     "check": "python3 scripts/check.py",
     "smoke": "python3 scripts/smoke.py",
-    "smoke:harness": "python3 scripts/harness_smoke.py"
+    "smoke:harness": "python3 scripts/harness_smoke.py",
+    "acceptance": "python3 scripts/acceptance.py"
   }
 }

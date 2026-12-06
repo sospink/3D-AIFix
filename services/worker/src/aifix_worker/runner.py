@@ -4,6 +4,7 @@ import platform
 import threading
 import httpx
 from .client import WorkerApi
+from .geometry.job import GeometryFailure, execute_task
 
 log = logging.getLogger(__name__)
 
@@ -38,7 +39,12 @@ def run_once(api: WorkerApi):
     renewer.start()
     try:
         handler = HANDLERS.get(task["type"])
-        if handler is None:
+        if task["type"] in ("ANALYZE_MODEL", "REPAIR_MODEL"):
+            result = execute_task(api, task, lost)
+            if not lost.is_set():
+                api.complete(task, result)
+                log.info("Geometry task completed: %s", task["id"])
+        elif handler is None:
             api.fail(task, "UNSUPPORTED_TASK")
         else:
             result = handler(task["payload"])
@@ -49,10 +55,14 @@ def run_once(api: WorkerApi):
         if error.response.status_code != 409:
             raise
         log.warning("Discarded response for an expired/cancelled task: %s", task["id"])
+    except GeometryFailure as error:
+        if not lost.is_set():
+            api.fail(task, str(error))
+        log.warning("Geometry task refused: %s", task["id"])
     except Exception:
         if not lost.is_set():
             api.fail(task, "HANDLER_FAILED")
-        raise
+        log.error("Task handler failed: %s", task["id"])
     finally:
         stop.set()
         renewer.join(timeout=9)

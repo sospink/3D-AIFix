@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Restricted DeepSeek Harness planning runner for RE:FORM"
 requires-python = ">=3.11,<3.14"
 dependencies = [
+  "aiohttp==3.13.3",
   "deepseek-harness-sdk==0.2.3a3",
   "httpx==0.28.1",
   "python-dotenv==1.1.0",
@@ -19,6 +20,7 @@ dev = ["pytest==8.4.1", "ruff==0.12.2"]
 
 [project.scripts]
 aifix-harness = "aifix_harness.__main__:main"
+aifix-harness-console = "aifix_harness.console:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/aifix_harness"]

@@ -34,12 +34,14 @@ def main():
         folder = ROOT / "services/api"
         os.chdir(folder)
         os.execvpe(str(folder / "mvnw"), [str(folder / "mvnw"), "-q", "spring-boot:run"], env)
-    elif target in ("worker", "harness"):
-        python = ROOT / f"services/{target}/.venv/bin/python"
+    elif target in ("worker", "harness", "harness-web"):
+        service = "harness" if target == "harness-web" else target
+        module = "aifix_harness.console" if target == "harness-web" else f"aifix_{target}"
+        python = ROOT / f"services/{service}/.venv/bin/python"
         os.chdir(ROOT)
-        os.execve(str(python), [str(python), "-m", f"aifix_{target}", *sys.argv[2:]], env)
+        os.execve(str(python), [str(python), "-m", module, *sys.argv[2:]], env)
     else:
-        raise SystemExit("Usage: python3 scripts/dev.py api|worker|harness [--once]")
+        raise SystemExit("Usage: python3 scripts/dev.py api|worker|harness|harness-web [--once]")
 
 
 if __name__ == "__main__":

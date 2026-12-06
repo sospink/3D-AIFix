@@ -1,0 +1,83 @@
+import type { RepairContextSnapshot } from '../studio/contextTypes';
+export type GlobalRole = 'ADMIN' | 'MEMBER';
+export type ProjectRole = 'OWNER' | 'EDITOR' | 'REVIEWER' | 'VIEWER';
+export type PageName = 'workspace' | 'assets' | 'tasks' | 'archives' | 'projects' | 'members' | 'users' | 'account' | 'audit' | 'resources' | 'sources' | 'import' | 'studio' | 'analysis' | 'harness' | 'templates';
+export interface AgentConsoleEntry { entryUrl: string; readOnly: true; scope: 'GLOBAL_ADMIN_DIAGNOSTICS'; }
+export interface AgentConsoleStatus extends AgentConsoleEntry { enabled: boolean; available: boolean; requiresRole: 'ADMIN'; reason?: string; }
+export interface Session { authenticated: boolean; username: string; displayName: string; role: GlobalRole; }
+export interface PageResult<T> { items: T[]; total: number; page: number; size: number; }
+export interface UserRecord { username: string; displayName: string; role: GlobalRole; enabled: boolean; createdAt?: string; }
+export interface Project { id: string; name: string; description: string; ownerUsername: string; currentRole: ProjectRole; createdAt?: string;
+  status: 'ACTIVE' | 'ARCHIVED'; revision: number; archivedBy?: string; archivedAt?: string; archiveReason?: string; }
+export interface RepairTemplateInput { name: string; description: string; goal: string; constraints: string; enabled: boolean; }
+export interface RepairTemplate extends RepairTemplateInput {
+  id: string; projectId: string; revision: number; deleted: boolean;
+  createdBy?: string; createdAt?: string; updatedBy?: string; updatedAt?: string;
+}
+export interface RepairTemplateSnapshot extends Omit<RepairTemplate, 'deleted'> { source: 'PROJECT_TEMPLATE'; }
+export interface AppliedTemplate { id: string; revision: number; name: string; }
+export interface Member { username: string; displayName?: string; role: ProjectRole; }
+export interface ModelFile { id: string; role: string; name: string; format: string; byteSize: number; sha256: string; contentUrl: string; }
+export interface MeasuredDistribution { min: number | null; p05: number | null; median: number | null; p95: number | null; max: number | null; mean: number | null; }
+export interface MeshDiagnostic { code: string; severity: 'INFO' | 'WARNING' | 'ERROR'; count: number; message: string; blocksAutomaticRepair: boolean; }
+export interface BoundaryLoop { id: string; vertexIndices: number[]; points: number[][]; center: number[]; perimeterMm: number; edgeCount: number; planarityResidualMm: number;
+  sampling?: { edgeCount: number; edgeLengthMm: MeasuredDistribution; }; }
+export interface MeshAnalysis {
+  kind: 'MESH_ANALYSIS'; schemaVersion: number; assetVersionId: string; units: 'mm'; upAxis: 'Y';
+  bounds: { min: number[]; max: number[]; center: number[]; dimensions: number[] };
+  vertexCount: number; faceCount: number; boundaryEdgeCount: number; nonManifoldEdgeCount: number;
+  degenerateFaceCount: number; connectedComponents: number; watertight: boolean;
+  consistentWinding: boolean; boundaryLoops: BoundaryLoop[]; repairable: boolean;
+  warnings: string[]; supportedStrategies: string[];
+  automaticRepairBlockers?: string[]; diagnostics?: MeshDiagnostic[];
+  inputQuality?: { referencedVertexCount: number; unusedVertexCount: number; duplicateFaceCount: number;
+    sameWindingDuplicateFaceCount: number; opposedWindingDuplicateFaceGroupCount: number;
+    edgeLengthMm: MeasuredDistribution; triangleAreaMm2: MeasuredDistribution;
+    scanAccuracyEvaluated: false; scanNoiseEvaluated: false; };
+  source?: { format?: string; ignoredPlyProperties?: string[]; plyEncoding?: string; quadsTriangulated?: number;
+    texturesPreserved?: boolean; geometryOnly?: boolean; };
+}
+export interface QualityReport {
+  kind: 'MESH_QUALITY'; before: Partial<MeshAnalysis>; after: Partial<MeshAnalysis>;
+  observedVerticesMaxDeltaMm: number; observedFacesPreserved: boolean; patchFaceCount: number;
+  checks: { id: string; status: 'PASS' | 'FAIL' | 'NOT_EVALUATED'; value?: number | string | boolean; message: string }[];
+  hasGroundTruth: false; shapeAccuracy: 'NOT_EVALUATED'; requiresHumanReview: true;
+  checksPassed?: boolean;
+}
+export interface AssetVersion {
+  id: string; kind: 'SOURCE' | 'CANONICAL' | 'CANDIDATE'; sourceVersionId?: string;
+  sourceUnits?: 'mm' | 'cm' | 'm'; sourceUpAxis?: 'Y' | 'Z';
+  status: string; files: ModelFile[]; analysis?: MeshAnalysis | null; quality?: QualityReport | null;
+  createdAt?: string; decision?: string;
+}
+export interface PlanDraft {
+  assetVersionId: string; strategy: string; assumptions: string[];
+  requiresHumanConfirmation: true; usesGPU: boolean; candidateCount: number; rationale: string;
+  parameters?: Record<string, unknown>; boundaryLoopId?: string;
+}
+export interface RepairPlan {
+  id: string; assetId: string; assetVersionId: string; status: string; goal?: string;
+  draft?: PlanDraft | null; taskId?: string; createdAt?: string; model?: string;
+  parameters?: Record<string, unknown>;
+  repairTaskId?: string; taskStatus?: string; errorCode?: string;
+  contextRevision?: number; contextSnapshot?: RepairContextSnapshot;
+  templateSnapshot?: RepairTemplateSnapshot | null;
+}
+export interface Job {
+  id: string; type?: string; taskType?: string; status: string; assetId?: string;
+  assetName?: string; projectId?: string; inputVersionId?: string; planId?: string;
+  createdAt?: string; updatedAt?: string; errorCode?: string | null; result?: Record<string, unknown> | null;
+  resultJson?: string | null; result_json?: string | null; task_type?: string; created_at?: string;
+  error_code?: string | null;
+  templateSnapshot?: RepairTemplateSnapshot | null;
+}
+export interface Decision { id?: string; candidateVersionId: string; decision: 'ADOPT' | 'REJECT'; note: string; username?: string; createdAt?: string; }
+export interface AssetRecord {
+  id: string; projectId: string; name: string; status: string; units: 'mm' | 'cm' | 'm';
+  upAxis: 'Y' | 'Z'; currentVersionId: string; sourceType?: string; createdAt?: string;
+  versions?: AssetVersion[]; plans?: RepairPlan[]; tasks?: Job[]; decisions?: Decision[];
+}
+export interface ArchiveRecord { id: string; projectId: string; assetId: string; assetName?: string; candidateVersionId?: string; versionId?: string; createdAt: string; adoptedBy?: string; createdBy?: string; manifest?: Record<string, unknown>; }
+export interface ArchiveExportInfo { archiveId: string; fileCount: number; totalBytes: number; maxBytes: number; maxFiles: number; includesReferenceImages: boolean; snapshotOnly: true; format: 'zip'; requiredCategories?: import('../../domain/downloadPolicy').DownloadCategory[]; }
+export interface AuditRecord { id: string; actor: string; actionName: string; resourceId: string; createdAt: string; projectId?: string; }
+export interface Route { page: PageName; projectId: string; assetId: string; }

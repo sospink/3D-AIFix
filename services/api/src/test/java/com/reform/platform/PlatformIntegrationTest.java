@@ -20,7 +20,7 @@ class PlatformIntegrationTest {
   @Autowired MockMvc mvc; @Autowired JdbcTemplate db; @Autowired TaskService tasks;
   private static final JsonMapper JSON=JsonMapper.builder().build();
   private static final String TOKEN="Bearer test-worker-token-not-for-deployment-1234567890";
-  @BeforeEach void clear(){db.update("DELETE FROM task_runs");db.update("DELETE FROM projects");db.update("DELETE FROM worker_nodes");}
+  @BeforeEach void clear(){TestFixtures.reset(db);}
   @Test void authenticationAndCsrfAreRequired() throws Exception {
     mvc.perform(get("/api/v1/projects")).andExpect(status().isUnauthorized());
     mvc.perform(post("/api/v1/projects").with(user("admin")).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"test\"}")).andExpect(status().isForbidden());

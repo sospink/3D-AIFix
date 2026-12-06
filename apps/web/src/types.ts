@@ -114,7 +114,7 @@ export interface ImportWizardState {
     bounds: { x: number; y: number; z: number };
     faceCount: number;
     vertexCount: number;
-    format: 'glb' | 'obj' | 'stl';
+    format: 'glb' | 'obj' | 'stl' | 'ply';
   };
   unitConfirmed?: boolean;
   sourceMode: 'upload' | 'sync';

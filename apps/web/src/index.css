@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "./components/StudioSelect.css";
+@import "./kin-theme.css";
 
 @theme {
   --color-primary: #EDB263;

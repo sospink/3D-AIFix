@@ -1,7 +1,61 @@
-# RE:FORM Python Worker
+# RE:FORM CPU Geometry Worker
 
-使用Python3.12独立环境：`uv sync --python 3.12 --extra dev`。
+Python 3.12独立环境：在主项目根执行 `uv sync --project services/worker --python 3.12 --extra dev --locked`。运行 `pnpm dev:worker`，单次领取执行 `python3 scripts/dev.py worker --once`。
 
-主项目根运行 `pnpm dev:worker`，单次运行 `python3 scripts/dev.py worker --once`。在本目录执行 `.venv/bin/python -m pytest`。
+支持 `SYSTEM_PROBE`、`ANALYZE_MODEL`、`REPAIR_MODEL`。Java负责权限、业务状态和持久化；Worker只通过受租约限制的HTTP网关获取本任务输入、上传产物、续租和回传，不直连数据库，不持有永久S3凭据。
 
-目前只处理SYSTEM_PROBE，报告真实运行时环境，不生成修复模型。HTTP客户端负责认证、领取、心跳、完成和失败；没有数据库依赖。算法、输入输出S3授权和Harness按后续任务增加，禁止直接接入业务数据库或开放任意shell工具。
+## 实际处理链路
+
+- 接收单文件OBJ/STL/GLB/PLY面网格几何，验证格式、资源引用、有限坐标、索引与规模。
+- OBJ不加载外部材质；GLB外链与required扩展拒绝。标准GLB按米/Y-up读取，其他格式按显式mm/cm/m及Y/Z轴归一化到mm/Y-up。
+- PLY支持1.0 ASCII、binary little-endian与big-endian，x/y/z标量和整数vertex_indices/vertex_index列表；三角面原序保留，简单凸共面四边面按固定对角线拆为两三角。大于4边、凹/自交/非共面四边面明确拒绝，需先在原厂软件三角化；没有面的点云拒绝，不伪造曲面重建。颜色、法线和额外标量不保留，source记录ignoredPlyProperties及属性保留状态。注释中的纹理路径从不解析。
+- PLY头最多256KiB、单行64KiB、每元素64属性，只接受vertex后face；list仅允许面索引。声明数量、实际三角数、标量类型范围、有限性、索引、行字段数量、截断与多余数据均受检；不会先交给通用解析器再处理超限。
+- 精确重复顶点归并以处理STL及UV接缝，记录输入SHA、变换和归并数量。原始上传字节保持不变。
+- 计算真实顶点/面/尺寸、连通分量、开放边界、非流形、绕序和退化面；每个边界给出稳定B001编号和三维点。
+- `inputQuality`另给未引用顶点、同向循环等价重复面、反向重复面组、唯一边长及三角面积的min/p05/median/p95/max/mean；每个边界给采样边长摘要。`diagnostics`明确INFO/WARNING/ERROR、真实数量及是否阻止自动修复；`automaticRepairBlockers`与repairable、方法eligible/supported/conditional及执行入口一致。
+- 未引用顶点原样保留并提示WARNING，多个正常连通部件仅INFO，不一概视为坏网格；重复面、非流形、退化、绕序不一致或分叉边界则转人工处理。重复面检查包括普通边计数和绕序可能漏过的反向重叠薄片；候选发布前再独立复查。所有指标描述输入网格结构与采样，不代表真实扫描噪声、扫描精度、自交或原貌误差。
+- 对每个边界只读测量平面/圆柱局部拟合，保存methodEligibility、实际残差/轴/半径/弧角和拒绝原因；预检查不三角化、不新增几何、不生成候选。执行时复用同一拟合逻辑。
+- 分析任务导出canonical OBJ、浏览器GLB预览及完整analysis JSON。
+- 批准后的修复任务现场执行指定策略，导出candidate OBJ、patch OBJ、带新增面着色的GLB预览和quality JSON。不存在预存候选回填。
+
+## 算法与限制
+
+| 策略 | 前提与拒绝条件 |
+|---|---|
+| planar_patch_v1 | 简单闭合边界，最大离拟合平面残差≤0.02mm；非简单边界或退化三角化拒绝 |
+| cylindrical_patch_v1 | 邻接已观测面满足圆柱先验，拟合半径有效、最大径向残差≤0.2mm、缺损弧<180°；不适配拒绝 |
+| mirror_patch_v1 | 必须由人员确认单位法向及平面偏移，法向指向缺失侧；仅单边界，观测不对称或可能新增重叠时拒绝 |
+
+几何实现版本`reform-cpu-geometry-1.2`修复粗采样边界的补片细分预算误判：边界不可拆时，边长L要求邻接三角形另外两边不能都小于L/2。内部边名义目标仍为2mm，实际目标取`max(2mm,0.75×最长受保护边界参数边长)`，在三角不等式下界上留余量；不改变平面/圆柱拟合前提，不移动原顶点、不拆原边、不放松独立质量检查。质量fit.patchSampling报告名义/实际目标、边界采样、0.75系数及参数空间度量；这是网格细分策略，不是扫描精度或缺失形状分辨率保证。极端复杂形状仍保留原计算预算和明确拒绝。
+
+参数为 `boundaryLoopId` 或 `symmetryPlane:{normal:[x,y,z],offsetMm,source:"user_confirmed"}`。有多个边界时不自动填全部；需明确选择目标，其他功能开口保留。开放边界不自动等于破损。
+
+新版REPAIR任务携带冻结的selectionContext和contextRevision；Worker执行前复核版本、revision、真实边界与角色。非空选区只允许REPAIR目标，OPENING或未指定边界拒绝；保护说明指保留全部已有观测几何，不是自由画笔。参考图片metadata、说明及声明尺寸只供来源审计，不识图、不替代实测、不按用户尺寸缩放已有网格。旧任务无上下文仍可按原协议执行。
+
+analysis.supportedStrategies仅列出至少一边界真实fit通过的局部曲面策略；单边界时conditionalStrategies可登记mirror_patch_v1，但其methodEligibility仍为未确认先验，不自动视为适用。批准还需校验所选边界及用户确认。拟合通过不等于隐藏形状正确。
+
+修复前必须 `assumptionsConfirmed=true`。独立检查原规范化顶点位移为0、原面顺序与索引不变、目标边界减少、无新增非流形/退化面且绕序一致；失败不发布候选。无完整真值时形状精度为NOT_EVALUATED，全局自交/壁厚和可制造性亦未验收。几何补全不等于恢复真实原貌。
+
+任务在独立临时目录和进程组中处理，子进程不继承服务凭据。100MiB输入、500000面、1000000顶点、100m尺寸上限；复杂边界、补片细分、stdout和文件大小另有限制。120秒墙钟和CPU限制，租约丢失/取消会终止进程组。不是任意模型的通用生成式修复服务。
+子进程JSON请求上限为2MiB，可容纳有数量/字段限制的中文参考资料快照，超限明确拒绝；原始模型仍经文件通道处理。
+
+## 验证
+
+```sh
+services/worker/.venv/bin/python -m pytest services/worker/tests
+services/worker/.venv/bin/ruff check services/worker/src services/worker/tests
+```
+
+`tests/fixtures/`是从项目受控实验只读复制的三份损坏输入，运行时不读实验目录、不读完整真值。测试对这三份输入分别现场计算平面/圆柱/镜像补片，验证原始区保持、拓扑检查与格式导出；另测多开口保留、STL精确焊接、GLB标准单位及外链拒绝、无效输入、缺少批准与隔离子进程产物。不会改写历史实验基线。
+
+新增`tests/test_ply.py`覆盖三种编码、严格头/属性/尺寸/面数边界、错误索引与截断、点云/不支持面拒绝、带颜色的几何保留说明、真实隔离Worker进程及PLY→分析→CPU补片→OBJ/GLB链路。项目`tests/fixtures/models/ply-open-box-ascii.ply`为8顶点/5个凸四边面的小型合成输入（mm/Y-up），不是扫描样件。粗边界回归覆盖2—1000mm方形、20×0.01mm等细长边界，原边保留且不会陷入不可达的2mm细分目标。三份既有输入独立复跑仍分别新增933/7368/1714面，原观测顶点位移0、原面保留，实验基线未改。
+
+大量独立小部件的边界遍历改为一次插入顺序扫描，保留已有B001等编号及有向顶点序列。合成100万顶点样例本机总处理49.692s→4.596s，输出hash不变；单个实例不能代表所有扫描模型性能。独立Linux/arm64镜像在768MiB真实cgroup、swap=0、1CPU下完成50万面和100万顶点例，以及重复面与3类超限检查，没有OOM。几何与完整HTTP服务联通须分别验收。
+
+从主项目根复现，输出只进入新`.run/performance-20261206/`子目录，不调用模型或读客户文件：
+
+```sh
+services/worker/.venv/bin/python scripts/bench_geometry.py
+# 需要Docker/Colima；只创建并清理带本次标记的无网络测试容器
+python3 scripts/bench_geometry_container.py
+```

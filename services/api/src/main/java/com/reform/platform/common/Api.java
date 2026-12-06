@@ -24,6 +24,14 @@ public final class Api {
     public Map<String,Object> validation(HttpServletResponse response) {
       response.setStatus(400); return error("INVALID_INPUT","请求参数不完整或不合法");
     }
+    @ExceptionHandler({org.springframework.web.bind.ServletRequestBindingException.class,
+        org.springframework.http.converter.HttpMessageNotReadableException.class,
+        org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class})
+    public Map<String,Object> malformed(HttpServletResponse response){response.setStatus(400);return error("INVALID_INPUT","请求参数不完整或格式不正确");}
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public Map<String,Object> oversized(HttpServletResponse response){response.setStatus(413);return error("FILE_TOO_LARGE","上传文件超过大小限制");}
+    @ExceptionHandler(org.springframework.dao.DuplicateKeyException.class)
+    public Map<String,Object> duplicate(HttpServletResponse response){response.setStatus(409);return error("DUPLICATE_RECORD","记录已存在，请刷新后重试");}
     @ExceptionHandler(Exception.class)
     public Map<String,Object> unexpected(Exception ex, HttpServletResponse response) {
       response.setStatus(500);

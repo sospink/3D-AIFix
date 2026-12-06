@@ -2,17 +2,28 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
+import { validatePlyMesh } from './plyValidation';
 import type { BuiltRepairModel } from './modelBuilder';
 import type { ImportWizardState } from '../types';
 
 type Metadata = NonNullable<ImportWizardState['parsedModel']>;
 const models = new Map<string, { object: THREE.Group; metadata: Metadata; axis: string }>();
 const assetModels = new Map<string, string>();
+interface ServerComposition {
+  modelId: string;
+  patchModelId?: string;
+  referenceBounds?: { min: number[]; max: number[] };
+  boundaryPoints?: number[][];
+  upAxis?: 'Y' | 'Z';
+  coordinateScale?: number;
+}
+const serverModels = new Map<string, ServerComposition>();
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
 const MAX_TRIANGLES = 1_000_000;
 
 export function validateModelFile(file: Pick<File, 'name' | 'size'>) {
-  if (!/\.(glb|obj|stl)$/i.test(file.name)) throw new Error('请选择 GLB、OBJ 或 STL 主模型。');
+  if (!/\.(glb|obj|stl|ply)$/i.test(file.name)) throw new Error('请选择 GLB、OBJ、STL 或 PLY 网格主模型。');
   if (!file.size) throw new Error('模型文件为空。');
   if (file.size > MAX_FILE_BYTES) throw new Error('当前本地预览上限为 100MB，请先生成轻量版本。');
 }
@@ -31,6 +42,13 @@ export async function parseModelFile(file: File): Promise<Metadata> {
     object = gltf.scene;
   } else if (format === 'obj') {
     object = new OBJLoader(manager).parse(await file.text());
+  } else if (format === 'ply') {
+    const buffer = await file.arrayBuffer();
+    validatePlyMesh(buffer);
+    const geometry = new PLYLoader(manager).parse(buffer);
+    geometry.deleteAttribute('color'); geometry.deleteAttribute('uv'); geometry.computeVertexNormals();
+    object = new THREE.Group();
+    object.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: '#D8D4CA', roughness: 0.75 })));
   } else {
     object = new THREE.Group();
     object.add(new THREE.Mesh(new STLLoader(manager).parse(await file.arrayBuffer()),
@@ -69,8 +87,111 @@ export function bindLocalModel(assetId: string, modelId: string, axis: string) {
 
 export function hasLocalModel(assetId: string) { return assetModels.has(assetId); }
 
+/** Bind only parsed, server-authorized geometry; never fall back to a demo object. */
+export function bindServerModel(assetId: string, composition: ServerComposition) {
+  if (!models.has(composition.modelId)) throw new Error('模型数据尚未加载。');
+  if (composition.patchModelId && !models.has(composition.patchModelId)) throw new Error('补片数据尚未加载。');
+  serverModels.set(assetId, composition);
+}
+export function releaseServerModel(assetId: string, modelIds: string[]) {
+  serverModels.delete(assetId);
+  for (const id of modelIds) {
+    const record = models.get(id);
+    if (!record) continue;
+    record.object.traverse(child => {
+      if (!(child instanceof THREE.Mesh)) return;
+      child.geometry.dispose();
+      (Array.isArray(child.material) ? child.material : [child.material]).forEach(material => {
+        Object.values(material).forEach(value => { if (value instanceof THREE.Texture) value.dispose(); });
+        material.dispose();
+      });
+    });
+    for (const [alias, modelId] of assetModels) if (modelId === id) assetModels.delete(alias);
+    models.delete(id);
+  }
+}
+
+function buildServerModel(composition: ServerComposition): BuiltRepairModel | null {
+  const source = models.get(composition.modelId);
+  if (!source) return null;
+  const root = new THREE.Group(), observedGroup = new THREE.Group(), patchGroup = new THREE.Group();
+  const boundaryGroup = new THREE.Group(), wireframeGroup = new THREE.Group(), measureGroup = new THREE.Group();
+  const observedMaterials: THREE.MeshStandardMaterial[] = [];
+  const patchMaterials: THREE.MeshPhysicalMaterial[] = [];
+  const boundaryMaterials: THREE.MeshStandardMaterial[] = [];
+  const clone = (object: THREE.Group, patch: boolean) => {
+    const copy = object.clone(true);
+    copy.traverse(child => {
+      if (!(child instanceof THREE.Mesh)) return;
+      child.geometry = child.geometry.clone();
+      if (patch) {
+        const material = new THREE.MeshPhysicalMaterial({
+          color: '#EDB263', roughness: .62, metalness: .06, transparent: true, opacity: .8,
+          emissive: '#EDB263', emissiveIntensity: .12, side: THREE.DoubleSide,
+          polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+        });
+        child.material = material; patchMaterials.push(material);
+      } else {
+        const originals = Array.isArray(child.material) ? child.material : [child.material];
+        const next = originals.map(material => {
+          const copyMaterial = material.clone();
+          observedMaterials.push(copyMaterial as THREE.MeshStandardMaterial);
+          return copyMaterial;
+        });
+        child.material = Array.isArray(child.material) ? next : next[0];
+      }
+      child.castShadow = true; child.receiveShadow = true;
+    });
+    return copy;
+  };
+  const observed = clone(source.object, false);
+  observed.scale.multiplyScalar(composition.coordinateScale ?? 1);
+  if (composition.upAxis === 'Z') observed.rotation.x -= Math.PI / 2;
+  observedGroup.add(observed);
+  if (composition.patchModelId) {
+    const patch = models.get(composition.patchModelId);
+    if (patch) patchGroup.add(clone(patch.object, true));
+  }
+  root.add(observedGroup, patchGroup, boundaryGroup, wireframeGroup, measureGroup);
+  root.updateMatrixWorld(true);
+  observedGroup.traverse(child => {
+    if (!(child instanceof THREE.Mesh)) return;
+    const wire = new THREE.LineSegments(new THREE.WireframeGeometry(child.geometry),
+      new THREE.LineBasicMaterial({ color: '#BBC0C5', transparent: true, opacity: .28 }));
+    wire.applyMatrix4(child.matrixWorld);
+    wireframeGroup.add(wire);
+  });
+  const reference = composition.referenceBounds;
+  const bounds = reference ? new THREE.Box3(new THREE.Vector3(...reference.min as [number, number, number]), new THREE.Vector3(...reference.max as [number, number, number])) : new THREE.Box3().setFromObject(observedGroup);
+  const size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
+  const maxSize = Math.max(size.x, size.y, size.z);
+  const points = composition.boundaryPoints;
+  const interactables: THREE.Object3D[] = [];
+  if (points && points.length > 2 && points.length <= 10000) {
+    const curve = new THREE.CatmullRomCurve3(points.map(point => new THREE.Vector3(...point as [number, number, number])), true, 'centripetal');
+    const material = new THREE.MeshStandardMaterial({ color: '#F28F85', emissive: '#F28F85', emissiveIntensity: .25, roughness: .6 });
+    const loop = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.min(points.length * 2, 2000), maxSize * .0015, 5, true), material);
+    loop.userData.regionId = 'R-01'; boundaryGroup.add(loop); boundaryMaterials.push(material); interactables.push(loop);
+  }
+  const scale = 4 / maxSize;
+  root.scale.setScalar(scale);
+  root.position.set(-center.x * scale, -bounds.min.y * scale + .02, -center.z * scale);
+  wireframeGroup.visible = false;
+  return { root, observedGroup, patchGroup, boundaryGroup, wireframeGroup, measureGroup,
+    openingHighlight: new THREE.Object3D(), baseHighlight: new THREE.Object3D(),
+    interactables, observedMaterials, patchMaterials, boundaryMaterials,
+    dispose: () => root.traverse(child => {
+      const mesh = child as THREE.Mesh;
+      mesh.geometry?.dispose();
+      (Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : []).forEach(material => material.dispose());
+    }),
+  };
+}
+
 /** Each viewport owns geometry/material clones, so compare/unmount cannot dispose another view. */
 export function buildLocalModel(assetId: string): BuiltRepairModel | null {
+  const composition = serverModels.get(assetId);
+  if (composition) return buildServerModel(composition);
   const modelId = assetModels.get(assetId) ?? assetId;
   const record = modelId && models.get(modelId);
   if (!record) return null;

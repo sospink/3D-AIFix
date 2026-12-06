@@ -1,4 +1,5 @@
 import httpx
+from pathlib import Path
 from .config import Settings
 
 
@@ -13,7 +14,32 @@ class WorkerApi:
         self.http.close()
 
     def hello(self):
-        return {"workerId": self.settings.worker_id, "capabilities": ["SYSTEM_PROBE"]}
+        return {"workerId": self.settings.worker_id,
+                "capabilities": ["SYSTEM_PROBE", "ANALYZE_MODEL", "REPAIR_MODEL"]}
+
+    def download_input(self, task, destination: Path):
+        with self.http.stream("GET", f"/internal/worker/tasks/{task['id']}/input",
+                              headers={"X-Task-Lease": task["leaseToken"]}, timeout=60) as response:
+            response.raise_for_status()
+            size = 0
+            with destination.open("wb") as output:
+                for data in response.iter_bytes():
+                    size += len(data)
+                    if size > 100 * 1024 * 1024:
+                        raise ValueError("INPUT_TOO_LARGE")
+                    output.write(data)
+            if not size:
+                raise ValueError("EMPTY_INPUT")
+
+    def upload_artifact(self, task, role: str, file: Path):
+        with file.open("rb") as stream:
+            response = self.http.post(
+                f"/internal/worker/tasks/{task['id']}/artifacts",
+                data={"leaseToken": task["leaseToken"], "role": role},
+                files={"file": (file.name, stream, "application/octet-stream")}, timeout=60,
+            )
+        response.raise_for_status()
+        return response.json()["data"]["fileId"]
 
     def seen(self):
         self._post("/internal/worker/heartbeat", self.hello())

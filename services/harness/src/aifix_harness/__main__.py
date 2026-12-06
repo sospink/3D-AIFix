@@ -11,9 +11,14 @@ def main():
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
     load_dotenv(os.environ.get("AIFIX_ENV_FILE", ".env.local"), override=False)
-    required = ("HARNESS_TOKEN", "DEEPSEEK_API_KEY", "DEEPSEEK_MODEL")
+    route = os.environ.get("HARNESS_PROVIDER", "deepseek")
+    if route not in ("deepseek", "proxy"):
+        raise SystemExit("HARNESS_PROVIDER must be deepseek or proxy")
+    required = ("HARNESS_TOKEN",) + (
+        ("AI_PROXY_API_KEY", "AI_PROXY_BASE_URL", "AI_PROXY_MODEL") if route == "proxy"
+        else ("DEEPSEEK_API_KEY", "DEEPSEEK_MODEL"))
     if any(not os.environ.get(name) for name in required):
-        raise SystemExit("Configure HARNESS_TOKEN / DEEPSEEK_API_KEY / DEEPSEEK_MODEL privately")
+        raise SystemExit("Configure the selected Harness provider and HARNESS_TOKEN privately")
     if len(os.environ["HARNESS_TOKEN"]) < 32:
         raise SystemExit("HARNESS_TOKEN must contain at least 32 characters")
     api = HarnessApi(os.environ.get("HARNESS_API_URL", "http://127.0.0.1:8080"),

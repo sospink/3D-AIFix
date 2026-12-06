@@ -34,7 +34,10 @@ export default defineConfig(() => {
       },
     },
     server: {
-      proxy: { '/api': { target: process.env.API_PROXY_TARGET || 'http://127.0.0.1:8080', changeOrigin: true } },
+      proxy: {
+        '/api': { target: process.env.API_PROXY_TARGET || 'http://127.0.0.1:8080', changeOrigin: true },
+        '/harness-native': { target: 'http://127.0.0.1:8091', ws: true, changeOrigin: false },
+      },
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',

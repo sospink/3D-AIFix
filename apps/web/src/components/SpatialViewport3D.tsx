@@ -43,6 +43,10 @@ export interface SpatialViewport3DProps {
   onQuaternionChange?: (q: [number, number, number, number]) => void;
   onAnchorProject?: (anchor: ProjectedAnchor) => void;
   testId?: string;
+  /** Explicit actual geometry anchor; null disables demo semantic anchors. */
+  anchorPoint?: [number, number, number] | null;
+  onPreviewImage?: (dataUrl: string) => void;
+  boundingBoxMeasurement?: boolean;
 }
 
 const _raycaster = new THREE.Raycaster();
@@ -85,6 +89,9 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
   onQuaternionChange,
   onAnchorProject,
   testId = 'spatial-viewport-3d',
+  anchorPoint,
+  onPreviewImage,
+  boundingBoxMeasurement = false,
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const [webglError, setWebglError] = useState(false);
@@ -95,12 +102,14 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
     onCameraPoseChange,
     onQuaternionChange,
     onAnchorProject,
+    onPreviewImage,
   });
   callbacksRef.current = {
     onSelectRegion,
     onCameraPoseChange,
     onQuaternionChange,
     onAnchorProject,
+    onPreviewImage,
   };
 
   const stateRef = useRef({
@@ -113,6 +122,8 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
     measureMode,
     selectedRegion,
     interactionMode,
+    anchorPoint,
+    boundingBoxMeasurement,
   });
   stateRef.current = {
     assetId,
@@ -124,6 +135,8 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
     measureMode,
     selectedRegion,
     interactionMode,
+    anchorPoint,
+    boundingBoxMeasurement,
   };
 
   // Internal imperative scene handles
@@ -176,6 +189,8 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
     // 1. Continuous deep graphite space (#171A1C) with seamless horizon fog
     const bgHex = '#171A1C';
     const scene = new THREE.Scene();
+    let boundingHelper: THREE.Box3Helper | null = null;
+    let boundingHelperAsset = '';
     scene.background = new THREE.Color(bgHex);
     scene.fog = new THREE.Fog(bgHex, 15, 38);
 
@@ -281,6 +296,7 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
     let isDisposed = false;
     let isResettingCamera = false;
     let lastEmitTs = 0;
+    let previewedAsset = '';
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -306,27 +322,39 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
       }
     }
 
+    let previousQuaternion: [number, number, number, number] | undefined;
+    let previousAnchor: ProjectedAnchor | undefined;
     function emitCameraTelemetry(force = false) {
       const now = performance.now();
       if (!force && now - lastEmitTs < 45) return;
       lastEmitTs = now;
       const q = camera.quaternion;
-      callbacksRef.current.onQuaternionChange?.([q.x, q.y, q.z, q.w]);
+      const quaternion: [number, number, number, number] = [q.x, q.y, q.z, q.w];
+      if (!previousQuaternion || quaternion.some((value, index) => value !== previousQuaternion![index])) {
+        previousQuaternion = quaternion;
+        callbacksRef.current.onQuaternionChange?.(quaternion);
+      }
 
       const onProject = callbacksRef.current.onAnchorProject;
       if (onProject) {
         const w = container?.clientWidth || initW;
         const h = container?.clientHeight || initH;
         const region = stateRef.current.selectedRegion;
-        if (!region) {
-          onProject({ x: 0, y: 0, visible: false, width: w, height: h });
+        let anchor: ProjectedAnchor;
+        if (!region || stateRef.current.anchorPoint === null) {
+          anchor = { x: 0, y: 0, visible: false, width: w, height: h };
         } else {
-          const [ax, ay, az] = getRegionAnchorWorldPoint(stateRef.current.assetId, region);
+          const [ax, ay, az] = stateRef.current.anchorPoint ?? getRegionAnchorWorldPoint(stateRef.current.assetId, region);
           _projVec.set(ax, ay, az).project(camera);
           const visible = _projVec.z >= -1 && _projVec.z <= 1;
           const sx = (_projVec.x * 0.5 + 0.5) * w;
           const sy = (-_projVec.y * 0.5 + 0.5) * h;
-          onProject({ x: sx, y: sy, visible, width: w, height: h });
+          anchor = { x: sx, y: sy, visible, width: w, height: h };
+        }
+        if (!previousAnchor || anchor.x !== previousAnchor.x || anchor.y !== previousAnchor.y ||
+          anchor.visible !== previousAnchor.visible || anchor.width !== previousAnchor.width || anchor.height !== previousAnchor.height) {
+          previousAnchor = anchor;
+          onProject(anchor);
         }
       }
     }
@@ -375,6 +403,37 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
         }
 
         renderer.render(scene, camera);
+        if (callbacksRef.current.onPreviewImage && previewedAsset !== stateRef.current.assetId) {
+          const current = sceneHandleRef.current;
+          if (current) {
+            try {
+              const bounds = new THREE.Box3().setFromObject(current.model.observedGroup);
+              const min = new THREE.Vector2(Infinity, Infinity), max = new THREE.Vector2(-Infinity, -Infinity);
+              for (const x of [bounds.min.x, bounds.max.x]) for (const y of [bounds.min.y, bounds.max.y]) for (const z of [bounds.min.z, bounds.max.z]) {
+                const point = new THREE.Vector3(x, y, z).project(camera);
+                const px = (point.x * .5 + .5) * renderer.domElement.width;
+                const py = (-point.y * .5 + .5) * renderer.domElement.height;
+                min.min(new THREE.Vector2(px, py)); max.max(new THREE.Vector2(px, py));
+              }
+              const padding = Math.max(max.x - min.x, max.y - min.y) * .14;
+              const left = Math.max(0, min.x - padding), top = Math.max(0, min.y - padding);
+              const width = Math.min(renderer.domElement.width - left, max.x - min.x + padding * 2);
+              const height = Math.min(renderer.domElement.height - top, max.y - min.y + padding * 2);
+              if (width > 0 && height > 0) {
+                const thumbnail = document.createElement('canvas'); thumbnail.width = 88; thumbnail.height = 68;
+                const context = thumbnail.getContext('2d');
+                if (context) {
+                  context.fillStyle = '#171A1C'; context.fillRect(0, 0, 88, 68);
+                  const factor = Math.min(88 / width, 68 / height);
+                  context.drawImage(renderer.domElement, left, top, width, height,
+                    (88 - width * factor) / 2, (68 - height * factor) / 2, width * factor, height * factor);
+                  callbacksRef.current.onPreviewImage(thumbnail.toDataURL('image/jpeg', .8));
+                  previewedAsset = stateRef.current.assetId;
+                }
+              }
+            } catch { /* Thumbnail failure never replaces or blocks actual model viewing. */ }
+          }
+        }
 
         const done = () => {
           renderBusy = false;
@@ -446,6 +505,17 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
       m.wireframeGroup.visible = st.wireframe;
       m.measureGroup.visible = st.measureMode;
       scaleGrid.visible = st.measureMode || st.wireframe;
+      if (st.boundingBoxMeasurement && boundingHelperAsset !== st.assetId) {
+        if (boundingHelper) {
+          scene.remove(boundingHelper); boundingHelper.geometry.dispose();
+          (boundingHelper.material as THREE.Material).dispose();
+        }
+        m.observedGroup.updateWorldMatrix(true, true);
+        const box = new THREE.Box3().setFromObject(m.observedGroup);
+        boundingHelper = new THREE.Box3Helper(box, '#8BC7E8');
+        scene.add(boundingHelper); boundingHelperAsset = st.assetId;
+      }
+      if (boundingHelper) boundingHelper.visible = st.boundingBoxMeasurement && st.measureMode;
 
       emitCameraTelemetry(true);
       requestRender();
@@ -608,6 +678,9 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
 
       sceneHandleRef.current?.model.dispose();
+      if (boundingHelper) {
+        boundingHelper.geometry.dispose(); (boundingHelper.material as THREE.Material).dispose();
+      }
       groundGeo.dispose();
       groundMat.dispose();
       contactGeo.dispose();
@@ -647,6 +720,8 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
     measureMode,
     selectedRegion,
     interactionMode,
+    anchorPoint,
+    boundingBoxMeasurement,
   ]);
 
   // Smooth camera reset signal

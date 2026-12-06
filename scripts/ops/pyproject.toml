@@ -1,0 +1,19 @@
+[project]
+name = "reform-aifix-ops"
+version = "0.1.0"
+description = "Private cold backup and isolated recovery rehearsal for RE:FORM"
+requires-python = ">=3.12,<3.14"
+dependencies = ["boto3>=1.35,<2", "PyMySQL[rsa]>=1.1,<2"]
+
+[dependency-groups]
+dev = ["pytest==8.4.1", "ruff==0.12.2"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100

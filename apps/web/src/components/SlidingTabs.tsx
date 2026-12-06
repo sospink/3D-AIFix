@@ -43,20 +43,19 @@ export function SlidingTabs<T extends string>({
     width: 0,
     ready: false,
   });
+  const itemsKey = items.map(item => `${item.id}:${item.label}:${!!item.disabled}`).join('|');
 
   const measure = useCallback(() => {
     const activeEl = tabRefs.current[value];
     if (!activeEl) return;
-    setIndicator({
-      left: activeEl.offsetLeft,
-      width: activeEl.offsetWidth,
-      ready: true,
-    });
+    const left = activeEl.offsetLeft, width = activeEl.offsetWidth;
+    setIndicator(previous => previous.ready && previous.left === left && previous.width === width
+      ? previous : { left, width, ready: true });
   }, [value]);
 
   useLayoutEffect(() => {
     measure();
-  }, [measure, items]);
+  }, [measure, itemsKey]);
 
   useEffect(() => {
     const track = trackRef.current;
@@ -96,7 +95,7 @@ export function SlidingTabs<T extends string>({
       role="tablist"
       aria-label={ariaLabel}
       onKeyDown={handleKeyDown}
-      className={`relative ${fullWidth ? 'flex w-full' : 'inline-flex'} items-center ${trackHeight} p-[3px] rounded-full bg-[#141617] border border-[#2B3136] shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] select-none`}
+      className={`studio-tabs relative ${fullWidth ? 'flex w-full' : 'inline-flex'} items-center ${trackHeight} p-[3px] rounded-full bg-[#141617] border border-[#2B3136] shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] select-none`}
     >
       {/* Single Shared Graphite Active Slider */}
       {indicator.ready && (
@@ -109,7 +108,7 @@ export function SlidingTabs<T extends string>({
               ? { duration: 0.01 }
               : { type: 'spring', stiffness: 380, damping: 32, mass: 0.8 }
           }
-          className="absolute top-[3px] bottom-[3px] left-[3px] rounded-full bg-[#272C31] border border-[#3C434A]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_2px_6px_rgba(0,0,0,0.3)] pointer-events-none"
+          className="studio-tab-indicator absolute top-[3px] bottom-[3px] left-[3px] rounded-full bg-[#272C31] border border-[#3C434A]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_2px_6px_rgba(0,0,0,0.3)] pointer-events-none"
         />
       )}
 
@@ -142,7 +141,7 @@ export function SlidingTabs<T extends string>({
             {isHovered && (
               <span
                 aria-hidden="true"
-                className="absolute inset-0 rounded-full bg-[#202428]/75 pointer-events-none transition-opacity duration-150"
+                className="studio-tab-hover absolute inset-0 rounded-full bg-[#202428]/75 pointer-events-none transition-opacity duration-150"
               />
             )}
             <MagneticItem maxOffset={2} className="relative z-10 w-full h-full">
@@ -150,7 +149,7 @@ export function SlidingTabs<T extends string>({
                 {showAmberDot && isActive && (
                   <span
                     aria-hidden="true"
-                    className="w-[5px] h-[5px] rounded-full bg-[#EDB263] shrink-0"
+                    className="studio-tab-dot w-[5px] h-[5px] rounded-full bg-[#EDB263] shrink-0"
                   />
                 )}
                 <span>{item.label}</span>

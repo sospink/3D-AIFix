@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
-    "test": "node --import tsx --test src/domain/*.test.ts src/demo/*.test.ts src/three/*.test.ts"
+    "test": "node --import tsx --test src/domain/*.test.ts src/three/*.test.ts src/features/agent/*.test.ts src/features/studio/*.test.ts src/features/studio/*.test.tsx"
   },
   "dependencies": {
     "lucide-react": "^0.546.0",

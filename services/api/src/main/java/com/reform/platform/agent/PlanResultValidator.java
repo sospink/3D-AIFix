@@ -11,15 +11,19 @@ public final class PlanResultValidator {
   private PlanResultValidator() {}
   private static final Set<String> METHODS=Set.of("planar_patch_v1","cylindrical_patch_v1","mirror_patch_v1","manual_review");
   public static void validate(Map<String,Object> result,String assetVersionId){
+    validate(result,assetVersionId,"USER_PROVIDED_SUMMARY");
+  }
+  public static void validate(Map<String,Object> result,String assetVersionId,String evidenceSource){
     if(!result.keySet().equals(Set.of("kind","status","draft","evidenceSource","model","harnessVersion","observedToolNames"))
         || !"AGENT_PLAN".equals(result.get("kind"))
         || !"DRAFT_REQUIRES_REVIEW".equals(result.get("status"))
-        || !"USER_PROVIDED_SUMMARY".equals(result.get("evidenceSource"))
+        || !evidenceSource.equals(result.get("evidenceSource"))
         || !"0.2.3a3".equals(result.get("harnessVersion"))
         || !text(result.get("model"),100)) reject();
     if(!(result.get("draft") instanceof Map<?,?>))reject();
     Map<?,?> draft=(Map<?,?>)result.get("draft");
-    if(!draft.keySet().equals(Set.of("assetVersionId","strategy","assumptions","requiresHumanConfirmation","usesGPU","candidateCount","rationale"))
+    var required=Set.of("assetVersionId","strategy","assumptions","requiresHumanConfirmation","usesGPU","candidateCount","rationale");
+    if(!draft.keySet().containsAll(required)||draft.keySet().stream().anyMatch(key->!required.contains(key)&&!key.equals("parameters"))
         || !assetVersionId.equals(draft.get("assetVersionId"))
         || !(draft.get("strategy") instanceof String strategy) || !METHODS.contains(strategy)
         || !Boolean.TRUE.equals(draft.get("requiresHumanConfirmation"))
@@ -30,7 +34,8 @@ public final class PlanResultValidator {
         || assumptions.isEmpty() || assumptions.size()>10
         || assumptions.stream().anyMatch(item->!text(item,500)))reject();
     if(!(result.get("observedToolNames") instanceof List<?> names) || names.size()>2
-        || names.stream().anyMatch(name->!Set.of("get_asset_analysis","get_repair_methods").contains(name)))reject();
+        || names.stream().anyMatch(name->!(name instanceof String)||!Set.of("get_asset_analysis","get_repair_methods").contains(name)))reject();
+    if(draft.containsKey("parameters")&&!(draft.get("parameters") instanceof Map<?,?>))reject();
   }
   private static boolean text(Object value,int limit){return value instanceof String s && !s.isBlank() && s.length()<=limit;}
   private static void reject(){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"规划结果不符合输入版本或草案约束");}

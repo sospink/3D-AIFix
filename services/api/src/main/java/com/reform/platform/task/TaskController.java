@@ -16,5 +16,6 @@ public class TaskController {
     String id=tasks.create(user.getName(),input.payload()==null?Map.of():input.payload());return Api.data(Map.of("id",id,"status","QUEUED"));
   }
   @GetMapping("/{id}") public Object get(@PathVariable String id,Principal user){return Api.data(tasks.get(id,user.getName()));}
+  @GetMapping public Object list(Principal user,@RequestParam(required=false) String projectId,@RequestParam(required=false) String status,@RequestParam(defaultValue="") String q,@RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size){return Api.data(tasks.list(user.getName(),projectId,status,q,page,size));}
   @PostMapping("/{id}/cancel") @ResponseStatus(HttpStatus.NO_CONTENT) public void cancel(@PathVariable String id,Principal user){tasks.cancel(id,user.getName());}
 }

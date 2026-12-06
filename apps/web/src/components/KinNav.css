@@ -1,0 +1,96 @@
+/* Kin's floating hd__bar material, scoped to the existing business navigation. */
+.kin-workspace-header.top-nav {
+  width: 100%; height: 72px; padding: 12px; display: block;
+  background: transparent; border: 0; backdrop-filter: none;
+  font-family: "Helvetica Neue", Helvetica, Inter, sans-serif;
+}
+.live-app > .kin-workspace-header.top-nav { position: absolute; top: 0; left: 0; background: transparent; }
+.live-app > .live-main { padding-top: 72px; }
+.kin-workspace-header .kin-hd__bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  height: 48px; width: max-content; max-width: 100%; margin: 0 auto; padding: 4px;
+  border-radius: 14px; border: 0;
+  background: rgba(64,64,72,.55);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4) brightness(.5);
+  backdrop-filter: blur(24px) saturate(1.4) brightness(.5);
+  box-shadow: none;
+}
+.kin-workspace-header .top-nav-brand { gap: 10px; min-width: 0; flex-shrink: 1; }
+.kin-workspace-header .top-nav-brand > a { gap: 9px; padding: 0; flex-shrink: 0; }
+.kin-hd__tile {
+  display: grid; place-items: center; width: 40px; height: 40px;
+  border-radius: 10px; background: #46464d; flex-shrink: 0;
+  transition: background-color 240ms cubic-bezier(.23,1,.32,1), transform 160ms ease;
+}
+.kin-workspace-header a:hover .kin-hd__tile { background: #52525a; }
+.kin-workspace-header a:active .kin-hd__tile { transform: scale(.97); }
+.kin-hd__mark { display: grid; grid-template-columns: repeat(3,4px); gap: 3px; }
+.kin-hd__mark i { width: 4px; height: 4px; background: #88888e; }
+.kin-hd__mark i:nth-child(even) { background: #a4a4aa; }
+.kin-hd__mark i:nth-child(5) { background: #fcfcfc; }
+.kin-workspace-header .kin-hd__wordmark { display: none; }
+.kin-hd__clock { display: inline-flex; flex-shrink: 0; align-items: baseline; white-space: nowrap; font-family: "Kin Pixel Square","Helvetica Neue",sans-serif; font-size: 14px; font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: #fcfcfc; }
+.kin-hd__seconds { color: #a4a4aa; }
+.kin-hd__rule { display: block; flex-shrink: 0; width: 1px; height: 16px; margin: 0 4px; background: rgba(252,252,252,.2); }
+.kin-workspace-header .top-nav-brand > .relative > button { height: 40px; padding: 0 8px; border-radius: 10px; color: #c4c4ca; font-size: 13px; }
+.kin-workspace-header .top-nav-brand > .relative > button > span { max-width: 126px; }
+.kin-workspace-header .top-nav-modules { min-width: 0; }
+.kin-workspace-header .top-nav-modules > div {
+  height: 40px; width: auto; min-width: 320px; padding: 0;
+  background: transparent; border: 0; box-shadow: none;
+}
+.kin-workspace-header .top-nav-modules a { padding: 0 12px; color: #c4c4ca; font-size: 13px; border-radius: 10px; }
+.kin-workspace-header .top-nav-modules a:hover, .kin-workspace-header .top-nav-modules a[aria-current="page"] { color: #fcfcfc; }
+.kin-workspace-header [data-testid="pill-nav-active-slider"] { border-radius: 10px; background: rgba(252,252,252,.06); border: 0; box-shadow: none; }
+.kin-workspace-header .top-nav-modules a .w-\[5px\] { display: none; }
+.kin-workspace-header .top-nav-actions { gap: 4px; padding-left: 4px; border: 0; }
+.kin-workspace-header .top-nav-actions > button, .kin-workspace-header .top-nav-actions > .relative > button {
+  height: 40px; border-radius: 10px; border: 0; color: #fcfcfc; background: #46464d;
+  transition: background-color 240ms cubic-bezier(.23,1,.32,1), transform 160ms ease;
+}
+.kin-workspace-header .top-nav-actions > button:hover, .kin-workspace-header .top-nav-actions > .relative > button:hover { background: #52525a; }
+.kin-workspace-header .top-nav-actions > button:active, .kin-workspace-header .top-nav-actions > .relative > button:active { transform: scale(.97); }
+.kin-workspace-header .top-nav-actions > button[aria-label="采集与接入"] { background: #e2e626; color: #121214; padding: 0 13px; }
+.kin-workspace-header .top-nav-actions > button[aria-label="采集与接入"]:hover { background: #ecf04a; }
+.kin-workspace-header .top-nav-actions > button[aria-label="采集与接入"] * { color: inherit; }
+.kin-workspace-header .top-nav-actions > button[aria-label="打开搜索与命令面板"] { background: transparent; }
+.kin-workspace-header .top-nav-actions > button[aria-label="打开搜索与命令面板"]:hover { background: rgba(252,252,252,.08); }
+.kin-workspace-header .top-nav-actions > .relative > button > span:first-child { border-radius: 7px; background: rgba(252,252,252,.1); border-color: rgba(252,252,252,.12); }
+.kin-workspace-header [role="menu"] { border-color: rgba(252,252,252,.12); background: #242428; border-radius: 14px; max-height: calc(100dvh - 96px); overflow-y: auto; }
+.kin-workspace-header [role="menu"] button:hover, .kin-workspace-header [role="menu"] a:hover { background: rgba(252,252,252,.08); }
+.kin-workspace-header .live-connection { color: #a4a4aa; font-size: 11px; padding: 0 6px; }
+.kin-workspace-header .live-connection .online { background: #7cf8fa; }
+.kin-auth-home { position: fixed; top: 20px; left: 20px; z-index: 60; display: inline-flex; padding: 9px 14px; border-radius: 10px; color: #fcfcfc; background: rgba(64,64,72,.55); backdrop-filter: blur(24px) saturate(1.4); font: 400 12px/1.4 "Helvetica Neue",sans-serif; }
+.kin-auth-home:hover { background: #46464d; }
+@media (max-width: 1279px) {
+  .kin-workspace-header .kin-hd__clock, .kin-workspace-header .kin-hd__wordmark { display: none; }
+  .kin-workspace-header .kin-hd__bar { gap: 8px; }
+  .kin-workspace-header .top-nav-brand { gap: 4px; }
+  .kin-workspace-header .top-nav-brand > .relative > button > span { max-width: 100px; }
+  .kin-workspace-header .top-nav-modules > div { min-width: 296px; }
+  .kin-workspace-header .top-nav-modules a { padding: 0 10px; }
+  .kin-workspace-header .top-nav-actions { padding-left: 8px; }
+}
+@media (max-width: 767px) {
+  .kin-workspace-header.top-nav { height: 112px; padding: 8px; }
+  .live-app > .live-main { padding-top: 112px; }
+  .kin-workspace-header .kin-hd__bar { width: 100%; height: 96px; display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-rows: 40px 40px; gap: 6px 4px; padding: 4px; }
+  .kin-workspace-header .top-nav-brand { grid-row: 1; grid-column: 1; overflow: visible; }
+  .kin-workspace-header .kin-hd__rule { display: none; }
+  .kin-workspace-header .kin-hd__tile { width: 36px; height: 36px; }
+  .kin-workspace-header .top-nav-brand > .relative > button { padding: 0 4px; }
+  .kin-workspace-header .top-nav-brand > .relative > button > span { max-width: 68px; }
+  .kin-workspace-header .top-nav-actions { grid-row: 1; grid-column: 2; gap: 4px; border: 0; padding-left: 0; }
+  .kin-workspace-header .top-nav-actions > button { padding: 0 8px; }
+  .kin-workspace-header .top-nav-actions > button > span { display: none; }
+  .kin-workspace-header .top-nav-actions > button[aria-label="采集与接入"] { padding: 0 10px; }
+  .kin-workspace-header .top-nav-modules { grid-row: 2; grid-column: 1/-1; width: 100%; overflow: visible; }
+  .kin-workspace-header .top-nav-modules > div { min-width: 0; width: 100%; display: flex; }
+  .kin-workspace-header .top-nav-modules a { padding: 0 8px; font-size: 11px; flex: 1; }
+  .kin-workspace-header .top-nav-brand [role="menu"] { max-width: calc(100vw - 24px); }
+  .kin-workspace-header .top-nav-actions > :not(button):not(.relative) { display: none; }
+  .kin-auth-home { top: 12px; left: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kin-workspace-header *, .kin-workspace-header *::before { transition-duration: 0.01ms !important; }
+}

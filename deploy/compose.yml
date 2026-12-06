@@ -10,6 +10,8 @@ services:
       APP_BIND_ADDRESS: 0.0.0.0
       DB_HOST: host.docker.internal
       S3_ENDPOINT: http://host.docker.internal:9000
+      HARNESS_VISION_ENABLED: ${HARNESS_VISION_ENABLED:-false}
+      HARNESS_VISION_PROXY_SUPPORTED: ${HARNESS_VISION_PROXY_SUPPORTED:-false}
     ports:
       - "127.0.0.1:8080:8080"
     extra_hosts:
@@ -33,11 +35,19 @@ services:
     environment:
       HARNESS_API_URL: http://api:8080
       HARNESS_TOKEN: ${HARNESS_TOKEN:-}
+      HARNESS_PROVIDER: ${HARNESS_PROVIDER:-deepseek}
+      HARNESS_VISION_ENABLED: ${HARNESS_VISION_ENABLED:-false}
+      HARNESS_VISION_PROXY_SUPPORTED: ${HARNESS_VISION_PROXY_SUPPORTED:-false}
+      AI_PROXY_BASE_URL: ${HARNESS_CONTAINER_PROXY_BASE_URL:-http://host.docker.internal:8317/v1}
+      AI_PROXY_API_KEY: ${AI_PROXY_API_KEY:-}
+      AI_PROXY_MODEL: ${AI_PROXY_MODEL:-gpt-6.1-sol}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
       DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com/anthropic}
       HARNESS_TIMEOUT_SECONDS: 120
     read_only: true
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     tmpfs:
       - /tmp:mode=1777,size=256m
     cap_drop: ["ALL"]

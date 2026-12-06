@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INITIAL_ASSETS, INITIAL_IMPORT_STATE, INITIAL_RUN } from '../demo/fixtures';
+import { INITIAL_ASSETS, INITIAL_IMPORT_STATE, INITIAL_RUN } from '../test-fixtures/workbench';
 import { canAdopt, canCreateAsset, canExecute, canReview, completeDemoRun,
   normalizedBounds, planFingerprint, isPlanCurrent, readRoute } from './workflow';
 import type { Asset } from '../types';

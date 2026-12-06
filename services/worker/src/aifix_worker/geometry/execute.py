@@ -1,0 +1,35 @@
+"""Single bounded geometry invocation. The parent owns all HTTP and credentials."""
+import json
+from pathlib import Path
+import resource
+import sys
+from .pipeline import analyze_file, repair_file
+
+
+def main():
+    # Protect the host from a pathological triangulation or exporter.
+    resource.setrlimit(resource.RLIMIT_CPU, (110, 115))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (256 * 1024 * 1024, 256 * 1024 * 1024))
+    encoded = sys.stdin.buffer.read(2 * 1024 * 1024 + 1)
+    if len(encoded) > 2 * 1024 * 1024:
+        raise ValueError("GEOMETRY_REQUEST_TOO_LARGE")
+    request = json.loads(encoded)
+    raw = Path(request["input"]).read_bytes()
+    output = Path(request["output"])
+    payload = request["payload"]
+    operation = analyze_file if request["type"] == "ANALYZE_MODEL" else repair_file
+    result = operation(raw, payload, output)
+    print(json.dumps({"result": result.result,
+                      "files": {role: str(file) for role, file in result.files.items()}}))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        # Do not leak raw mesh contents, file paths or provider diagnostics.
+        code = str(error)
+        if not code.isascii() or not code.replace("_", "").isalnum() or len(code) > 80:
+            code = "GEOMETRY_PROCESSING_FAILED"
+        print(json.dumps({"errorCode": code}))
+        raise SystemExit(1) from None

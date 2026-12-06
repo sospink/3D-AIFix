@@ -17,6 +17,9 @@ interface ViewportDockProps {
   onTogglePatchOnly: () => void;
   onChangePatchOpacity: (pct: number) => void;
   onResetCamera: () => void;
+  selectionDisabledReason?: string;
+  measurementDisabledReason?: string;
+  measurementTitle?: string;
 }
 
 interface DockToolDef {
@@ -26,6 +29,7 @@ interface DockToolDef {
   title: string;
   active: boolean;
   onClick: () => void;
+  disabledReason?: string;
 }
 
 /**
@@ -48,6 +52,9 @@ export const ViewportDock: React.FC<ViewportDockProps> = ({
   onTogglePatchOnly,
   onChangePatchOpacity,
   onResetCamera,
+  selectionDisabledReason,
+  measurementDisabledReason,
+  measurementTitle,
 }) => {
   const prefersReducedMotion = useReducedMotion();
   const dockRef = useRef<HTMLDivElement>(null);
@@ -70,14 +77,16 @@ export const ViewportDock: React.FC<ViewportDockProps> = ({
       title: '点选三维缺损区域并联动右侧 Agent 面板',
       active: interactionMode === 'select',
       onClick: () => onSetInteractionMode('select'),
+      disabledReason: selectionDisabledReason,
     },
     {
       id: 'measure',
       label: '测量',
       icon: 'straighten',
-      title: '叠加三维尺寸标尺与刻度网格',
+      title: measurementTitle ?? '叠加三维尺寸标尺与刻度网格',
       active: measureEnabled,
       onClick: onToggleMeasure,
+      disabledReason: measurementDisabledReason,
     },
     {
       id: 'wireframe',
@@ -125,13 +134,14 @@ export const ViewportDock: React.FC<ViewportDockProps> = ({
               itemRefs.current[tool.id] = el;
             }}
             type="button"
-            title={tool.title}
+            title={tool.disabledReason ?? tool.title}
             aria-label={tool.label}
             aria-pressed={tool.active}
+            disabled={!!tool.disabledReason}
             onClick={tool.onClick}
             className={`${btnHeight} ${
               compact ? 'px-[10px]' : 'px-[12px]'
-            } rounded-full inline-flex items-center justify-center gap-1.5 font-label text-[12px] whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/80 ${
+            } rounded-full inline-flex items-center justify-center gap-1.5 font-label text-[12px] whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/80 disabled:opacity-40 disabled:cursor-not-allowed ${
               tool.active
                 ? 'bg-[#2B251D] text-[#EDB263] shadow-[inset_0_1px_0_rgba(237,178,99,0.22)]'
                 : 'text-[#BBC0C5] hover:text-[#F0EEE9] hover:bg-[#272C31]/80'

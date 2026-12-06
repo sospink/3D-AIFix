@@ -8,4 +8,6 @@
 .git
 deepseek-harness/
 .run
+.local
+**/.ruff_cache
 docs

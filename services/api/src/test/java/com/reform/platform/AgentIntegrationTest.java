@@ -26,7 +26,7 @@ class AgentIntegrationTest {
   private static final String WORKER="Bearer test-worker-token-not-for-deployment-1234567890";
   private static final String HELLO="{\"workerId\":\"planner\",\"capabilities\":[\"AGENT_PLAN\"]}";
   @BeforeEach void setup(){
-    db.update("DELETE FROM task_runs");db.update("DELETE FROM projects");
+    TestFixtures.reset(db);
     db.update("INSERT INTO projects(id,owner_username,name,description,created_at) VALUES('project-1','alice','test','',CURRENT_TIMESTAMP)");
   }
   private Map<String,Object> input(){

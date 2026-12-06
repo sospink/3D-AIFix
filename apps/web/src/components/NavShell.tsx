@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { PROJECTS_LIST } from '../demo/fixtures';
 import { ScreenId } from '../types';
 import { AppIcon } from './AppIcon';
 import { MagneticItem } from './MagneticItem';
 import { PlatformConnection } from '../features/platform/PlatformConnection';
+import { useMenuKeyboard } from './useMenuKeyboard';
 
 export interface TopNavBarProps {
   currentScreen: ScreenId;
@@ -15,6 +15,17 @@ export interface TopNavBarProps {
   onOpenHelp: () => void;
   compact?: boolean;
   userBadge?: { initial: string; name: string; role: string };
+  /** Project data and actions are injected into the shared navigation shell. */
+  projects?: { id: string; name: string; assetCount?: number }[];
+  currentProjectId?: string;
+  onSelectProjectId?: (id: string) => void;
+  hrefForScreen?: (screen: ScreenId) => string;
+  accountItems?: { id: string; label: string; icon?: React.ReactNode; onSelect?: () => void; href?: string; disabled?: boolean }[];
+  connection?: React.ReactNode;
+  environmentNote?: string;
+  canImport?: boolean;
+  onOpenHome?: () => void;
+  projectItems?: { id: string; label: string; onSelect: () => void }[];
 }
 
 interface PrimaryNavItem {
@@ -78,16 +89,29 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
   onOpenHelp,
   compact = false,
   userBadge = { initial: '林', name: '林工', role: '操作员' },
+  projects = [],
+  currentProjectId,
+  onSelectProjectId,
+  hrefForScreen = navigationHref,
+  accountItems,
+  connection,
+  environmentNote = '权限由服务端判定 · 当前为交互演示环境',
+  canImport = true,
+  onOpenHome,
+  projectItems = [],
 }) => {
   const prefersReducedMotion = useReducedMotion();
   const trackRef = useRef<HTMLDivElement>(null);
   const linkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
   const projectMenuRef = useRef<HTMLDivElement>(null);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const projectTrigger = useRef<HTMLButtonElement>(null), accountTrigger = useRef<HTMLButtonElement>(null);
 
   const [hoveredNav, setHoveredNav] = useState<ScreenId | null>(null);
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const projectKeyboard = useMenuKeyboard(projectMenuOpen, open => { setProjectMenuOpen(open); if(open)setAccountMenuOpen(false); }, projectMenuRef, projectTrigger);
+  const accountKeyboard = useMenuKeyboard(accountMenuOpen, open => { setAccountMenuOpen(open); if(open)setProjectMenuOpen(false); }, accountMenuRef, accountTrigger);
 
   const activeNavItem =
     PRIMARY_NAV_ITEMS.find((item) => item.match(currentScreen)) ?? null;
@@ -105,10 +129,8 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
     }
     const el = linkRefs.current[activeNavItem.id];
     if (!el) return;
-    setSliderRect({
-      left: el.offsetLeft,
-      width: el.offsetWidth,
-      ready: true,
+    setSliderRect(previous => previous.left === el.offsetLeft && previous.width === el.offsetWidth && previous.ready ? previous : {
+      left: el.offsetLeft, width: el.offsetWidth, ready: true,
     });
   }, [activeNavItem]);
 
@@ -151,34 +173,31 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
 
   return (
     <header
-      className={`${
-        compact ? 'h-[64px] px-lg' : 'h-[72px] px-xl'
-      } top-nav shrink-0 w-full bg-[#141617]/95 backdrop-blur-md border-b border-[#252A2E] flex items-center justify-between gap-md select-none z-40 relative`}
+      className={`kin-workspace-header top-nav shrink-0 select-none z-40 relative${compact ? ' is-compact' : ''}`}
     >
+      <div className="kin-hd__bar">
       {/* Left Zone: RE:FORM Wordmark + Project Switcher Dropdown */}
       <div className="top-nav-brand flex items-center gap-sm min-w-0 shrink-0" ref={projectMenuRef}>
         <a
-          href={navigationHref('s08')}
+          href="/"
           onClick={(e) => {
             if (shouldUseNativeNavigation(e)) return;
-            e.preventDefault();
-            onNavigate('s08');
+            if (onOpenHome) { e.preventDefault(); onOpenHome(); }
           }}
           className="inline-flex items-center gap-sm text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/80 rounded-[6px] py-1 pr-1"
-          title="RE:FORM · 返回三维修复工作台"
+          title="RE:FORM · 返回产品首页"
         >
-          <span className="font-heading text-[16px] font-semibold tracking-[0.06em] text-[#F0EEE9] group-hover:text-[#EDB263] transition-colors duration-150">
+          <span className="kin-hd__tile" aria-hidden="true"><span className="kin-hd__mark">{Array.from({ length: 9 }, (_, index) => <i key={index} />)}</span></span>
+          <span className="kin-hd__wordmark font-heading text-[16px] font-semibold tracking-[0.06em] text-[#F0EEE9] group-hover:text-[#EDB263] transition-colors duration-150">
             RE:FORM
           </span>
         </a>
 
-        <span className="text-[#3A4148] text-[14px] font-light" aria-hidden="true">
-          /
-        </span>
-
         <div className="relative">
           <button
             type="button"
+            ref={projectTrigger}
+            onKeyDown={projectKeyboard.triggerKey}
             onClick={() => {
               setProjectMenuOpen((v) => !v);
               setAccountMenuOpen(false);
@@ -206,25 +225,28 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
               <motion.div
                 role="menu"
                 aria-label="项目与工作空间菜单"
+                onKeyDown={projectKeyboard.menuKey}
+                onClickCapture={projectKeyboard.restoreBeforeAction}
                 initial={{ opacity: 0, y: -6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}
+                transition={{ duration: prefersReducedMotion ? 0.01 : 0.16, ease: [0.2, 0, 0, 1] }}
                 className="absolute top-[calc(100%+8px)] left-0 w-[264px] rounded-[10px] bg-[#24282B] border border-[#33393E] shadow-[0_18px_40px_rgba(0,0,0,0.52)] overflow-hidden z-50"
               >
                 <div className="px-md py-sm border-b border-[#33393E]/70">
                   <span className="font-caption text-[12px] text-[#929CA5]">切换当前项目</span>
                 </div>
-                <div className="p-xs flex flex-col gap-0.5">
-                  {PROJECTS_LIST.map((proj) => {
-                    const active = proj.name === currentProject;
+                <div className="p-xs flex flex-col gap-0.5 max-h-[260px] overflow-y-auto">
+                  {projects.map((proj) => {
+                    const active = currentProjectId ? proj.id === currentProjectId : proj.name === currentProject;
                     return (
                       <button
                         key={proj.id}
                         type="button"
                         role="menuitem"
                         onClick={() => {
-                          onSelectProject(proj.name);
+                          if (onSelectProjectId) onSelectProjectId(proj.id);
+                          else onSelectProject(proj.name);
                           setProjectMenuOpen(false);
                         }}
                         className={`w-full px-sm py-2 rounded-[6px] flex items-center justify-between text-left transition-colors duration-150 ${
@@ -242,7 +264,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
                           <span className="font-label text-[13px] truncate">{proj.name}</span>
                         </div>
                         <span className="font-technical text-[11px] text-[#929CA5] shrink-0">
-                          {proj.assetCount} 项
+                          {proj.assetCount === undefined ? (active ? '当前' : '') : `${proj.assetCount} 项`}
                         </span>
                       </button>
                     );
@@ -285,9 +307,12 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
                       全部项目
                     </span>
                   </button>
+                  {projectItems.map(item => <button key={item.id} type="button" role="menuitem" onClick={() => { item.onSelect(); setProjectMenuOpen(false); }} className="w-full px-sm py-2 rounded-[6px] flex items-center gap-2 text-left font-label text-[13px] text-[#BBC0C5] hover:bg-[#2C3135]/70 hover:text-[#F0EEE9] transition-colors"><AppIcon name="folder_open" size={14} />{item.label}</button>)}
                   <button
                     type="button"
                     role="menuitem"
+                    disabled={!canImport}
+                    title={!canImport ? '当前项目角色没有导入权限' : undefined}
                     onClick={() => {
                       onNavigate('s05-1');
                       setProjectMenuOpen(false);
@@ -348,7 +373,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
                 ref={(el) => {
                   linkRefs.current[item.id] = el;
                 }}
-                href={navigationHref(item.id)}
+                href={hrefForScreen(item.id)}
                 aria-current={isActive ? 'page' : undefined}
                 onClick={(e) => {
                   if (shouldUseNativeNavigation(e)) return;
@@ -389,7 +414,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
 
       {/* Right Zone: Search (⌘K), Acquisition Entry (S15), Account Menu */}
       <div className="top-nav-actions flex items-center gap-sm shrink-0">
-        <PlatformConnection />
+        {connection ?? <PlatformConnection />}
         <button
           type="button"
           onClick={onOpenCommandPalette}
@@ -407,7 +432,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('s15')}
-          title="采集与接入（MetroY Ultra 导出文件与本机同步）"
+          title="采集与接入（原厂导出文件）"
           aria-label="采集与接入"
           className={`h-[34px] px-sm rounded-full inline-flex items-center gap-1.5 font-label text-[12.5px] transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/80 ${
             currentScreen === 's15'
@@ -423,6 +448,8 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
         <div className="relative" ref={accountMenuRef}>
           <button
             type="button"
+            ref={accountTrigger}
+            onKeyDown={accountKeyboard.triggerKey}
             onClick={() => {
               setAccountMenuOpen((v) => !v);
               setProjectMenuOpen(false);
@@ -450,10 +477,12 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
               <motion.div
                 role="menu"
                 aria-label="账号与系统设置菜单"
+                onKeyDown={accountKeyboard.menuKey}
+                onClickCapture={accountKeyboard.restoreBeforeAction}
                 initial={{ opacity: 0, y: -6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}
+                transition={{ duration: prefersReducedMotion ? 0.01 : 0.16, ease: [0.2, 0, 0, 1] }}
                 className="absolute top-[calc(100%+8px)] right-0 w-[236px] rounded-[10px] bg-[#24282B] border border-[#33393E] shadow-[0_18px_40px_rgba(0,0,0,0.52)] overflow-hidden z-50"
               >
                 <div className="px-md py-sm border-b border-[#33393E]/70 flex items-center gap-sm">
@@ -471,6 +500,14 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
                 </div>
 
                 <div className="p-xs flex flex-col gap-0.5">
+                  {accountItems ? accountItems.map(item => item.href ? <a key={item.id} role="menuitem" href={item.href}
+                    className="w-full px-sm py-2 rounded-[6px] flex items-center gap-2 text-left font-label text-[13px] text-[#BBC0C5] hover:bg-[#2C3135]/70 hover:text-[#F0EEE9] transition-colors">
+                    {item.icon}{item.label}
+                  </a> : <button key={item.id} type="button" role="menuitem" disabled={item.disabled}
+                    onClick={() => { item.onSelect?.(); setAccountMenuOpen(false); }}
+                    className="w-full px-sm py-2 rounded-[6px] flex items-center gap-2 text-left font-label text-[13px] text-[#BBC0C5] hover:bg-[#2C3135]/70 hover:text-[#F0EEE9] disabled:opacity-40 transition-colors">
+                    {item.icon}{item.label}
+                  </button>) : <>
                   <button
                     type="button"
                     role="menuitem"
@@ -519,17 +556,19 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
                       三维相机与操作帮助
                     </span>
                   </button>
+                  </>}
                 </div>
 
                 <div className="px-md py-2 border-t border-[#33393E]/70 bg-[#1C1F21]/70">
                   <span className="font-caption text-[11px] text-[#929CA5]">
-                    权限由服务端判定 · 当前为交互演示环境
+                    {environmentNote}
                   </span>
                 </div>
               </motion.div>
             )}
           </AnimatePresence>
         </div>
+      </div>
       </div>
     </header>
   );

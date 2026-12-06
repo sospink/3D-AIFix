@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Asset, ScreenId } from '../types';
 import { AppIcon } from './AppIcon';
+import { useModalFocus } from './useModalFocus';
+import { menuItemIndex } from './menuKeyboard';
 
 /* S11 Full Report Modal */
 export const ReportModal: React.FC<{
@@ -9,9 +11,11 @@ export const ReportModal: React.FC<{
   onClose: () => void;
 }> = ({ asset, onClose }) => {
   const prefersReducedMotion = useReducedMotion();
+  const focusRef = useModalFocus(onClose);
 
   return (
     <div
+      ref={focusRef} tabIndex={-1}
       className="fixed inset-0 z-50 bg-black/68 backdrop-blur-[3px] flex items-center justify-center p-lg"
       role="dialog"
       aria-modal="true"
@@ -125,9 +129,11 @@ export const ArchiveConfirmModal: React.FC<{
   onConfirmArchive: () => void;
 }> = ({ asset, onClose, onConfirmArchive }) => {
   const prefersReducedMotion = useReducedMotion();
+  const focusRef = useModalFocus(onClose);
 
   return (
     <div
+      ref={focusRef} tabIndex={-1}
       className="fixed inset-0 z-50 bg-black/68 backdrop-blur-[3px] flex items-center justify-center p-lg"
       role="dialog"
       aria-modal="true"
@@ -220,11 +226,15 @@ export const CommandPaletteModal: React.FC<{
   onClose: () => void;
   onNavigate: (screen: ScreenId) => void;
   onSelectAssetAndNavigate: (assetId: string, screen: ScreenId) => void;
-}> = ({ assets, onClose, onNavigate, onSelectAssetAndNavigate }) => {
+  actions?: { label: string; hint: string; action: () => void }[];
+  onSearch?: (query: string) => void;
+  searchStatus?: string;
+}> = ({ assets, onClose, onNavigate, onSelectAssetAndNavigate, actions, onSearch, searchStatus }) => {
   const [query, setQuery] = useState('');
   const prefersReducedMotion = useReducedMotion();
+  const focusRef = useModalFocus(onClose, 'input');
 
-  const quickActions: { label: string; hint: string; action: () => void }[] = [
+  const quickActions: { label: string; hint: string; action: () => void }[] = (actions ?? [
     { label: '返回工作空间', hint: '三维修复主工作台', action: () => onNavigate('s08') },
     { label: '打开资产库', hint: '浏览与筛选全部模型资产', action: () => onNavigate('s04') },
     { label: '导入新模型', hint: '启动 4 步模型导入向导', action: () => onNavigate('s05-1') },
@@ -236,7 +246,7 @@ export const CommandPaletteModal: React.FC<{
       hint: `${a.sourceType} · ${a.statusLabel}`,
       action: () => onSelectAssetAndNavigate(a.id, a.targetScreen),
     })),
-  ].filter(
+  ]).filter(
     (item) =>
       !query.trim() ||
       item.label.toLowerCase().includes(query.toLowerCase()) ||
@@ -245,10 +255,19 @@ export const CommandPaletteModal: React.FC<{
 
   return (
     <div
+      ref={focusRef} tabIndex={-1}
       className="fixed inset-0 z-50 bg-black/68 backdrop-blur-[3px] flex items-start justify-center pt-[14vh] p-lg"
       role="dialog"
       aria-modal="true"
       aria-label="命令面板"
+      onKeyDown={event => {
+        const items=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[data-command-action]'));
+        const input=(event.target as HTMLElement).tagName==='INPUT';
+        if(input&&event.key==='Enter'&&quickActions[0]){event.preventDefault();quickActions[0].action();onClose();return;}
+        if(input&&(event.key==='Home'||event.key==='End'))return;
+        const next=menuItemIndex(event.key,items.indexOf(document.activeElement as HTMLButtonElement),items.length);
+        if(next!==null){event.preventDefault();items[next]?.focus();}
+      }}
       onClick={onClose}
     >
       <motion.div
@@ -261,22 +280,24 @@ export const CommandPaletteModal: React.FC<{
         <div className="px-lg py-md border-b border-[#2D3338] flex items-center gap-sm">
           <AppIcon name="search" size={17} className="text-[#929CA5]" />
           <input
-            autoFocus
             type="text"
+            aria-label="搜索项目、模型或操作"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setQuery(e.target.value); onSearch?.(e.target.value); }}
             placeholder="搜索项目、模型资产、页面或动作..."
             className="flex-1 bg-transparent text-[#F0EEE9] placeholder:text-[#929CA5] font-body text-[14px] focus:outline-none"
           />
           <button
             type="button"
             onClick={onClose}
+            aria-label="关闭命令面板"
             className="font-technical text-[11px] text-[#929CA5] px-2 py-0.5 rounded-[4px] bg-[#141617] border border-[#33393E] hover:text-[#F0EEE9]"
           >
             ESC
           </button>
         </div>
         <div className="max-h-[340px] overflow-y-auto divide-y divide-[#262B30]">
+          {searchStatus && <p role="status" className="px-lg py-sm text-caption text-text-muted">{searchStatus}</p>}
           {quickActions.length === 0 ? (
             <div className="px-lg py-xl text-center font-caption text-[13px] text-[#929CA5]">
               未找到匹配「{query}」的页面或资产
@@ -286,6 +307,7 @@ export const CommandPaletteModal: React.FC<{
               <button
                 key={item.label}
                 type="button"
+                data-command-action
                 onClick={() => {
                   item.action();
                   onClose();
@@ -306,9 +328,11 @@ export const CommandPaletteModal: React.FC<{
 /* Help Modal */
 export const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const prefersReducedMotion = useReducedMotion();
+  const focusRef = useModalFocus(onClose);
 
   return (
     <div
+      ref={focusRef} tabIndex={-1}
       className="fixed inset-0 z-50 bg-black/68 backdrop-blur-[3px] flex items-center justify-center p-lg"
       role="dialog"
       aria-modal="true"

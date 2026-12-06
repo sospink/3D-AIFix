@@ -1,5 +1,5 @@
 /** Same-origin API access. Authentication stays in the HttpOnly server session. */
-const BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+const BASE = import.meta.env?.VITE_API_BASE_URL ?? '/api/v1';
 export class ApiClientError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
 }
@@ -16,4 +16,18 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   const body = await response.json().catch(() => null);
   if (!response.ok) throw new ApiClientError(response.status, body?.error?.code ?? 'REQUEST_FAILED', body?.error?.message ?? '服务暂时不可用');
   return body.data as T;
+}
+/** Authenticated binary downloads must reject JSON/HTML errors before creating a file. */
+export async function apiBlobRequest(path: string, signal?: AbortSignal): Promise<Blob> {
+  const response = await fetch(BASE + path, { signal, credentials: 'same-origin' });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new ApiClientError(response.status, body?.error?.code ?? 'REQUEST_FAILED', body?.error?.message ?? '归档包生成失败，请稍后重试。');
+  }
+  if (!/^application\/zip(?:;|$)/i.test(response.headers.get('Content-Type') ?? '')) {
+    throw new Error('服务端未返回有效ZIP归档包，请刷新登录状态后重试。');
+  }
+  const blob = await response.blob();
+  if (!blob.size) throw new Error('归档包为空，未开始下载。请重新生成。');
+  return blob;
 }

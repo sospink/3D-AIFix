@@ -20,6 +20,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.provisioning.JdbcUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.jdbc.core.JdbcTemplate;
+import com.reform.platform.auth.LoginAttempts;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -31,7 +34,7 @@ public class SecurityConfig {
   @Bean PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(12); }
   @Bean JdbcUserDetailsManager users(DataSource source) {
     var users = new JdbcUserDetailsManager(source);
-    users.setUsersByUsernameQuery("SELECT username,password_hash,enabled FROM app_users WHERE username=?");
+    users.setUsersByUsernameQuery("SELECT username,password_hash,enabled FROM app_users WHERE username=? AND deleted=false");
     users.setAuthoritiesByUsernameQuery("SELECT username,CONCAT('ROLE_',role_name) FROM app_users WHERE username=?");
     return users;
   }
@@ -62,13 +65,34 @@ public class SecurityConfig {
       },UsernamePasswordAuthenticationFilter.class)
       .authorizeHttpRequests(auth->auth.requestMatchers("/internal/harness/**").hasRole("HARNESS").anyRequest().hasRole("WORKER")).build();
   }
-  @Bean @Order(2) SecurityFilterChain web(HttpSecurity http) throws Exception {
+  @Bean @Order(2) SecurityFilterChain web(HttpSecurity http,JdbcTemplate db,LoginAttempts attempts) throws Exception {
     return http.authorizeHttpRequests(auth->auth
       .requestMatchers("/actuator/health/**","/api/v1/system/status","/api/v1/auth/csrf","/api/v1/auth/session","/api/v1/auth/login").permitAll()
       .anyRequest().authenticated())
+      .addFilterBefore(new OncePerRequestFilter(){
+        @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain) throws ServletException,IOException {
+          if(request.getMethod().equals("POST")&&request.getRequestURI().equals(request.getContextPath()+"/api/v1/auth/login")&&!attempts.allowed(LoginAttempts.key(request))){
+            json(response,429,Api.error("LOGIN_RATE_LIMIT","登录失败次数过多，请稍后重试"));return;
+          }chain.doFilter(request,response);
+        }
+      },UsernamePasswordAuthenticationFilter.class)
+      .addFilterBefore(new OncePerRequestFilter(){
+        @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain) throws ServletException,IOException {
+          var auth=SecurityContextHolder.getContext().getAuthentication();
+          if(auth!=null&&auth.isAuthenticated()&&!(auth instanceof org.springframework.security.authentication.AnonymousAuthenticationToken)){
+            var rows=db.queryForList("SELECT role_name FROM app_users WHERE username=? AND enabled=true AND deleted=false",auth.getName());
+            if(rows.isEmpty()){
+              SecurityContextHolder.clearContext();var session=request.getSession(false);if(session!=null)session.invalidate();
+              json(response,401,Api.error("ACCOUNT_UNAVAILABLE","账号已停用或不存在"));return;
+            }
+            var refreshed=new UsernamePasswordAuthenticationToken(auth.getPrincipal(),auth.getCredentials(),List.of(new SimpleGrantedAuthority("ROLE_"+rows.getFirst().get("role_name"))));
+            refreshed.setDetails(auth.getDetails());SecurityContextHolder.getContext().setAuthentication(refreshed);
+          }chain.doFilter(request,response);
+        }
+      },AuthorizationFilter.class)
       .formLogin(form->form.loginProcessingUrl("/api/v1/auth/login")
-        .successHandler((request,response,authentication)->json(response,200,Api.data(java.util.Map.of("username",authentication.getName()))))
-        .failureHandler((request,response,error)->json(response,401,Api.error("INVALID_CREDENTIALS","账号或密码错误"))))
+        .successHandler((request,response,authentication)->{attempts.success(LoginAttempts.key(request));json(response,200,Api.data(java.util.Map.of("username",authentication.getName())));})
+        .failureHandler((request,response,error)->{attempts.failed(LoginAttempts.key(request));json(response,401,Api.error("INVALID_CREDENTIALS","账号或密码错误"));}))
       .logout(logout->logout.logoutUrl("/api/v1/auth/logout").logoutSuccessHandler((request,response,authentication)->response.setStatus(204)))
       .exceptionHandling(errors->errors
         .authenticationEntryPoint((request,response,error)->json(response,401,Api.error("UNAUTHENTICATED","请先登录")))

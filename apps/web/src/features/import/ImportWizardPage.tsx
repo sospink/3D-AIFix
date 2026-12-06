@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AppIcon } from '../../components/AppIcon';
+import { StudioSelect } from '../../components/StudioSelect';
 import { SpatialViewport3D } from '../../components/SpatialViewport3D';
 import { canCreateAsset, normalizedBounds } from '../../domain/workflow';
-import { bindLocalModel, parseModelFile } from '../../three/localModels';
+import { bindLocalModel, parseModelFile, releaseServerModel } from '../../three/localModels';
 import type { ImportFileItem, ImportWizardState, ScreenId, SourceType } from '../../types';
+import type { UploadDraft, UploadProgress } from './uploadSession';
 
 interface Props {
   step: 's05-1' | 's05-2' | 's05-3' | 's05-4';
@@ -11,12 +13,29 @@ interface Props {
   onUpdateWizard: (patch: Partial<ImportWizardState>) => void;
   onNavigate: (screen: ScreenId) => void;
   onCreateAsset: (goToAnalysis: boolean) => void;
+  production?: {
+    busy: boolean;
+    error?: string;
+    canUpload: boolean;
+    onCancel: () => void;
+    progress?: UploadProgress | null;
+    paused?: boolean;
+    storageNotice?: string;
+    selectedUpload?: UploadDraft | null;
+    onCancelSession?: () => void;
+    resumable?: {
+      items: { draft: UploadDraft; uploadedBytes?: number; expiresAt?: string }[];
+      loading: boolean; error?: string; page: number; pageCount: number;
+      onPage: (page: number) => void; onReload: () => void;
+      onSelect: (draft: UploadDraft) => void; onCancel: (draft: UploadDraft) => void;
+    };
+  };
 }
 const steps = ['选择来源', '文件与资源', '单位与方向', '核对并创建'];
 const fieldClass = 'w-full h-10 px-sm rounded-sm border border-border-control bg-background text-body text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 const panelClass = 'p-lg rounded-md bg-surface border border-border-subtle flex flex-col gap-md';
 
-export function ImportWizardPage({ step, wizard, onUpdateWizard, onNavigate, onCreateAsset }: Props) {
+export function ImportWizardPage({ step, wizard, onUpdateWizard, onNavigate, onCreateAsset, production }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const parseGeneration = useRef(0);
   useEffect(() => () => { parseGeneration.current += 1; }, []);
@@ -24,25 +43,39 @@ export function ImportWizardPage({ step, wizard, onUpdateWizard, onNavigate, onC
   const [error, setError] = useState('');
   const index = Number(step.slice(-1)) - 1;
   const model = wizard.parsedModel;
+  const locked = !!production?.busy || production?.canUpload === false;
+  const glbConvention = !!production && model?.format === 'glb';
+  const resumeSettings = !!production?.selectedUpload;
   const bounds = normalizedBounds(model?.bounds ?? { x: 0, y: 0, z: 0 }, wizard.unit, wizard.upAxis);
   const dimensions = `${bounds.x.toFixed(3)} × ${bounds.y.toFixed(3)} × ${bounds.z.toFixed(3)} mm`;
   const navigateStep = (next: number) => {
+    if (locked) return;
     if (next >= 2 && (!model || parsing)) return setError('请先选择并成功解析一个主模型。');
     if (next === 3 && !wizard.unitConfirmed) return setError('请核对尺寸，并确认模型单位与上方向。');
     setError(''); onNavigate(`s05-${next + 1}` as Props['step']);
   };
   async function selectFiles(files: FileList | null) {
-    if (!files?.length) return;
+    if (!files?.length || locked) return;
     const batch = Array.from(files);
-    const primary = batch.filter((file) => /\.(glb|obj|stl)$/i.test(file.name));
-    if (primary.length !== 1) return setError('每次请选择一个 GLB / OBJ / STL 主模型，可同时附上材质资源。');
-    if (batch.some((file) => !/\.(glb|obj|stl|mtl|png|jpe?g)$/i.test(file.name))) return setError('文件组合包含不支持的格式。');
+    if (production && batch.length !== 1) return setError('当前仅上传一个 OBJ / STL / PLY 网格 / 单文件 GLB；材质与贴图尚未接入。');
+    const primary = batch.filter((file) => /\.(glb|obj|stl|ply)$/i.test(file.name));
+    if (primary.length !== 1) return setError('每次请选择一个 GLB / OBJ / STL / PLY 主模型。');
+    if (batch.some((file) => !/\.(glb|obj|stl|ply|mtl|png|jpe?g)$/i.test(file.name))) return setError('文件组合包含不支持的格式。');
+    const resume = production?.selectedUpload;
+    if (resume && (primary[0].name !== resume.filename || primary[0].size !== resume.sizeBytes)) {
+      return setError(`恢复“${resume.name}”需要原文件 ${resume.filename}（${(resume.sizeBytes / 1024 / 1024).toFixed(2)} MiB）。请选择该文件，或先取消原会话。`);
+    }
     const generation = ++parseGeneration.current;
     setParsing(true); setError('');
     onUpdateWizard({ parsedModel: undefined, unitConfirmed: false, files: [] });
     try {
       const parsed = await parseModelFile(primary[0]);
-      if (generation !== parseGeneration.current) return;
+      if (generation !== parseGeneration.current) { if (production) releaseServerModel('', [parsed.id]); return; }
+      if (production && (parsed.faceCount > 500_000 || parsed.vertexCount > 1_000_000)) {
+        releaseServerModel('', [parsed.id]);
+        throw new Error('当前计算上限为50万三角面 / 100万预览顶点，请先在扫描软件生成轻量模型。');
+      }
+      bindLocalModel(parsed.id, parsed.id, 'Y-Up');
       const items: ImportFileItem[] = batch.map((file) => ({
         id: crypto.randomUUID(), file, fileName: file.name,
         role: file === primary[0] ? '主模型' : /\.mtl$/i.test(file.name) ? '材质库' : '贴图',
@@ -64,56 +97,90 @@ export function ImportWizardPage({ step, wizard, onUpdateWizard, onNavigate, onC
   </div> : <div className="min-h-[200px] grid place-items-center text-text-muted">尚未选择模型</div>;
   return <div className="flex-1 min-h-0 flex flex-col overflow-y-auto bg-background">
     <header className="shrink-0 p-md md:px-xl border-b border-border-subtle bg-surface flex flex-wrap items-center gap-md">
-      <button className="text-label text-text-secondary" onClick={() => index ? navigateStep(index - 1) : onNavigate('s04')}>← {index ? '上一步' : '返回资产库'}</button>
+      <button disabled={locked} className="text-label text-text-secondary disabled:opacity-40" onClick={() => index ? navigateStep(index - 1) : onNavigate('s04')}>← {index ? '上一步' : '返回资产库'}</button>
       <h1 className="text-workspace-title">导入模型 · 步骤 {index + 1} / 4 {steps[index]}</h1>
       <nav className="ml-auto flex gap-sm flex-wrap" aria-label="导入步骤">
         {steps.map((title, i) => <button key={title} onClick={() => navigateStep(i)}
-          disabled={parsing || (i >= 2 && !model) || (i === 3 && !wizard.unitConfirmed)} aria-current={i === index ? 'step' : undefined}
+          disabled={locked || parsing || (i >= 2 && !model) || (i === 3 && !wizard.unitConfirmed)} aria-current={i === index ? 'step' : undefined}
           className={`px-sm py-xs rounded-sm text-caption disabled:opacity-40 ${i === index ? 'bg-primary-container text-primary' : 'text-text-muted'}`}>{i + 1}. {title}</button>)}
       </nav>
     </header>
-    {error && <div role="alert" className="mx-lg mt-md p-md rounded-sm border border-error text-error text-body">{error}</div>}
+    {(error || production?.error || production?.canUpload === false) && <div role="alert" className="mx-lg mt-md p-md rounded-sm border border-error text-error text-body">{error || production?.error || '当前项目角色没有上传权限。'}</div>}
     <main className="w-full max-w-[1120px] mx-auto p-lg md:p-xxl flex-1 min-h-0 flex flex-col gap-lg">
       {index === 0 && <>
         <div className={panelClass}><h2 className="text-heading">上传模型文件</h2>
-          <p className="text-body text-text-secondary">请先在扫描软件完成采集与导出。文件仅在当前浏览器会话解析，不上传服务器；未连接扫描仪或 AI 服务。</p>
-          <p className="text-caption text-text-muted">支持 GLB 内嵌资源、OBJ 几何、STL 几何；上限 100MB / 100 万三角面。目录同步尚未接入。</p></div>
+          <p className="text-body text-text-secondary">{production ? '请先在扫描软件完成采集与导出。完成四步核对后，原始文件将上传至项目存储，并排队进行实际网格分析。' : '请先在扫描软件完成采集与导出。文件仅在当前浏览器会话解析，不上传服务器；未连接扫描仪或 AI 服务。'}</p>
+          <p className="text-caption text-text-muted">{production ? '单文件 OBJ / STL / PLY 网格 / 内嵌资源 GLB；上限100MiB，计算上限50万三角面 / 100万顶点。PLY必须带三角面或凸共面四边形，不支持纯点云。当前只处理几何，不保留材质贴图。' : '支持 GLB 内嵌资源、OBJ 几何、STL / PLY 网格；上限 100MB / 100 万三角面。'}</p>
+          {production && <p className="text-caption text-text-muted">按8MiB分块上传，逐块与整文件校验。已确认分块保留24小时，暂停或刷新后重新选择原文件即可续传；可选本机目录同步工具见“采集与接入”。</p>}</div>
         <div className={`${panelClass} grid md:grid-cols-2`}>
-          <label className="text-label flex flex-col gap-sm">所属项目<select className={fieldClass} value={wizard.project} onChange={(e) => onUpdateWizard({ project: e.target.value })}><option>日用品修复验证</option><option>桌面容器结构测试</option></select></label>
-          <label className="text-label flex flex-col gap-sm">来源登记（由用户声明）<select className={fieldClass} value={wizard.sourceType} onChange={(e) => onUpdateWizard({ sourceType: e.target.value as SourceType })}><option>本地导入</option><option>真实扫描</option><option>合成验证</option></select></label>
-          <label className="text-label flex flex-col gap-sm">采集设备（可选）<input className={fieldClass} value={wizard.device} onChange={(e) => onUpdateWizard({ device: e.target.value })} /></label>
-          <label className="text-label flex flex-col gap-sm">来源软件 / 操作员<input className={fieldClass} value={wizard.operator} onChange={(e) => onUpdateWizard({ operator: e.target.value })} /></label>
-        </div><button className="self-end px-lg h-10 rounded-sm btn-primary-craft" onClick={() => navigateStep(1)}>下一步：选择文件与资源</button>
+          <label className="text-label flex flex-col gap-sm">所属项目<StudioSelect aria-label="所属项目" disabled={!!production} className={fieldClass} value={wizard.project} onValueChange={value => onUpdateWizard({ project: value })} options={(production ? [wizard.project] : ['日用品修复验证', '桌面容器结构测试']).map(value => ({ value, label: value }))} /></label>
+          <label className="text-label flex flex-col gap-sm">来源登记（由用户声明）<StudioSelect aria-label="来源登记" disabled={!!production} className={fieldClass} value={wizard.sourceType} onValueChange={value => onUpdateWizard({ sourceType: value as SourceType })} options={['本地导入', '真实扫描', '合成验证'].map(value => ({ value, label: value }))} /></label>
+          {!production && <><label className="text-label flex flex-col gap-sm">采集设备（可选）<input className={fieldClass} value={wizard.device} onChange={(e) => onUpdateWizard({ device: e.target.value })} /></label>
+          <label className="text-label flex flex-col gap-sm">来源软件 / 操作员<input className={fieldClass} value={wizard.operator} onChange={(e) => onUpdateWizard({ operator: e.target.value })} /></label></>}
+        </div><button disabled={locked} className="self-end px-lg h-10 rounded-sm btn-primary-craft disabled:opacity-40" onClick={() => navigateStep(1)}>下一步：选择文件与资源</button>
       </>}
       {index === 1 && <>
-        <input ref={input} type="file" multiple accept=".glb,.obj,.stl,.mtl,.png,.jpg,.jpeg" aria-label="选择主模型及附件" className="sr-only" onChange={(e) => void selectFiles(e.target.files)} />
-        <button disabled={parsing} onClick={() => input.current?.click()} onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => { e.preventDefault(); if (!parsing) void selectFiles(e.dataTransfer.files); }}
+        <input ref={input} type="file" multiple={!production} accept={production ? '.glb,.obj,.stl,.ply' : '.glb,.obj,.stl,.ply,.mtl,.png,.jpg,.jpeg'} aria-label="选择主模型及附件" className="sr-only" disabled={locked || parsing} onChange={(e) => void selectFiles(e.target.files)} />
+        <button disabled={parsing || locked} onClick={() => input.current?.click()} onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => { e.preventDefault(); if (!parsing && !locked) void selectFiles(e.dataTransfer.files); }}
           className="p-xxl rounded-md border border-dashed border-border-control bg-surface flex flex-col items-center gap-md">
-          <AppIcon name="cloud_upload" size={28} className="text-primary" /><span>{parsing ? '正在解析模型…' : '拖入或选择一个主模型及附件'}</span>
-          <span className="text-caption text-text-muted">重新选择会替换整个文件组；OBJ 的 MTL / 贴图作为附件保留，当前预览仅载入几何。</span>
+          <AppIcon name="cloud_upload" size={28} className="text-primary" /><span>{parsing ? '正在解析模型…' : production ? '拖入或选择一个残缺模型' : '拖入或选择一个主模型及附件'}</span>
+          <span className="text-caption text-text-muted">{production?.selectedUpload ? `请重新选择原文件：${production.selectedUpload.filename}，稍后将核对完整SHA-256。` : production ? '重新选择会替换当前文件。OBJ外部材质、贴图和ZIP尚未支持；GLB须内嵌资源。' : '重新选择会替换整个文件组；当前预览仅载入几何。'}</span>
         </button>
+        {production?.resumable && <section className={panelClass} aria-label="可恢复的上传会话">
+          <div className="flex flex-wrap gap-sm items-center justify-between"><h2 className="text-heading">待上传与续传</h2>
+            <button type="button" disabled={locked || production.resumable.loading} className="text-caption text-primary disabled:opacity-40" onClick={production.resumable.onReload}>刷新会话</button>
+          </div>
+          <p className="text-caption text-text-muted">仅显示当前账号在本项目的会话。刷新后文件需重新选择；会核对原文件内容、单位、方向与资产名称，已经收到的分块不会重传。</p>
+          {production.resumable.error && <p role="alert" className="text-caption text-error">{production.resumable.error}</p>}
+          {production.resumable.loading && <p role="status" className="text-caption text-text-muted">正在核对服务端上传会话…</p>}
+          {!production.resumable.loading && !production.resumable.items.length && <p className="text-caption text-text-muted">没有待恢复的上传。</p>}
+          {production.resumable.items.map(({ draft, uploadedBytes, expiresAt }) => <div key={draft.sessionId ?? draft.idempotencyKey} className="py-sm border-t border-border-subtle flex flex-wrap items-center gap-sm">
+            <div className="min-w-0 flex-1 basis-[180px]"><p className="text-label break-words">{draft.name}</p><p className="text-caption text-text-muted break-words">{draft.filename} · {(draft.sizeBytes / 1024 / 1024).toFixed(2)} MiB · {draft.units} / {draft.upAxis}-Up</p>
+              <p className="text-caption text-text-muted">{uploadedBytes === undefined ? '下次继续时核对服务端进度' : `已收到 ${(uploadedBytes / 1024 / 1024).toFixed(2)} MiB`}{expiresAt ? ` · 有效至 ${new Date(expiresAt).toLocaleString('zh-CN', { hour12: false })}` : ''}</p></div>
+            <button type="button" disabled={locked || parsing} onClick={() => { production.resumable!.onSelect(draft); input.current?.click(); }} className="px-sm py-xs rounded-sm border border-border-control text-caption disabled:opacity-40">重新选择原文件</button>
+            <button type="button" disabled={locked} onClick={() => production.resumable!.onCancel(draft)} className="px-sm py-xs text-caption text-text-muted disabled:opacity-40">取消会话</button>
+          </div>)}
+          {production.resumable.pageCount > 1 && <div className="flex items-center justify-end gap-md text-caption">
+            <button type="button" disabled={locked || production.resumable.page <= 1} onClick={() => production.resumable!.onPage(production.resumable!.page - 1)} className="disabled:opacity-40">上一页</button>
+            <span>{production.resumable.page} / {production.resumable.pageCount}</span>
+            <button type="button" disabled={locked || production.resumable.page >= production.resumable.pageCount} onClick={() => production.resumable!.onPage(production.resumable!.page + 1)} className="disabled:opacity-40">下一页</button>
+          </div>}
+        </section>}
         {model && <div className={panelClass}><h2 className="text-heading">实际文件解析结果</h2><p className="text-body text-text-secondary">{model.faceCount.toLocaleString()} 三角面 · {model.vertexCount.toLocaleString()} 顶点 · {model.format.toUpperCase()}</p>
           {wizard.files.map((file) => <div key={file.id} className="py-sm border-t border-border-subtle flex justify-between gap-md"><span className="truncate text-label">{file.fileName}</span><span className="text-caption text-text-muted">{file.meta}</span></div>)}
         </div>}
-        <button disabled={!model || parsing} onClick={() => navigateStep(2)} className="self-end px-lg h-10 rounded-sm btn-primary-craft disabled:opacity-40">下一步 · 单位与方向</button>
+        <button disabled={!model || parsing || locked} onClick={() => navigateStep(2)} className="self-end px-lg h-10 rounded-sm btn-primary-craft disabled:opacity-40">下一步 · 单位与方向</button>
       </>}
       {index === 2 && <div className="grid md:grid-cols-[1fr_340px] gap-lg flex-1 min-h-[400px]">{preview}<section className={panelClass}>
-        <h2 className="text-heading">源网格单位</h2><p className="text-caption text-text-secondary">{model?.format === 'glb' ? 'GLB 按规范默认米，请核对真实尺寸。' : 'OBJ / STL 不可靠声明单位，请核对实物尺寸。'}</p>
-        <select aria-label="源网格单位" className={fieldClass} value={wizard.unit} onChange={(e) => onUpdateWizard({ unit: e.target.value as ImportWizardState['unit'], unitConfirmed: false })}><option value="mm">毫米 mm</option><option value="cm">厘米 cm</option><option value="m">米 m</option></select>
-        <label className="text-label flex flex-col gap-sm">源网格上方向<select className={fieldClass} value={wizard.upAxis} onChange={(e) => { if (model) bindLocalModel(model.id, model.id, e.target.value); onUpdateWizard({ upAxis: e.target.value as ImportWizardState['upAxis'], unitConfirmed: false }); }}><option>Y-Up</option><option>Z-Up</option></select></label>
+        <h2 className="text-heading">源网格单位</h2><p className="text-caption text-text-secondary">{model?.format === 'glb' ? 'GLB 按规范默认米，请核对真实尺寸。' : 'OBJ / STL / PLY 不可靠声明单位，请核对实物尺寸。'}</p>
+        <StudioSelect disabled={locked || glbConvention || resumeSettings} aria-label="源网格单位" className={fieldClass} value={wizard.unit} onValueChange={value => onUpdateWizard({ unit: value as ImportWizardState['unit'], unitConfirmed: false })} options={[{ value: 'mm', label: '毫米 mm' }, { value: 'cm', label: '厘米 cm' }, { value: 'm', label: '米 m' }]} />
+        <label className="text-label flex flex-col gap-sm">源网格上方向<StudioSelect aria-label="源网格上方向" disabled={locked || glbConvention || resumeSettings} className={fieldClass} value={wizard.upAxis} onValueChange={value => { if (model) bindLocalModel(model.id, model.id, value); onUpdateWizard({ upAxis: value as ImportWizardState['upAxis'], unitConfirmed: false }); }} options={['Y-Up', 'Z-Up'].map(value => ({ value, label: value }))} /></label>
+        {resumeSettings && <p className="text-caption text-text-muted">续传沿用原会话的单位、方向和资产名称。若要修改，请先取消原上传会话再重新导入。</p>}
+        {glbConvention && <p className="text-caption text-text-muted">GLB遵循米 / Y-Up约定；若尺寸异常，请回原厂软件修正导出设置。</p>}
         <div className="text-body text-primary break-words" data-testid="normalized-dimensions">规范化尺寸：{dimensions}</div>
         <p className="text-caption text-text-muted">按原始坐标计算，统一存为毫米；Z-Up 转为 Y-Up。显示缩放只为适配视口，不改原始文件。</p>
-        <label className="flex gap-sm text-label"><input type="checkbox" checked={!!wizard.unitConfirmed} onChange={(e) => onUpdateWizard({ unitConfirmed: e.target.checked })} />我已核对单位、尺寸和上方向</label>
-        <button disabled={!model || !wizard.unitConfirmed} onClick={() => navigateStep(3)} className="mt-auto h-10 rounded-sm btn-primary-craft disabled:opacity-40">确认单位并下一步</button>
+        <label className="flex gap-sm text-label"><input disabled={locked} type="checkbox" checked={!!wizard.unitConfirmed} onChange={(e) => onUpdateWizard({ unitConfirmed: e.target.checked })} />我已核对单位、尺寸和上方向</label>
+        <button disabled={!model || !wizard.unitConfirmed || locked} onClick={() => navigateStep(3)} className="mt-auto h-10 rounded-sm btn-primary-craft disabled:opacity-40">确认单位并下一步</button>
       </section></div>}
       {index === 3 && <><div className="grid md:grid-cols-[1fr_1.2fr] gap-lg min-h-[300px]">{preview}<section className={panelClass}>
-        <label className="text-label flex flex-col gap-sm">资产名称<input className={fieldClass} value={wizard.assetName} onChange={(e) => onUpdateWizard({ assetName: e.target.value })} /></label>
+        <label className="text-label flex flex-col gap-sm">资产名称<input disabled={locked || resumeSettings} maxLength={120} className={fieldClass} value={wizard.assetName} onChange={(e) => onUpdateWizard({ assetName: e.target.value })} /></label>
         <p className="text-body">{wizard.project} · {wizard.sourceType}（用户登记）</p><p className="text-body" data-testid="review-dimensions">{dimensions}</p>
-        <p className="text-caption text-text-secondary">{model?.fileName} · {model?.faceCount.toLocaleString()} 三角面</p><p className="text-caption text-warning">只完成文件解析与尺寸读取。边界、壁厚、缺损识别和修复未执行；本地文件刷新后需重新导入。</p>
-      </section></div><div className="flex justify-end flex-wrap gap-md">
-        <button disabled={!canCreateAsset(wizard)} className="px-md h-10 rounded-sm border border-border-control disabled:opacity-40" onClick={() => onCreateAsset(false)}>仅保存资产</button>
-        <button disabled={!canCreateAsset(wizard)} className="px-md h-10 rounded-sm btn-primary-craft disabled:opacity-40" onClick={() => onCreateAsset(true)}>创建资产并查看模型</button>
+        <p className="text-caption text-text-secondary">{model?.fileName} · {model?.faceCount.toLocaleString()} 三角面</p><p className="text-caption text-warning">{production ? '创建后保存原始字节与校验值，并排队分析真实边界、拓扑和尺寸；AI方案和实际修复需后续人工确认。当前材质贴图不保留。' : '只完成文件解析与尺寸读取。边界、壁厚、缺损识别和修复未执行；本地文件刷新后需重新导入。'}</p>
+      </section></div>
+      {production?.progress && <section className={panelClass} aria-label="模型上传进度" aria-busy={production.busy}>
+        <div className="flex flex-wrap items-center justify-between gap-sm"><h2 className="text-heading">{({
+          HASHING: '核对原文件内容', CHECKING: '读取上传会话', UPLOADING: production.paused ? '上传已暂停' : '分块上传', FINALIZING: '校验并创建资产',
+        })[production.progress.stage]}</h2><span className="text-caption text-text-secondary">{(production.progress.uploadedBytes / 1024 / 1024).toFixed(2)} / {(production.progress.totalBytes / 1024 / 1024).toFixed(2)} MiB</span></div>
+        <progress className="w-full h-2 accent-primary" aria-label="已由服务端确认的上传字节" max={production.progress.totalBytes} value={production.progress.uploadedBytes} />
+        <p role="status" aria-live="polite" className="text-caption text-text-muted">{production.progress.stage === 'HASHING' ? '正在计算SHA-256，核对完成后才发送文件。' : production.progress.stage === 'FINALIZING' ? '服务端核对整文件并创建资产。即使响应中断，继续时也只返回同一资产。' : `服务端已确认 ${production.progress.completedChunks} / ${production.progress.chunkCount} 个分块；保留原始字节，不覆盖已存在资产。`}</p>
+      </section>}
+      {production?.storageNotice && <p role="status" className="text-caption text-warning">{production.storageNotice}</p>}
+      <div className="flex justify-end flex-wrap gap-md">
+        {!production && <button disabled={!canCreateAsset(wizard)} className="px-md h-10 rounded-sm border border-border-control disabled:opacity-40" onClick={() => onCreateAsset(false)}>仅保存资产</button>}
+        {production?.busy && <button className="px-md h-10 rounded-sm border border-border-control" onClick={production.onCancel}>暂停上传</button>}
+        {!production?.busy && production?.onCancelSession && <button type="button" disabled={!production.canUpload} className="px-md h-10 rounded-sm border border-border-control disabled:opacity-40" onClick={production.onCancelSession}>取消此上传会话</button>}
+        <button disabled={!canCreateAsset(wizard) || locked} className="px-md h-10 rounded-sm btn-primary-craft disabled:opacity-40" onClick={() => onCreateAsset(true)}>{production?.busy ? '正在上传与创建…' : production?.selectedUpload ? '继续上传并分析' : production ? '创建资产并分析' : '创建资产并查看模型'}</button>
       </div></>}
     </main>
   </div>;

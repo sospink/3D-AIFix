@@ -1,0 +1,472 @@
+import { useEffect, useRef, useState } from 'react';
+import { Download } from 'lucide-react';
+import { StudioSelect } from '../../components/StudioSelect';
+import { liveApi, apiMessage, contentUrl } from '../production/api';
+import type { AppliedTemplate, AssetRecord, AssetVersion, Job, MeshAnalysis, ModelFile, Project, RepairPlan, Session } from '../production/types';
+import { activeJob, bytesLabel, Confirm, Empty, ErrorState, FormSubmit, label, Modal, Notice, Pending, useRefresh, useRemote, useSubmit } from '../production/ui';
+import { ModelViewport } from '../production/ModelViewport';
+import { StudioPage, ActualQualityEvidence, type StudioBackendBinding, type StudioSessionState } from './StudioPage';
+import { ComparePage, type CompareBackendBinding } from '../review/ComparePage';
+import { AnalysisPage } from '../analysis/AnalysisPage';
+import { automaticRepairBlocked } from '../analysis/analysisDiagnostics';
+import type { Asset, RepairRun, ScreenId } from '../../types';
+import type { CameraPose } from '../../three/viewportMath';
+import { DEFAULT_STUDIO_CAMERA, isCompactViewportHeight } from '../../three/viewportMath';
+import { validateModelFile } from '../../three/localModels';
+import type { SpatialInteractionMode } from '../../components/SpatialViewport3D';
+import type { ContextSelection, ReferenceInput, RepairContextBundle, RepairContextDraft } from './contextTypes';
+import type { RepairContextBinding } from './RepairContextPanel';
+import { contextDraftDirty, contextForView, discardContextDraft, historicalContextSnapshot } from './contextValidation';
+import { ApiClientError } from '../../shared/api/client';
+import { contextDraftStorageKey, persistContextDrafts, readContextDrafts } from './contextDraftStore';
+import { canEditProjectContent, canReviewProjectContent, PROJECT_ARCHIVED_REASON, projectArchived } from '../../domain/projectAccess';
+import { applyTemplateGoal, editableGoal, readAppliedTemplate, sameTemplateAttribution } from '../../domain/repairTemplates';
+import { TemplatePicker } from '../templates/TemplatePicker';
+import { TemplateEditor } from '../templates/TemplateEditor';
+import { modelDownloadCategory } from '../../domain/downloadPolicy';
+import { useDownloadAccess } from '../projects/DownloadPolicyProvider';
+import { ReferenceVisionDialog } from './ReferenceVisionDialog';
+
+function modelFile(version?: AssetVersion | null): ModelFile | null {
+  if (!version) return null;
+  return version.files.find(file => ['canonical', 'candidate', 'source'].includes(file.role.toLowerCase()) && ['obj', 'stl', 'glb', 'ply'].includes(file.format.toLowerCase()))
+    ?? version.files.find(file => file.role.toLowerCase() === 'preview' && ['glb', 'obj'].includes(file.format.toLowerCase())) ?? null;
+}
+const lastVersion = (versions: AssetVersion[], kind: string) => versions.filter(version => version.kind === kind).sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? '')).at(-1);
+const newestPlan = (plans: RepairPlan[]) => [...plans].sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? '')).at(-1);
+const taskType = (task: Job) => task.type ?? task.taskType ?? task.task_type ?? '';
+const GOAL_BOUNDARY_MARKER = '\n\n选定待修复边界：';
+
+interface Props {
+  assetId: string; project: Project; session: Session; notify: (message: string) => void;
+  onBack: () => void; onArchives: () => void;
+  onSelectAsset?: (id: string) => void; onImport?: () => void;
+  onOpenConsole?: () => void;
+  initialAnalysisOpen?: boolean; onExitAnalysis?: () => void;
+  registerLeaveGuard?: (guard: () => boolean) => () => void;
+}
+
+/** Server state controller only. The original StudioPage/ComparePage own all workspace visuals. */
+export function LiveStudioPage({ assetId, project, session, notify, onBack, onArchives, onSelectAsset, onImport, onOpenConsole, initialAnalysisOpen = false, onExitAnalysis, registerLeaveGuard }: Props) {
+  const downloadAccess = useDownloadAccess();
+  const asset = useRemote(assetId, () => liveApi.asset(assetId));
+  const projectAssets = useRemote(project.id, () => liveApi.assets(project.id, '', 1, 50));
+  const [selectedVersionId, setSelectedVersionId] = useState(''), [selectedBoundary, setSelectedBoundary] = useState(''), [selectedPlanId, setSelectedPlanId] = useState('');
+  const [goal, setGoal] = useState(() => { try { return sessionStorage.getItem(`aifix-goal:${session.username}:${assetId}`) ?? ''; } catch { return ''; } });
+  const templateStorageKey = `aifix-applied-template:${encodeURIComponent(session.username)}:${assetId}`;
+  const [initialTemplate] = useState(() => { try { const raw = sessionStorage.getItem(templateStorageKey); return { applied: readAppliedTemplate(raw), chosen: raw !== null }; } catch { return { applied: null, chosen: false }; } });
+  const [appliedTemplate, setAppliedTemplate] = useState<AppliedTemplate | null>(initialTemplate.applied);
+  const templateChoiceMade = useRef(initialTemplate.chosen);
+  const [templatePicker, setTemplatePicker] = useState(false), [saveTemplate, setSaveTemplate] = useState(false), [templateEditorDirty, setTemplateEditorDirty] = useState(false);
+  const [visionNoteDirty, setVisionNoteDirty] = useState(false);
+  // Keep the modal and its unsaved editor alive when responsive layout unmounts the Agent panel.
+  const [visionReferenceId, setVisionReferenceId] = useState<string | null>(null);
+  const invalidationStorageKey = `aifix-plan-invalidated:${encodeURIComponent(session.username)}:${assetId}`;
+  const [localPlanInvalidated, setLocalPlanInvalidated] = useState(() => { try { return sessionStorage.getItem(invalidationStorageKey) === '1'; } catch { return false; } });
+  const [stage, setStage] = useState<'plan' | 'execute' | 'check'>('plan'), [panelOpen, setPanelOpen] = useState(() => window.innerWidth >= 1280);
+  const [wireframe, setWireframe] = useState(false), [patchOnly, setPatchOnly] = useState(false), [patchOpacity, setPatchOpacity] = useState(80), [measure, setMeasure] = useState(false);
+  const [interactionMode, setInteractionMode] = useState<SpatialInteractionMode>('orbit');
+  const [camera, setCamera] = useState<CameraPose>(DEFAULT_STUDIO_CAMERA), [cameraSource, setCameraSource] = useState(''), [compare, setCompare] = useState(false), [analysisOpen, setAnalysisOpen] = useState(initialAnalysisOpen);
+  const [confirmed, setConfirmed] = useState(false), [symmetryConfirmed, setSymmetryConfirmed] = useState(false), [normal, setNormal] = useState('X+'), [offset, setOffset] = useState('0');
+  const [reviewNote, setReviewNote] = useState(''), [decision, setDecision] = useState<'ADOPT' | 'REJECT' | null>(null), [filesOpen, setFilesOpen] = useState(false), [rename, setRename] = useState(false), [reportOpen, setReportOpen] = useState(false);
+  const [newSource, setNewSource] = useState(false), [removeAsset, setRemoveAsset] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false), [actionError, setActionError] = useState(''), [lastJob, setLastJob] = useState<Job | null>(null);
+  const draftStorageKey = contextDraftStorageKey(session.username, assetId);
+  const [contextDrafts, setContextDrafts] = useState<Record<string, RepairContextDraft>>(() => {
+    try { return readContextDrafts(sessionStorage, draftStorageKey); } catch { return {}; }
+  }), [contextBusy, setContextBusy] = useState(false);
+  const updateDrafts = (update: (previous: Record<string, RepairContextDraft>) => Record<string, RepairContextDraft>) => setContextDrafts(previous => {
+    const next = update(previous);
+    try { persistContextDrafts(sessionStorage, draftStorageKey, next); } catch { /* Draft remains in memory when browser storage is blocked. */ }
+    return next;
+  });
+  const [focusedContext, setFocusedContext] = useState<'REPAIR' | 'OBSERVED' | 'OPENING'>('REPAIR');
+  const [focusedBoundaryId, setFocusedBoundaryId] = useState('');
+  const [thumbnails, setThumbnails] = useState<Record<string, { scope: string; url: string }>>({});
+  const thumbnailScope = useRef(downloadAccess.cacheKey); thumbnailScope.current = downloadAccess.cacheKey;
+  useEffect(() => { setThumbnails({}); }, [downloadAccess.cacheKey]);
+  const [viewport, setViewport] = useState({ width: window.innerWidth, height: window.innerHeight });
+  const previousWidth = useRef(window.innerWidth), initializedInput = useRef(''), previousCandidate = useRef('');
+  const versions = asset.data?.versions ?? [];
+  const currentInput = versions.find(version => version.id === asset.data?.currentVersionId);
+  const canonical = currentInput?.kind === 'CANONICAL' ? currentInput : currentInput?.kind === 'SOURCE' ? undefined : lastVersion(versions, 'CANONICAL');
+  const source = currentInput?.kind === 'SOURCE' ? currentInput : lastVersion(versions, 'SOURCE');
+  const analysis = canonical?.analysis ?? null;
+  const candidates = versions.filter(version => version.kind === 'CANDIDATE');
+  const candidate = lastVersion(candidates.filter(version => version.sourceVersionId === canonical?.id), 'CANDIDATE');
+  const selectedVersion = versions.find(version => version.id === selectedVersionId) ?? canonical ?? source;
+  const selectedInput = selectedVersion?.kind === 'CANDIDATE' ? versions.find(version => version.id === selectedVersion.sourceVersionId) : selectedVersion?.kind === 'CANONICAL' ? selectedVersion : undefined;
+  const latestPlan = newestPlan(asset.data?.plans ?? []), planId = selectedPlanId || latestPlan?.id || '';
+  const plan = useRemote<RepairPlan | null>(planId, () => planId ? liveApi.getPlan(planId) : Promise.resolve(null));
+  const planning = ['GENERATING', 'QUEUED', 'RUNNING'].includes(plan.data?.status ?? latestPlan?.status ?? '');
+  const tasks = asset.data?.tasks ?? [];
+  const jobs = lastJob && !tasks.some(task => task.id === lastJob.id) ? [...tasks, lastJob] : tasks;
+  const running = jobs.filter(task => activeJob(task.status));
+  const activeRepair = jobs.find(task => taskType(task) === 'REPAIR_MODEL' && activeJob(task.status));
+  const activeAnalysis = jobs.find(task => taskType(task) === 'ANALYZE_MODEL' && activeJob(task.status));
+  const latestInputAnalysis = jobs.find(task => taskType(task) === 'ANALYZE_MODEL' && task.inputVersionId === currentInput?.id);
+  const analysisFailure = !activeAnalysis && latestInputAnalysis?.status === 'FAILED'
+    ? {code:latestInputAnalysis.errorCode??latestInputAnalysis.error_code??'',taskId:latestInputAnalysis.id} : undefined;
+  const canEdit = canEditProjectContent(project, session);
+  const canReview = canReviewProjectContent(project, session);
+  const boundary = analysis?.boundaryLoops.find(loop => loop.id === selectedBoundary) ?? null;
+  const draft = plan.data?.draft ?? null;
+  const planningGoal = goal.trim() + (selectedBoundary ? GOAL_BOUNDARY_MARKER + selectedBoundary : '');
+  const reviewCandidate = selectedVersion?.kind === 'CANDIDATE' ? selectedVersion : candidate;
+  const reviewInput = reviewCandidate ? versions.find(version => version.id === reviewCandidate.sourceVersionId) : canonical ?? source;
+  const reviewQuality = reviewCandidate?.quality ?? null;
+  const candidateDecision = asset.data?.decisions?.find(record => record.candidateVersionId === reviewCandidate?.id);
+  const quality = selectedVersion?.quality ?? candidate?.quality ?? null;
+  const isCurrentInput = selectedVersion?.id === canonical?.id;
+  const isCurrentSource = !canonical && selectedVersion?.id === source?.id;
+  const readonlyVersion = !isCurrentInput && !isCurrentSource;
+  const visibleAnalysis = selectedVersion?.kind === 'CANONICAL' ? selectedVersion.analysis ?? null : selectedVersion?.kind === 'CANDIDATE' ? selectedInput?.analysis ?? null : null;
+  const historicalPlan = selectedInput?.id && selectedInput.id !== canonical?.id ? newestPlan((asset.data?.plans ?? []).filter(item => item.assetVersionId === selectedInput.id)) : undefined;
+  const selectedCandidateTaskId = (selectedVersion as AssetVersion & { taskId?: string } | undefined)?.taskId;
+  const selectedCandidatePlan = selectedVersion?.kind === 'CANDIDATE' ? (asset.data?.plans ?? []).find(item => item.id === jobs.find(task => task.id === selectedCandidateTaskId)?.planId) : undefined;
+  const viewedHistoricalPlan = selectedVersion?.kind === 'CANDIDATE' ? selectedCandidatePlan : historicalPlan;
+  const contextVersionId = selectedInput?.kind === 'CANONICAL' ? selectedInput.id : '';
+  const context = useRemote<RepairContextBundle | null>(`${assetId}|${contextVersionId}`, () => contextVersionId ? liveApi.repairContext(assetId, contextVersionId) : Promise.resolve(null));
+  const frozenContext = readonlyVersion ? historicalContextSnapshot(selectedVersion?.kind, selectedCandidatePlan?.contextSnapshot, historicalPlan?.contextSnapshot) : undefined;
+  const contextBundle = contextForView(readonlyVersion, context.data, frozenContext);
+  const contextDraft = readonlyVersion ? null : contextDrafts[contextVersionId] ?? null;
+  const contextDirty = contextDraftDirty(contextBundle, contextDraft);
+  const dirtySnapshot = useRef(false); dirtySnapshot.current = contextDirty || templateEditorDirty || visionNoteDirty;
+  useEffect(() => registerLeaveGuard?.(() => !dirtySnapshot.current || window.confirm('存在未保存编辑。草稿暂存在当前浏览器标签页，是否离开？')), [registerLeaveGuard]);
+  const planStale = !!draft && (localPlanInvalidated || !sameTemplateAttribution(appliedTemplate, plan.data?.templateSnapshot) || plan.data?.assetVersionId !== canonical?.id || plan.data?.goal !== planningGoal || plan.data?.status === 'STALE' || contextDirty || plan.data?.contextRevision !== undefined && plan.data.contextRevision !== context.data?.revision);
+  const selectedSavedRole = context.data?.selectionContext.selections.find(item => item.boundaryLoopId === selectedBoundary)?.role;
+  const qualityFailed = reviewQuality?.checksPassed === false || reviewQuality?.checks?.some(check => check.status === 'FAIL') || reviewQuality?.observedFacesPreserved === false;
+
+  useEffect(() => {
+    const resize = () => {
+      const width = window.innerWidth;
+      if ((previousWidth.current >= 1280 && width < 1280) || (previousWidth.current >= 768 && width < 768)) setPanelOpen(false);
+      previousWidth.current = width; setViewport({ width, height: window.innerHeight });
+    };
+    window.addEventListener('resize', resize); return () => window.removeEventListener('resize', resize);
+  }, []);
+  useEffect(() => { setAnalysisOpen(initialAnalysisOpen); }, [initialAnalysisOpen]);
+  useEffect(() => {
+    if (!contextDirty && !templateEditorDirty && !visionNoteDirty) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, [contextDirty, templateEditorDirty, visionNoteDirty]);
+  useEffect(() => { if (!templateChoiceMade.current) return; try { sessionStorage.setItem(templateStorageKey, JSON.stringify(appliedTemplate)); } catch { /* Current in-memory attribution remains available. */ } }, [appliedTemplate, templateStorageKey]);
+  useEffect(() => { try { if (localPlanInvalidated) sessionStorage.setItem(invalidationStorageKey, '1'); else sessionStorage.removeItem(invalidationStorageKey); } catch { /* The current draft still blocks stale execution. */ } }, [localPlanInvalidated, invalidationStorageKey]);
+  useEffect(() => {
+    if (templateChoiceMade.current || !plan.data || plan.data.assetVersionId !== canonical?.id) return;
+    templateChoiceMade.current = true;
+    const snapshot = plan.data.templateSnapshot;
+    setAppliedTemplate(snapshot ? { id: snapshot.id, revision: snapshot.revision, name: snapshot.name } : null);
+  }, [plan.data?.id, canonical?.id]);
+  useEffect(() => { setFocusedContext('REPAIR'); setFocusedBoundaryId(''); }, [contextVersionId, selectedVersion?.id]);
+  useEffect(() => {
+    if (!context.data || readonlyVersion || selectedBoundary) return;
+    const savedRepair = context.data.selectionContext.selections.find(item => item.role === 'REPAIR');
+    if (savedRepair) { setSelectedBoundary(savedRepair.boundaryLoopId); setFocusedBoundaryId(savedRepair.boundaryLoopId); }
+  }, [context.data?.assetVersionId, context.data?.revision]);
+  useEffect(() => {
+    if (!asset.data) return;
+    const inputChanged = initializedInput.current !== asset.data.currentVersionId;
+    const adoptedId = asset.data.decisions?.find(record => record.decision === 'ADOPT')?.candidateVersionId;
+    const adopted = versions.find(version => version.id === adoptedId);
+    if (inputChanged) {
+      initializedInput.current = asset.data.currentVersionId;
+      setSelectedBoundary(''); setConfirmed(false); setMeasure(false); setCompare(false);
+      if (initialAnalysisOpen) { setSelectedVersionId(currentInput?.id ?? source?.id ?? ''); setStage('plan'); }
+      else if (asset.data.status === 'ARCHIVED' && adopted) { setSelectedVersionId(adopted.id); setStage('check'); }
+      else if (candidate && asset.data.status === 'REVIEW_PENDING') { setSelectedVersionId(candidate.id); setStage('check'); }
+      else setSelectedVersionId(currentInput?.id ?? source?.id ?? '');
+    } else if (initialAnalysisOpen && !analysisOpen) {
+      setSelectedVersionId(currentInput?.id ?? source?.id ?? ''); setStage('plan');
+    } else if (candidate && previousCandidate.current !== candidate.id && !compare && !analysisOpen) {
+      setSelectedVersionId(candidate.id); setStage('check');
+    } else if (asset.data.status === 'ARCHIVED' && adopted && !previousCandidate.current && !analysisOpen) {
+      setSelectedVersionId(adopted.id); setStage('check');
+    }
+    previousCandidate.current = candidate?.id ?? '';
+  }, [asset.data?.currentVersionId, asset.data?.status, candidate?.id, initialAnalysisOpen]);
+  useEffect(() => { try { sessionStorage.setItem(`aifix-goal:${session.username}:${assetId}`, goal); } catch { /* The goal remains in memory if tab storage is unavailable. */ } setConfirmed(false); setSymmetryConfirmed(false); }, [goal]);
+  useEffect(() => {
+    if (!plan.data?.goal || goal) return;
+    const [text, bound] = plan.data.goal.split(GOAL_BOUNDARY_MARKER); setGoal(text); if (bound) setSelectedBoundary(bound.trim());
+  }, [plan.data?.id]);
+  useEffect(() => { setConfirmed(false); setSymmetryConfirmed(false); setActionError(''); }, [selectedBoundary, draft?.strategy, planId]);
+  useEffect(() => { if (plan.data?.status && !planning) { asset.reload(); setLastJob(null); } }, [plan.data?.status]);
+  useEffect(() => { setReviewNote(candidateDecision?.note ?? ''); }, [reviewCandidate?.id, candidateDecision?.note]);
+  useRefresh(asset.reload, running.length > 0 || planning || ['ANALYZING', 'PLANNING', 'REPAIRING'].includes(asset.data?.status ?? ''), 2500);
+  useRefresh(plan.reload, planning, 2500);
+  const onCamera = (pose: CameraPose, sender: string) => { setCamera(pose); setCameraSource(sender); };
+  const saveThumbnail = (versionId: string, dataUrl: string) => {
+    if (thumbnailScope.current !== downloadAccess.cacheKey) return;
+    setThumbnails(previous => previous[versionId]?.url === dataUrl && previous[versionId]?.scope === downloadAccess.cacheKey ? previous : { ...previous, [versionId]: { scope: downloadAccess.cacheKey, url: dataUrl } });
+  };
+  const changeGoal = (value: string) => {
+    if (!canEdit || readonlyVersion) return;
+    setGoal(value); setLocalPlanInvalidated(true); setConfirmed(false); setSymmetryConfirmed(false);
+  };
+  const act = async (callback: () => Promise<unknown>) => {
+    if (actionBusy) return; setActionBusy(true); setActionError('');
+    try { if (projectArchived(project)) throw new Error(PROJECT_ARCHIVED_REASON); await callback(); asset.reload(); } catch (error) { setActionError(apiMessage(error)); } finally { setActionBusy(false); }
+  };
+  const chooseBoundary = (id: string) => { setSelectedBoundary(id); setFocusedContext('REPAIR'); setFocusedBoundaryId(id); setSelectedVersionId(canonical?.id ?? ''); setCompare(false); setInteractionMode('select'); setPanelOpen(true); };
+  const updateContext = async (callback: () => Promise<RepairContextBundle>) => {
+    if (!canEdit) throw new Error(projectArchived(project) ? PROJECT_ARCHIVED_REASON : '当前角色不能修改上下文。');
+    if (contextBusy) throw new Error('上下文正在保存，请稍候。');
+    setContextBusy(true);
+    try { const next = await callback(); context.setData(next); updateDrafts(previous => discardContextDraft(previous, next.assetVersionId)); setConfirmed(false); setSymmetryConfirmed(false); plan.reload(); asset.reload(); }
+    catch (error) { throw new Error(error instanceof ApiClientError && error.status === 409 ? '上下文版本已变化或当前任务已锁定。请保留编辑内容，重新读取最新版本后再保存；本次修改未写入。' : apiMessage(error)); }
+    finally { setContextBusy(false); }
+  };
+  const generate = () => act(async () => {
+    if (planningGoal.length > 2000) throw new Error('目标加本次边界标记超过2000字，请缩短目标后重试。');
+    if (contextDirty || contextBusy || !context.data || context.error) throw new Error('请先加载并保存版本上下文，再生成修复方案。');
+    if (selectedSavedRole !== 'REPAIR') throw new Error('请将当前边界标记为待修复并保存，保留开口不能用于补洞。');
+    const result = await liveApi.plan(assetId, planningGoal, appliedTemplate); setSelectedPlanId(result.id); setLocalPlanInvalidated(false); setStage('plan'); setConfirmed(false); setSymmetryConfirmed(false); notify('规划任务已提交，离开页面不会取消后台执行');
+  });
+  const analyze = () => act(async () => { setLastJob({ ...await liveApi.analyze(assetId), type: 'ANALYZE_MODEL' }); setStage('execute'); });
+  const execute = () => act(async () => {
+    if (!planId || !confirmed || planStale || contextDirty || contextBusy || selectedSavedRole !== 'REPAIR' || !boundary || (draft?.strategy === 'mirror_patch_v1' && !symmetryConfirmed)) return;
+    const parameters: Record<string, unknown> = { boundaryLoopId: selectedBoundary };
+    if (draft?.strategy === 'mirror_patch_v1') {
+      const vector = normal[0] === 'X' ? [1, 0, 0] : normal[0] === 'Y' ? [0, 1, 0] : [0, 0, 1];
+      if (normal.endsWith('-')) vector.forEach((value, index) => { vector[index] = -value; });
+      parameters.symmetryPlane = { normal: vector, offsetMm: Number(offset), source: 'user_confirmed' };
+    }
+    setLastJob({ ...await liveApi.approve(planId, parameters), type: 'REPAIR_MODEL' }); setStage('execute'); notify('已确认方案并提交真实几何修复任务');
+  });
+  const cancelTask = (id: string) => act(async () => { await liveApi.cancel(id); notify('取消请求已保存，等待执行端确认'); });
+  const openCompare = () => { if (!reviewCandidate) return; setCompare(true); setAnalysisOpen(false); setMeasure(false); };
+  const navigate = (screen: ScreenId) => {
+    if (screen === 's04') onBack();
+    else if (screen.startsWith('s05')) { if (onImport) onImport(); else { notify('请从资产库选择导入模型'); onBack(); } }
+    else if (screen === 's10') openCompare();
+    else if (screen === 's07') { setAnalysisOpen(true); setCompare(false); }
+    else { setCompare(false); if (analysisOpen) onExitAnalysis?.(); setAnalysisOpen(false); setStage(screen === 's09' ? 'execute' : 'plan'); if (screen === 's08' && canonical) setSelectedVersionId(canonical.id); }
+  };
+  const studioSession: StudioSessionState = {
+    interactionMode, wireframeEnabled: wireframe, patchOnly, patchOpacityPct: patchOpacity,
+    measureEnabled: measure, selectedRegion: focusedContext === 'OBSERVED' ? 'F-01' : focusedContext === 'OPENING' ? focusedBoundaryId ? 'O-01' : null : selectedBoundary ? 'R-01' : null,
+    stage: stage === 'execute' ? 'run' : stage === 'check' ? 'review' : 'plan',
+    versionTrack: selectedVersion?.kind === 'CANDIDATE' ? 'v03' : selectedVersion?.kind === 'SOURCE' ? 'v01' : 'v02',
+    agentPanelOpen: panelOpen, planStale: !readonlyVersion && planStale,
+  };
+  const updateStudioSession = (patch: Partial<StudioSessionState>) => {
+    if (patch.interactionMode !== undefined) setInteractionMode(patch.interactionMode);
+    if (patch.wireframeEnabled !== undefined) setWireframe(patch.wireframeEnabled);
+    if (patch.patchOnly !== undefined) setPatchOnly(patch.patchOnly);
+    if (patch.patchOpacityPct !== undefined) setPatchOpacity(patch.patchOpacityPct);
+    if (patch.measureEnabled !== undefined) setMeasure(patch.measureEnabled);
+    if (patch.agentPanelOpen !== undefined) setPanelOpen(patch.agentPanelOpen);
+    if (patch.selectedRegion === null) { setFocusedBoundaryId(''); if (focusedContext === 'REPAIR') setSelectedBoundary(''); }
+    if (patch.stage !== undefined) setStage(patch.stage === 'run' ? 'execute' : patch.stage === 'review' ? 'check' : 'plan');
+  };
+
+  if (asset.error) return <ErrorState error={asset.error} retry={asset.reload} />;
+  if (!asset.data) return <Pending label="正在读取资产与版本记录" />;
+  if (asset.data.projectId !== project.id) return <Empty title="资产不属于当前项目" action={<button className="live-btn secondary" onClick={onBack}>返回当前项目资产库</button>}>请从正确的项目空间打开该模型。</Empty>;
+  const file = modelFile(selectedVersion), patch = selectedVersion?.files.find(record => record.role === 'patch') ?? null;
+  const canonicalCoordinates = selectedVersion?.kind !== 'SOURCE';
+  const normalizedBounds = selectedInput?.analysis?.bounds;
+  const reviewFile = modelFile(reviewCandidate), inputFile = modelFile(reviewInput);
+  const reviewPatch = reviewCandidate?.files.find(record => record.role === 'patch') ?? null;
+  const candidateTaskId = (reviewCandidate as AssetVersion & { taskId?: string } | undefined)?.taskId;
+  const associatedPlanId = candidateTaskId ? jobs.find(task => task.id === candidateTaskId)?.planId : undefined;
+  const associatedPlan = associatedPlanId ? (asset.data.plans ?? []).find(item => item.id === associatedPlanId) : undefined;
+  const displayedDraft = compare ? associatedPlan?.draft ?? null : readonlyVersion ? viewedHistoricalPlan?.draft ?? null : draft;
+  const liveView = assetView(asset.data, project, compare ? reviewInput?.analysis ?? null : visibleAnalysis, compare ? reviewCandidate : selectedVersion, displayedDraft, candidateDecision?.decision, goal, reviewNote);
+  liveView.planId = (compare ? associatedPlan?.id : readonlyVersion ? viewedHistoricalPlan?.id : plan.data?.id)?.slice(0, 8) ?? '关联方案未读取';
+  const run: RepairRun = { id: activeRepair?.id ?? jobs.find(task => taskType(task) === 'REPAIR_MODEL')?.id ?? '尚无执行记录', assetId, assetTitle: asset.data.name,
+    planId: planId || '尚无方案', inputVersion: canonical?.id ?? source?.id ?? '', candidateFile: reviewFile?.name ?? '尚无产物', executionLocation: '本机CPU Worker', elapsedSeconds: 0,
+    status: activeRepair ? 'running' : candidate ? 'completed' : 'cancelled', stages: [] };
+  const chooseVersion = (id: string) => { setSelectedVersionId(id); setMeasure(false); setActionError(''); if (id !== canonical?.id) setSelectedBoundary(''); const version = versions.find(item => item.id === id); if (version?.kind === 'CANDIDATE') setStage('check'); };
+  const focusCurrent = () => { setSelectedVersionId(canonical?.id ?? source?.id ?? ''); setStage('plan'); setCompare(false); setAnalysisOpen(false); setPanelOpen(true); };
+  const contextReadOnly = !canEdit || readonlyVersion || !!contextBundle?.readOnly || planning || running.length > 0;
+  const visionWriteReason = projectArchived(project) ? PROJECT_ARCHIVED_REASON : !canEdit ? '当前角色没有新增或引用图像理解的权限。' : readonlyVersion ? '历史版本只读，请切回当前工作版本后操作。' :
+    contextDirty ? '存在未保存的选区上下文草稿，请先保存；当前草稿不会被图像理解覆盖。' : templateEditorDirty ? '请先保存或关闭正在编辑的模板。' :
+      contextBusy || context.loading ? '正在保存或读取上下文，请稍候。' : context.error || !contextBundle ? '上下文尚未成功读取，请先重试。' :
+        planning || running.length > 0 ? '本资产已有排队或运行任务，请等待完成后再修改参考。' : '';
+  const contextBinding: RepairContextBinding = {
+    bundle: contextBundle, loading: !readonlyVersion && context.loading,
+    error: readonlyVersion && !frozenContext ? '该历史方案未保存上下文快照，不能借用当前版本的参考资料。' : context.error ? apiMessage(context.error) : '',
+    busy: contextBusy, readOnly: contextReadOnly,
+    boundaries: visibleAnalysis?.boundaryLoops ?? [], focused: focusedContext,
+    onFocus: (kind, id) => {
+      setFocusedContext(kind); setFocusedBoundaryId(id ?? ''); setInteractionMode(kind === 'OBSERVED' ? 'orbit' : 'select'); setPanelOpen(true);
+      if (kind === 'REPAIR' && id && !readonlyVersion) setSelectedBoundary(id);
+    },
+    draft: contextDraft, onDraftChange: draft => updateDrafts(previous => ({ ...previous, [draft.assetVersionId]: draft })),
+    onReload: () => { updateDrafts(previous => discardContextDraft(previous, contextVersionId)); context.reload(); },
+    onSave: (revision: number, selections: ContextSelection[], protectionNote: string) =>
+      updateContext(() => liveApi.saveRepairContext(assetId, contextVersionId, revision, selections, protectionNote)),
+    onAdd: (revision: number, input: ReferenceInput, referenceFile?: File) =>
+      updateContext(() => liveApi.addRepairReference(assetId, contextVersionId, revision, input, referenceFile)),
+    onEdit: (revision: number, id: string, input: ReferenceInput) =>
+      updateContext(() => liveApi.updateRepairReference(assetId, contextVersionId, id, revision, input)),
+    onDelete: (revision: number, id: string) => updateContext(() => liveApi.deleteRepairReference(assetId, contextVersionId, id, revision)),
+    vision: contextBundle ? {
+      projectId: project.id, assetId, versionId: contextBundle.assetVersionId, username: session.username,
+      revision: contextBundle.revision, references: contextBundle.references,
+      canRequest: !visionWriteReason, canApply: !visionWriteReason, canCancel: canEdit,
+      blockedReason: visionWriteReason, onDirtyChange: setVisionNoteDirty, onTaskChange: asset.reload,
+      onOpen: setVisionReferenceId,
+      onReloadContext: () => {
+        if (contextDirty || templateEditorDirty) { notify('存在未保存上下文或模板编辑，请先保存；本次未丢弃任何草稿'); return; }
+        context.reload();
+      },
+      onApply: (requestId, revision, description) => updateContext(async () => {
+        const applied = await liveApi.applyReferenceVision(requestId, revision, description);
+        if (applied.context.assetVersionId !== contextVersionId) throw new Error('返回上下文不属于当前工作版本，请重新读取核对。');
+        notify('AI建议已由人工引用为普通文字参考；旧草案需重新生成');
+        return applied.context;
+      }),
+    } : undefined,
+  };
+  const focusedLoop = visibleAnalysis?.boundaryLoops.find(item => item.id === (focusedContext === 'REPAIR' ? selectedBoundary : focusedBoundaryId));
+  const focusedSelection = contextBundle?.selectionContext.selections.find(item => item.boundaryLoopId === focusedLoop?.id);
+  const planningBlockedReason = automaticRepairBlocked(analysis) ? '当前输入未通过网格结构检查，请先处理诊断项并重新分析。' : planningGoal.length > 2000 ? '目标加本次边界标记超过2000字，请缩短目标。' : contextBusy ? '正在保存上下文，请稍候。' : contextDirty ? '上下文尚未保存，请先保存后重新生成方案。' :
+    context.loading ? '正在读取版本上下文。' : context.error || !context.data ? '版本上下文未加载，暂不能生成方案。' :
+      selectedSavedRole !== 'REPAIR' ? '将当前规划边界标记为待修复并保存；保留开口不可执行补洞。' : undefined;
+  const binding: StudioBackendBinding = {
+    renderViewport: context => <ModelViewport file={file} patch={patch} category={selectedVersion && file ? modelDownloadCategory(selectedVersion, file) : 'WORKING'} viewportId={`studio-server-${assetId}`} referenceBounds={normalizedBounds}
+      coordinateScale={canonicalCoordinates && file?.format === 'glb' ? 1000 : 1} upAxis={canonicalCoordinates ? 'Y' : selectedVersion?.sourceUpAxis ?? asset.data!.upAxis}
+      boundary={selectedVersion?.id === canonical?.id && focusedContext !== 'OBSERVED' ? focusedLoop : null} wireframe={wireframe} patchOnly={patchOnly} patchOpacity={patchOpacity / 100} showPatch={!!patch}
+      interactionMode={interactionMode} measureMode={measure && selectedVersion?.kind === 'CANONICAL'} resetSignal={context.resetSignal}
+      camera={camera} cameraSource={cameraSource} onCamera={onCamera} onSelectRegion={context.onSelectRegion} onQuaternion={context.onQuaternion} onAnchorProject={context.onAnchorProject}
+      onPreviewImage={image => selectedVersion && saveThumbnail(selectedVersion.id, image)} />,
+    statusLabel: candidateDecision?.decision === 'ADOPT' ? '已采用归档' : candidateDecision?.decision === 'REJECT' ? '候选已驳回' : selectedVersion?.kind === 'CANDIDATE' ? '候选待评审' : readonlyVersion ? '历史版本 · 只读' : planning ? '方案生成中' : activeRepair ? '真实执行中' : label(asset.data.status),
+    currentVersionKind: selectedVersion?.kind ?? 'SOURCE', selectedVersionId: selectedVersion?.id ?? '',
+    versions: versions.flatMap(version => [{ id: version.id, label: `${label(version.kind)} ${version.id.slice(0, 8)}`, sublabel: label(version.status),
+      sublabelClass: version.kind === 'CANDIDATE' ? 'text-[#85D4AE]' : version.kind === 'CANONICAL' ? 'text-[#F28F85]' : 'text-[#929CA5]',
+      previewUrl: downloadAccess.allowed(version.kind === 'SOURCE' ? 'SOURCE' : version.kind === 'CANDIDATE' ? 'CANDIDATE' : 'WORKING') && thumbnails[version.id]?.scope === downloadAccess.cacheKey ? thumbnails[version.id]?.url : undefined, formatLabel: modelFile(version)?.format ?? '3D' },
+      ...(plan.data?.assetVersionId === version.id ? [{ id: plan.data.id, label: `方案 ${plan.data.id.slice(0, 8)}`,
+        sublabel: '结构化计划 · 无几何预览', sublabelClass: 'text-[#EDB263]', formatLabel: '方案', previewUrl: undefined,
+        dashed: true, disabledReason: '当前方案只有结构化文字，不包含可渲染的预执行补片。' }] : [])]),
+    onSelectVersion: chooseVersion, analysis: visibleAnalysis, boundaryId: isCurrentInput ? selectedBoundary : '', onBoundaryChange: chooseBoundary,
+    goal: readonlyVersion ? viewedHistoricalPlan?.goal ?? '' : goal, onGoalChange: changeGoal, draft: readonlyVersion ? viewedHistoricalPlan?.draft ?? null : draft, planStatus: readonlyVersion ? viewedHistoricalPlan?.status ?? '' : plan.data?.status ?? latestPlan?.status ?? '',
+    planError: readonlyVersion ? '' : plan.error ? apiMessage(plan.error) : plan.data?.status === 'FAILED' ? `方案生成失败：${plan.data.errorCode ?? '请查看执行记录'}` : '', actionError,
+    planning: !readonlyVersion && planning, busy: actionBusy || contextBusy, canOperate: canEdit && !readonlyVersion, hasActiveTask: running.length > 0, analysisRunning: !!activeAnalysis,
+    analysisFailure: readonlyVersion ? undefined : analysisFailure,
+    hasCandidate: !!reviewCandidate, hasPatch: !!patch, confirmed, onConfirmedChange: setConfirmed,
+    symmetryConfirmed, onSymmetryConfirmedChange: setSymmetryConfirmed, planeNormal: normal,
+    onPlaneNormalChange: value => { setNormal(value); setSymmetryConfirmed(false); }, planeOffset: offset,
+    onPlaneOffsetChange: value => { setOffset(value); setSymmetryConfirmed(false); }, onAnalyze: analyze, onGenerate: generate, onExecute: execute,
+    onSaveGoal: () => notify('目标草稿已保留在当前浏览器；提交规划后才形成服务端方案记录'),
+    onOpenCompare: openCompare, onOpenFiles: () => setFilesOpen(true), onOpenAnalysis: () => { setAnalysisOpen(true); setCompare(false); },
+    onOpenConsole: session.role === 'ADMIN' ? onOpenConsole : undefined,
+    tasks: jobs, onCancelTask: cancelTask, quality: selectedVersion?.quality ?? (isCurrentInput ? candidate?.quality ?? null : null),
+    inputVersionId: selectedInput?.id ?? selectedVersion?.id ?? '', candidateVersionId: reviewCandidate?.id,
+    decisionState: candidateDecision?.decision,
+    readOnlyReason: readonlyVersion ? '当前正在查看历史或候选版本，不能基于它提交当前输入上的规划与执行。' : undefined,
+    onFocusCurrent: focusCurrent,
+    projectAssetCount: projectAssets.data?.total ?? 1,
+    repairContext: contextBinding, planningBlockedReason,
+    projectReadOnlyReason: projectArchived(project) ? PROJECT_ARCHIVED_REASON : undefined,
+    templates: {
+      applied: readonlyVersion ? null : appliedTemplate,
+      snapshot: readonlyVersion ? viewedHistoricalPlan?.templateSnapshot : plan.data?.templateSnapshot,
+      readOnly: readonlyVersion || !canEdit, busy: actionBusy || contextBusy || planning || running.length > 0,
+      canSave: !!goal.trim(),
+      onApply: () => { if (canEdit && !readonlyVersion) setTemplatePicker(true); },
+      onSave: () => { if (canEdit && !readonlyVersion) setSaveTemplate(true); },
+      onClear: () => { templateChoiceMade.current = true; setAppliedTemplate(null); setLocalPlanInvalidated(true); setConfirmed(false); setSymmetryConfirmed(false); },
+    },
+    focusedContextTitle: focusedContext === 'OBSERVED' ? 'F · 全部已观测几何' : focusedLoop ? `${focusedLoop.id}${focusedSelection?.name ? ` · ${focusedSelection.name}` : ''} · ${focusedContext === 'OPENING' ? '人工保留开口' : '待修复边界'}` : focusedContext === 'OPENING' ? '尚未选择人工保留开口' : '尚未选择待修复边界',
+    focusedContextMeta: focusedContext === 'OBSERVED' ? '全局保留输入顶点和已有面 · 执行后核查' : focusedLoop ? `${focusedLoop.edgeCount} 条实算边界边${focusedContext === 'OPENING' ? ' · 用途为人工标注' : ''}` : '从实算边界中选择并保存用途标记',
+  };
+  const compareBinding: CompareBackendBinding = {
+    renderViewport: context => {
+      const input = context.side === 'input' || context.side === 'overlay';
+      const currentFile = input ? inputFile : reviewFile;
+      const version = input ? reviewInput : reviewCandidate;
+      return <ModelViewport file={currentFile} category={version && currentFile ? modelDownloadCategory(version, currentFile) : 'WORKING'} patch={context.side === 'input' ? null : reviewPatch} patchCategory="CANDIDATE" viewportId={`compare-server-${context.side}-${assetId}`}
+        referenceBounds={reviewInput?.analysis?.bounds} coordinateScale={currentFile?.format === 'glb' ? 1000 : 1}
+        boundary={context.side === 'input' && reviewInput?.id === canonical?.id ? boundary : null}
+        wireframe={context.wireframe} patchOnly={context.patchOnly} patchOpacity={context.patchOpacity} showPatch={context.side !== 'input'}
+        camera={context.camera} cameraSource={context.cameraSource} onCamera={context.onCamera} onQuaternion={context.onQuaternion} resetSignal={context.resetSignal}
+        onPreviewImage={context.side === 'overlay' ? undefined : image => version && saveThumbnail(version.id, image)} />;
+    },
+    candidates: candidates.map(version => ({ id: version.id, label: `候选 ${version.id.slice(0, 8)}`, method: label((version.quality as typeof version.quality & { strategy?: string })?.strategy ?? draft?.strategy ?? '') })),
+    selectedCandidateId: reviewCandidate?.id ?? '', onSelectCandidate: chooseVersion, candidateAvailable: !!reviewCandidate && !!reviewFile && !!inputFile,
+    quality: reviewQuality, decision: candidateDecision?.decision, reviewerName: session.displayName || session.username,
+    canDecide: canReview, canAdopt: canReview && !actionBusy && !!reviewNote.trim() && !!reviewQuality && !qualityFailed && !candidateDecision,
+    busy: actionBusy, comment: reviewNote, onCommentChange: setReviewNote, onAdopt: () => setDecision('ADOPT'), onReject: () => setDecision('REJECT'),
+    onArchives, error: actionError, readOnlyReason: projectArchived(project) ? PROJECT_ARCHIVED_REASON : undefined,
+  };
+
+  return <div className="h-full min-h-0 flex flex-col">
+    {analysisOpen ? <AnalysisPage asset={liveView} onNavigate={navigate} onUpdateAsset={() => undefined} sharedCameraPose={camera} onSharedCameraChange={setCamera}
+      production={{ analysis: visibleAnalysis, viewport: binding.renderViewport({ resetSignal: 0, onSelectRegion: () => setPanelOpen(true), onQuaternion: () => undefined, onAnchorProject: () => undefined }),
+        selectedBoundaryId: isCurrentInput ? selectedBoundary : '', onSelectBoundary: id => { if (isCurrentInput) chooseBoundary(id); },
+        loading: !!activeAnalysis && !readonlyVersion, error: actionError || (readonlyVersion ? '当前版本只读，请返回工作台切回当前输入后规划。' : ''),
+        failureCode: readonlyVersion ? undefined : analysisFailure?.code,
+        canPlan: canEdit && isCurrentInput, onPlan: () => { setAnalysisOpen(false); onExitAnalysis?.(); setStage('plan'); setPanelOpen(true); },
+        onBack: () => { setAnalysisOpen(false); onExitAnalysis?.(); },
+        onRetry: canEdit && !readonlyVersion ? analyze : undefined, versionLabel: binding.inputVersionId.slice(0, 8) || '待分析' }} /> :
+      compare ? <ComparePage asset={liveView} backend={compareBinding} onNavigate={navigate} onUpdateAsset={(_, patch) => { if (patch.reviewerComment !== undefined) setReviewNote(patch.reviewerComment); }}
+        onOpenReport={() => setReportOpen(true)} onOpenArchiveConfirm={() => setDecision('ADOPT')} onRejectCandidate={() => setDecision('REJECT')}
+        sharedCameraPose={camera} onSharedCameraChange={setCamera} /> :
+      <StudioPage asset={liveView} assets={(projectAssets.data?.items ?? [asset.data]).map(record => record.id === assetId ? liveView : assetView(record, project, null, undefined, null, undefined, '', ''))}
+        run={run} session={studioSession} backend={binding} compactHeight={isCompactViewportHeight(viewport.height)} narrowWidth={viewport.width < 1280}
+        onUpdateSession={updateStudioSession} onSelectAsset={id => { if (onSelectAsset) onSelectAsset(id); else if (id !== assetId) { notify('请从资产库选择该模型'); onBack(); } }} onSelectProject={() => undefined}
+        onNavigate={navigate} onUpdateAsset={(_, patch) => { if (patch.repairGoal !== undefined) changeGoal(patch.repairGoal); }}
+        onStartRun={execute} onCancelRun={() => activeRepair && cancelTask(activeRepair.id)} onCompleteRunNow={() => notify('真实任务不能模拟完成，请等待执行端回传')}
+        onOpenReport={() => setReportOpen(true)} onOpenArchiveConfirm={openCompare} onRejectCandidate={() => setDecision('REJECT')}
+        sharedCameraPose={camera} onSharedCameraChange={setCamera} />}
+    {visionReferenceId !== null && contextBinding.vision && <ReferenceVisionDialog binding={contextBinding.vision} initialReferenceId={visionReferenceId} onClose={() => setVisionReferenceId(null)} />}
+    {templatePicker && <TemplatePicker project={project} session={session} currentGoal={goal} onClose={() => setTemplatePicker(false)} onApply={(template, mode) => {
+      if (!canEdit || readonlyVersion) throw new Error(projectArchived(project) ? PROJECT_ARCHIVED_REASON : '当前版本只读');
+      const next = applyTemplateGoal(goal, template, mode); changeGoal(next);
+      templateChoiceMade.current = true; setAppliedTemplate({ id: template.id, revision: template.revision, name: template.name }); notify('模板已作为文字起点应用；请重新核对本次前提并生成方案');
+    }} />}
+    {saveTemplate && <TemplateEditor project={project} session={session} initialGoal={editableGoal(goal)} draftScope={assetId} onDirtyChange={setTemplateEditorDirty} onClose={() => setSaveTemplate(false)} onSaved={() => { setSaveTemplate(false); notify('模板已保存；本次目标与选区未被改动'); }} />}
+    {reportOpen && <Modal title="真实候选检查报告" wide onClose={() => setReportOpen(false)}>{associatedPlan?.templateSnapshot && <p className="live-muted">当时方案模板：{associatedPlan.templateSnapshot.name} · r{associatedPlan.templateSnapshot.revision}（不可变快照）</p>}<ActualQualityEvidence quality={reviewQuality ?? quality} /></Modal>}
+    {decision && reviewCandidate && <Confirm disabled={!canReview} disabledReason={projectArchived(project) ? PROJECT_ARCHIVED_REASON : "当前角色不能评审。"} title={decision === 'ADOPT' ? '采用候选并归档' : '驳回当前候选'} description={`${decision === 'ADOPT' ? '将采用' : '将驳回'}候选 ${reviewCandidate.id.slice(0, 8)}，记录质量报告和评审意见。原始模型不会被覆盖。`} action={decision === 'ADOPT' ? '确认采用并归档' : '确认驳回'} danger={decision === 'REJECT'} onClose={() => setDecision(null)} onConfirm={async () => { await liveApi.decision(assetId, reviewCandidate.id, decision, reviewNote.trim()); asset.reload(); notify(decision === 'ADOPT' ? '候选已采用并归档' : '候选已驳回'); }} />}
+    {filesOpen && <Modal title="资产资料与文件" wide onClose={() => setFilesOpen(false)}><dl className="live-definition"><dt>资产名称</dt><dd>{asset.data.name}{canEdit && <button className="live-text-button" onClick={() => setRename(true)}>修改</button>}</dd><dt>项目</dt><dd>{project.name}</dd><dt>源单位 / 方向</dt><dd>{asset.data.units} / {asset.data.upAxis}-Up</dd></dl>{canEdit && <div className="live-button-row"><button className="live-btn secondary" disabled={running.length > 0} onClick={() => setNewSource(true)}>上传新的源版本</button>{(session.role === 'ADMIN' || project.currentRole === 'OWNER') && <button className="live-text-button danger" disabled={running.length > 0 || asset.data.status === 'ARCHIVED'} onClick={() => setRemoveAsset(true)}>移除资产</button>}</div>}{versions.map(version => <section className="live-section" key={version.id}><div className="live-section-header"><h2>{label(version.kind)}</h2><span className="live-muted">{version.id.slice(0, 12)}</span></div>{version.files.map(record => <div className="live-list-row" key={record.id}><div><strong>{record.name}</strong><small>{record.role} · {bytesLabel(record.byteSize)} · SHA256 {record.sha256.slice(0, 16)}…</small>{!downloadAccess.allowed(modelDownloadCategory(version, record)) && <small>{downloadAccess.reason(modelDownloadCategory(version, record))}</small>}</div>{downloadAccess.allowed(modelDownloadCategory(version, record)) ? <a className="live-icon" aria-label={`下载 ${record.name}`} href={contentUrl(record.contentUrl)} download={record.name}><Download size={17} /></a> : <button type="button" className="live-icon" disabled aria-label={`${record.name} 文件访问受限`} title={downloadAccess.reason(modelDownloadCategory(version, record))}><Download size={17} /></button>}</div>)}</section>)}</Modal>}
+    {rename && <RenameAsset asset={asset.data} readOnly={!canEdit} onClose={() => setRename(false)} onSaved={() => { setRename(false); asset.reload(); notify('资产名称已更新'); }} />}
+    {newSource && <SourceVersionForm asset={asset.data} readOnly={!canEdit} onClose={() => setNewSource(false)} onSaved={() => { setNewSource(false); setFilesOpen(false); setSelectedPlanId(''); asset.reload(); notify('新的源版本已保存并提交分析，旧方案将失效'); }} />}
+    {removeAsset && <Confirm disabled={!canEdit} disabledReason={projectArchived(project) ? PROJECT_ARCHIVED_REASON : "当前角色只读。"} title="移除当前资产" description={`将从项目资产库移除“${asset.data.name}”。已有归档或仍在运行的资产会被服务端阻止移除。`} action="确认移除资产" danger onClose={() => setRemoveAsset(false)} onConfirm={async () => { await liveApi.deleteAsset(assetId); setFilesOpen(false); notify('资产已移出当前列表'); onBack(); }} />}
+  </div>;
+}
+
+/** Legacy view-model fields are populated from persisted facts only; unknown metrics stay hidden in backend mode. */
+function assetView(record: AssetRecord, project: Project, analysis: MeshAnalysis | null, selected: AssetVersion | undefined, draft: RepairPlan['draft'], decision: 'ADOPT' | 'REJECT' | undefined, goal: string, comment: string): Asset {
+  const dimensions = analysis?.bounds.dimensions;
+  const candidate = selected?.kind === 'CANDIDATE' ? selected : undefined;
+  const inputId = candidate?.sourceVersionId ?? selected?.id ?? record.currentVersionId ?? '';
+  return {
+    id: record.id, name: record.name, displayTitle: record.name, project: project.name,
+    sourceType: '本地导入', device: '文件接入', operator: '见来源记录', version: inputId.slice(0, 8) || '待分析',
+    candidateVersion: candidate?.id.slice(0, 8) ?? '尚未生成', candidateReady: !!candidate,
+    dimensionsSummary: dimensions ? dimensions.map(value => value.toFixed(2)).join(' × ') + ' mm' : '待服务端分析',
+    bbox: { x: dimensions?.[0] ?? 0, y: dimensions?.[1] ?? 0, z: dimensions?.[2] ?? 0 },
+    status: decision === 'ADOPT' ? 'archived' : decision === 'REJECT' ? 'rejected' : candidate ? 'review_pending' : 'plan_pending',
+    statusLabel: label(record.status), actionLabel: '进入工作台', targetScreen: 's08', damagedImageUrl: '', repairedImageUrl: '',
+    edgeCount: analysis?.boundaryEdgeCount ?? 0, faceCount: analysis?.faceCount ?? 0, connectedComponents: analysis?.connectedComponents ?? 0,
+    nonManifoldEdges: analysis?.nonManifoldEdgeCount ?? 0, boundaryId: analysis?.boundaryLoops[0]?.id ?? '未选择', boundaryTitle: '实算开放边界',
+    boundarySubtitle: '是否属于缺损需人工判断', boundaryTag: 'pending_confirm', openingId: '未标记', openingTitle: '未标记设计开口', openingSubtitle: '',
+    regionId: '', regionSubtitle: '', methodName: label(draft?.strategy ?? ''), planId: '见关联方案记录', repairGoal: goal,
+    protectRetained: false, preserveOpeningAndBase: false, planRationale: draft?.rationale ?? '', planAssumption: draft?.assumptions.join('；') ?? '见本次方案记录',
+    agentSuggestion: '', reportId: selected?.files.find(file => file.role === 'report')?.id ?? '尚无报告', reviewerComment: comment,
+    savedAt: record.createdAt ?? '', references: [], assumptionConfirmed: false, isArchived: decision === 'ADOPT',
+  };
+}
+function RenameAsset({ asset, readOnly = false, onClose, onSaved }: { asset: AssetRecord; readOnly?: boolean; onClose: () => void; onSaved: () => void }) {
+  const [name, setName] = useState(asset.name); const submit = useSubmit();
+  return <Modal title="修改资产名称" onClose={onClose}><form onSubmit={event => submit.run(event, async () => { await liveApi.updateAsset(asset.id, name.trim()); onSaved(); })}><label className="live-field">资产名称<input required value={name} onChange={event => setName(event.target.value)} maxLength={120} autoFocus disabled={submit.busy || readOnly} /></label>{submit.error && <Notice>{submit.error}</Notice>}<footer className="live-form-actions"><button type="button" className="live-btn secondary" onClick={onClose} disabled={submit.busy}>取消</button><FormSubmit busy={submit.busy} disabled={readOnly}>保存名称</FormSubmit></footer></form></Modal>;
+}
+function SourceVersionForm({ asset, readOnly = false, onClose, onSaved }: { asset: AssetRecord; readOnly?: boolean; onClose: () => void; onSaved: () => void }) {
+  const [file, setFile] = useState<File | null>(null), [units, setUnits] = useState<string>(asset.units), [axis, setAxis] = useState<string>(asset.upAxis), [confirmed, setConfirmed] = useState(false); const submit = useSubmit();
+  return <Modal title="上传新的原始扫描版本" onClose={() => { if (!submit.busy) onClose(); }}><form onSubmit={event => submit.run(event, async () => {
+    if (readOnly) throw new Error('当前项目或角色只读。');
+    if (!file || !confirmed) return; validateModelFile(file);
+    const data = new FormData(); data.set('file', file); data.set('units', units); data.set('upAxis', axis); await liveApi.uploadVersion(asset.id, data); onSaved();
+  })}><Notice tone="info">新文件形成独立 SOURCE 版本并重新分析。历史原始数据保留，旧输入上的待确认方案会失效。</Notice>
+    <label className="live-field">新的模型文件<input type="file" accept=".obj,.stl,.glb" required disabled={submit.busy || readOnly} onChange={event => { const value = event.target.files?.[0] ?? null; setFile(value); setConfirmed(false); if (value && /\.glb$/i.test(value.name)) { setUnits('m'); setAxis('Y'); } }} /></label>
+    <div className="live-field-row">
+      <label className="live-field">导出单位<StudioSelect aria-label="导出单位" value={units} disabled={readOnly || submit.busy || !!file && /\.glb$/i.test(file.name)} onValueChange={value => { setUnits(value); setConfirmed(false); }} options={['mm', 'cm', 'm'].map(value => ({ value, label: value }))} /></label>
+      <label className="live-field">向上轴<StudioSelect aria-label="向上轴" value={axis} disabled={readOnly || submit.busy || !!file && /\.glb$/i.test(file.name)} onValueChange={value => { setAxis(value); setConfirmed(false); }} options={[{ value: 'Y', label: 'Y-Up' }, { value: 'Z', label: 'Z-Up' }]} /></label>
+    </div>
+    <label className="live-checkbox"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /><span>我已核对该源版本的单位、方向，理解旧草案会失效。</span></label>{submit.error && <Notice>{submit.error}</Notice>}<footer className="live-form-actions"><button type="button" className="live-btn secondary" onClick={onClose} disabled={submit.busy}>取消</button><FormSubmit busy={submit.busy} disabled={readOnly || !file || !confirmed}>保存新版本并分析</FormSubmit></footer></form></Modal>;
+}

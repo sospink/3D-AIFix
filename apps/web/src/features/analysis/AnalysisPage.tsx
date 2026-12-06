@@ -3,6 +3,25 @@ import { OrientationGizmo } from '../../components/OrientationGizmo';
 import { SpatialViewport3D } from '../../components/SpatialViewport3D';
 import { CameraPose } from '../../three/viewportMath';
 import { Asset, BoundaryTag, ScreenId } from '../../types';
+import type { MeshAnalysis } from '../production/types';
+import { InputQualityPanel } from './InputQualityPanel';
+import { automaticRepairBlocked } from './analysisDiagnostics';
+import { TaskFailureNotice } from '../production/TaskFailureNotice';
+
+export interface ProductionAnalysisView {
+  analysis?: MeshAnalysis | null;
+  viewport: React.ReactNode;
+  selectedBoundaryId?: string;
+  onSelectBoundary: (id: string) => void;
+  loading?: boolean;
+  error?: string;
+  failureCode?: string;
+  canPlan: boolean;
+  onPlan: () => void;
+  onRetry?: () => void;
+  onBack?: () => void;
+  versionLabel: string;
+}
 
 interface AnalysisPageProps {
   asset: Asset;
@@ -10,12 +29,19 @@ interface AnalysisPageProps {
   onUpdateAsset: (assetId: string, patch: Partial<Asset>) => void;
   sharedCameraPose: CameraPose | null;
   onSharedCameraChange: (pose: CameraPose) => void;
+  production?: ProductionAnalysisView;
 }
 
 const BOUNDARY_TAG_LABEL: Record<BoundaryTag, string> = {
   pending_repair: '待修复',
   design_opening: '设计开口',
   pending_confirm: '待确认',
+};
+const ANALYSIS_WARNING_LABEL: Record<string, string> = {
+  OPEN_BOUNDARY_IS_NOT_AUTOMATICALLY_A_DEFECT_CONFIRM_FUNCTIONAL_OPENINGS:
+    '开放边界不一定是缺损。请核对需要补齐的部分，并保留杯口、设计孔等功能开口。',
+  GEOMETRY_ONLY_PREVIEW_MATERIALS_NOT_PRESERVED:
+    '当前工作版本仅包含几何，未保留原始材质与贴图。',
 };
 
 export const AnalysisPage: React.FC<AnalysisPageProps> = ({
@@ -24,6 +50,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({
   onUpdateAsset,
   sharedCameraPose,
   onSharedCameraChange,
+  production,
 }) => {
   const [selectedRegion, setSelectedRegion] = useState<'R-01' | 'O-01' | 'F-01'>('R-01');
   const [resetSignal, setResetSignal] = useState(0);
@@ -33,6 +60,72 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({
   const handleSetBoundaryTag = (tag: BoundaryTag) => {
     onUpdateAsset(asset.id, { boundaryTag: tag });
   };
+
+  if (production) {
+    const analysis = production.analysis;
+    const selected = analysis?.boundaryLoops.find(loop => loop.id === production.selectedBoundaryId);
+    const planDisabled = !production.canPlan || !analysis || !selected || !!production.loading || automaticRepairBlocked(analysis);
+    return <div className="flex-1 min-h-0 overflow-y-auto flex flex-col bg-background">
+      <header className="shrink-0 min-h-[52px] bg-surface border-b border-border-subtle px-lg py-sm flex flex-wrap items-center justify-between gap-md">
+        <div className="min-w-0">{production.onBack && <button type="button" onClick={production.onBack} className="text-caption text-text-secondary hover:text-primary mb-xs">← 返回模型工作台</button>}<h1 className="text-workspace-title truncate">模型分析 · {asset.displayTitle || asset.name}</h1>
+          <p className="text-caption text-text-secondary">实算网格分析 · 输入 {production.versionLabel}</p></div>
+        <button disabled={planDisabled} onClick={production.onPlan} className="h-9 px-md btn-primary-craft rounded-sm text-label disabled:opacity-40">基于分析制定方案</button>
+      </header>
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
+        <main className="flex-1 min-w-0 min-h-[340px] lg:min-h-[440px] bg-canvas relative overflow-hidden">
+          {production.viewport}
+          <div className="absolute top-md left-md right-md z-10 pointer-events-none flex flex-wrap gap-sm text-caption">
+            <span className="rounded-sm bg-surface/90 border border-border-subtle px-sm py-xs text-error">{selected ? `${selected.id} · ${selected.edgeCount} 条边` : '选择边界以检查；边界不等于缺损'}</span>
+            {analysis && <span className="rounded-sm bg-surface/90 border border-border-subtle px-sm py-xs text-text-secondary">连通分量 {analysis.connectedComponents} · 非流形边 {analysis.nonManifoldEdgeCount}</span>}
+          </div>
+          {analysis && <div className="absolute bottom-md left-md z-10 bg-surface/90 rounded-sm px-sm py-xs text-caption text-text-muted pointer-events-none">
+            <p>输入 {production.versionLabel} · {analysis.bounds.dimensions.map(n => n.toFixed(2)).join(' × ')} mm</p>
+            <p>{analysis.faceCount.toLocaleString()} 三角面 · 绕序{analysis.consistentWinding ? '一致' : '不一致'}</p>
+          </div>}
+        </main>
+        <aside className="w-full lg:w-[348px] shrink-0 bg-surface border-t lg:border-t-0 lg:border-l border-border-subtle flex flex-col min-h-0">
+          <div className="p-lg border-b border-border-subtle"><h2 className="text-heading">边界与分析摘要</h2></div>
+          <div className="flex-1 overflow-y-auto p-lg flex flex-col gap-md">
+            {production.loading && <p role="status" className="text-body text-text-secondary">正在运行实际网格分析…</p>}
+            {production.failureCode&&<TaskFailureNotice code={production.failureCode} title="模型分析未完成" />}
+            {production.error && <div role="alert" className="text-body text-error">{production.error}
+              {production.onRetry && <button onClick={production.onRetry} className="block mt-sm text-primary underline">重新分析</button>}</div>}
+            {!analysis && !production.loading && !production.error && <p className="text-body text-text-muted">当前版本还没有分析结果。</p>}
+            {analysis && <>
+              <p className="text-label text-text-secondary">检测结果 · {analysis.boundaryLoops.length} 个边界环</p>
+              <InputQualityPanel analysis={analysis} boundary={selected} />
+              {analysis.boundaryLoops.map(loop => <button key={loop.id} onClick={() => production.onSelectBoundary(loop.id)} aria-pressed={loop.id === production.selectedBoundaryId}
+                className={`text-left p-md rounded-sm border flex flex-col gap-xs ${loop.id === production.selectedBoundaryId ? 'border-primary bg-primary-container' : 'border-border-subtle bg-background'}`}>
+                <span className="text-technical text-error">{loop.id} <span className="text-caption text-text-secondary">待人工判断</span></span>
+                <span className="text-caption text-text-secondary">{loop.edgeCount} 条边 · 周长 {loop.perimeterMm.toFixed(2)} mm</span>
+                <span className="text-caption text-text-muted">平面残差 {loop.planarityResidualMm.toFixed(4)} mm</span>
+              </button>)}
+              {!analysis.boundaryLoops.length && <p className="text-caption text-text-muted">未检测到可选边界环。不能据此推断外形完整或原貌正确。</p>}
+              <dl className="p-md rounded-sm bg-background border border-border-subtle grid grid-cols-2 gap-sm text-caption">
+                <dt className="text-text-muted">退化面</dt><dd>{analysis.degenerateFaceCount}</dd>
+                <dt className="text-text-muted">边界边</dt><dd>{analysis.boundaryEdgeCount}</dd>
+                <dt className="text-text-muted">水密</dt><dd>{analysis.watertight ? '是' : '否'}</dd>
+                <dt className="text-text-muted">顶点</dt><dd>{analysis.vertexCount.toLocaleString()}</dd>
+              </dl>
+              <div className="p-md rounded-sm border border-border-subtle bg-surface-raised text-caption text-text-secondary">
+                <p className="text-primary mb-xs">Agent 方案 · 待后续生成</p>
+                <p>先选择待处理边界，再说明修复目标。正常开口应保留；算法适用性和形状假设仍需人工确认。</p>
+              </div>
+              {analysis.warnings.map((warning, i) => <div key={`${i}-${warning}`} className="text-caption text-warning break-words">
+                {ANALYSIS_WARNING_LABEL[warning] ? <p>{ANALYSIS_WARNING_LABEL[warning]}</p> :
+                  <details><summary className="cursor-pointer">其他分析诊断 · 查看原始代码</summary><code className="block mt-xs break-all">{warning}</code></details>}
+              </div>)}
+              <p className="text-caption text-text-muted">壁厚、全局自交、可制造性与原貌误差：未检查。</p>
+            </>}
+          </div>
+          <div className="p-lg border-t border-border-subtle">
+            {!production.canPlan && <p className="text-caption text-warning mb-sm">当前上下文不可规划，请确认项目权限与当前输入版本。</p>}
+            <button disabled={planDisabled} onClick={production.onPlan} className="w-full h-10 px-md btn-primary-craft rounded-sm text-label disabled:opacity-40">基于分析制定方案</button>
+          </div>
+        </aside>
+      </div>
+    </div>;
+  }
 
   if (asset.localModelId) return (
     <div className="flex-1 min-h-0 flex flex-col bg-canvas">

@@ -2,7 +2,8 @@ import { apiRequest } from './client';
 export type ServiceState = 'UP' | 'DOWN' | 'NOT_CONFIGURED' | 'NOT_CONNECTED';
 export interface PlatformStatus {
   api: ServiceState; database: ServiceState; storage: ServiceState; worker: ServiceState;
-  mode: 'FRAMEWORK'; repairAvailable: boolean;
+  mode: 'FRAMEWORK' | 'PILOT'; repairAvailable: boolean;
+  harness?: ServiceState;
 }
 export interface ProjectRecord {
   id: string; name: string; description: string; ownerUsername: string; createdAt: string;

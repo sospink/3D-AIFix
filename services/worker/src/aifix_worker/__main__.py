@@ -8,7 +8,7 @@ from .runner import run_once
 
 
 def main():
-    parser = argparse.ArgumentParser(description="RE:FORM worker; SYSTEM_PROBE only")
+    parser = argparse.ArgumentParser(description="RE:FORM leased CPU geometry worker")
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -20,7 +20,7 @@ def main():
             try:
                 worked = run_once(api)
                 if args.once:
-                    print("probe_processed" if worked else "no_tasks")
+                    print("task_processed" if worked else "no_tasks")
                     return
             except httpx.HTTPError as error:
                 logging.error("API unavailable: %s", type(error).__name__)

@@ -48,6 +48,12 @@ app:
   worker-token: ${WORKER_TOKEN}
   harness-enabled: ${HARNESS_ENABLED:false}
   harness-token: ${HARNESS_TOKEN:}
+  vision:
+    enabled: ${HARNESS_VISION_ENABLED:false}
+    proxy-supported: ${HARNESS_VISION_PROXY_SUPPORTED:false}
+  console:
+    enabled: ${HARNESS_WEB_ENABLED:false}
+    gateway-url: ${HARNESS_WEB_GATEWAY_URL:http://127.0.0.1:8091}
   storage:
     enabled: ${S3_ENABLED:false}
     endpoint: ${S3_ENDPOINT:http://127.0.0.1:9000}

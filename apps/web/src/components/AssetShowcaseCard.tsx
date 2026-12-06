@@ -5,8 +5,9 @@ import { AppIcon, IconName } from './AppIcon';
 import { StudioAssetArtwork } from './StudioAssetArtwork';
 
 interface AssetShowcaseCardProps {
-  asset: Asset;
+  asset: Pick<Asset, 'id' | 'name' | 'status' | 'sourceType' | 'version' | 'dimensionsSummary' | 'statusLabel' | 'targetScreen' | 'actionLabel'>;
   onSelectAssetAndNavigate: (assetId: string, screen: ScreenId) => void;
+  artwork?: React.ReactNode;
 }
 
 const STATUS_META: Record<
@@ -54,6 +55,7 @@ const STATUS_META: Record<
 export const AssetShowcaseCard: React.FC<AssetShowcaseCardProps> = ({
   asset,
   onSelectAssetAndNavigate,
+  artwork,
 }) => {
   const prefersReducedMotion = useReducedMotion();
   const cardRef = useRef<HTMLElement>(null);
@@ -102,14 +104,14 @@ export const AssetShowcaseCard: React.FC<AssetShowcaseCardProps> = ({
       ref={cardRef}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
-      className="group relative rounded-[10px] bg-[#1A1D20] border border-[#262B30] hover:border-[#394047] transition-[transform,border-color,box-shadow] duration-200 ease-out hover:-translate-y-[3px] hover:shadow-[0_14px_30px_rgba(0,0,0,0.36)] overflow-hidden flex flex-col"
+      className="kin-asset-card group relative rounded-[10px] bg-[#1A1D20] border border-[#262B30] hover:border-[#394047] transition-[transform,border-color,box-shadow] duration-200 ease-out hover:-translate-y-[3px] hover:shadow-[0_14px_30px_rgba(0,0,0,0.36)] overflow-hidden flex flex-col"
     >
       {/* Subtle Localized Pointer Spotlight (Restrained Spotlight Card) */}
       <div
         aria-hidden="true"
         style={{
           opacity: spotlight.visible ? 1 : 0,
-          background: `radial-gradient(280px circle at ${spotlight.x}px ${spotlight.y}px, rgba(237, 178, 99, 0.075), transparent 72%)`,
+          background: `radial-gradient(280px circle at ${spotlight.x}px ${spotlight.y}px, rgba(var(--spotlight-rgb, 237, 178, 99), 0.075), transparent 72%)`,
         }}
         className="pointer-events-none absolute inset-0 z-10 transition-opacity duration-200"
       />
@@ -118,7 +120,7 @@ export const AssetShowcaseCard: React.FC<AssetShowcaseCardProps> = ({
       <button
         type="button"
         onClick={() => onSelectAssetAndNavigate(asset.id, 's08')}
-        className="relative h-[228px] w-full bg-[#15181A] flex items-center justify-center p-md text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/80 overflow-hidden"
+        className="kin-asset-artwork relative h-[228px] w-full bg-[#15181A] flex items-center justify-center p-md text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/80 overflow-hidden"
         style={{ perspective: '900px' }}
       >
         {/* Subtle studio radial ambient backdrop */}
@@ -140,16 +142,16 @@ export const AssetShowcaseCard: React.FC<AssetShowcaseCardProps> = ({
           }}
           className="w-full h-full flex items-center justify-center will-change-transform"
         >
-          <StudioAssetArtwork
+          {artwork ?? <StudioAssetArtwork
             assetId={asset.id}
             variant={previewVariant}
             className="w-[230px] h-[176px] object-contain"
-          />
+          />}
         </div>
 
         {/* Source Authenticity Badge (Synthetic Validation vs Real Scan) */}
         <span
-          className={`absolute top-md left-md z-20 px-2.5 py-[3px] rounded-full border font-caption text-[11px] backdrop-blur-sm ${
+          className={`kin-source-chip absolute top-md left-md z-20 px-2.5 py-[3px] rounded-full border font-caption text-[11px] backdrop-blur-sm ${
             isRealScan
               ? 'bg-[#1B2521]/85 border-[#85D4AE]/30 text-[#85D4AE]'
               : 'bg-[#1A2026]/85 border-[#8BC7E8]/28 text-[#8BC7E8]'
@@ -159,19 +161,19 @@ export const AssetShowcaseCard: React.FC<AssetShowcaseCardProps> = ({
         </span>
 
         {/* Compact Version Pill */}
-        <span className="absolute top-md right-md z-20 px-2 py-[2px] rounded-full bg-[#141617]/85 border border-[#2C3237] font-technical text-[11px] text-[#BBC0C5] tabular-nums">
+        <span className="kin-version-chip absolute top-md right-md z-20 px-2 py-[2px] rounded-full bg-[#141617]/85 border border-[#2C3237] font-technical text-[11px] text-[#BBC0C5] tabular-nums">
           {asset.version}
         </span>
       </button>
 
       {/* Clean Minimal Metadata & Action Footer */}
-      <div className="relative z-20 px-lg py-md flex flex-col gap-sm flex-1 justify-between bg-[#1A1D20]">
+      <div className="kin-card-footer relative z-20 px-lg py-md flex flex-col gap-sm flex-1 justify-between bg-[#1A1D20]">
         <div className="flex flex-col gap-1">
           <div className="flex items-baseline justify-between gap-sm">
             <h2 className="font-heading text-[15px] font-semibold text-[#F0EEE9] truncate">
               {asset.name}
             </h2>
-            <span className="font-technical text-[11px] text-[#929CA5] shrink-0">{asset.id}</span>
+            <span className="font-technical text-[11px] text-[#929CA5] shrink-0" title={asset.id}>{asset.id.length > 16 ? asset.id.slice(0, 8) : asset.id}</span>
           </div>
           <div className="font-technical text-[12px] text-[#929CA5] tabular-nums truncate">
             {asset.dimensionsSummary}
@@ -180,7 +182,7 @@ export const AssetShowcaseCard: React.FC<AssetShowcaseCardProps> = ({
 
         <div className="flex items-center justify-between pt-sm border-t border-[#262B30] gap-sm">
           <span
-            className={`inline-flex items-center gap-1.5 px-2 py-[3px] rounded-full font-caption text-[11.5px] ${statusMeta.bgClass} ${statusMeta.colorClass}`}
+            className={`kin-status-chip inline-flex items-center gap-1.5 px-2 py-[3px] rounded-full font-caption text-[11.5px] ${statusMeta.bgClass} ${statusMeta.colorClass}`}
           >
             <AppIcon name={statusMeta.icon} size={13} />
             <span className="whitespace-nowrap">{asset.statusLabel}</span>
@@ -190,7 +192,7 @@ export const AssetShowcaseCard: React.FC<AssetShowcaseCardProps> = ({
             <button
               type="button"
               onClick={() => onSelectAssetAndNavigate(asset.id, asset.targetScreen)}
-              className="h-[30px] px-sm rounded-[6px] bg-[#24282B] hover:bg-[#2C3135] text-[#F0EEE9] border border-[#33393E] hover:border-[#4A535C] font-label text-[12px] whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/80"
+              className="kin-button-secondary h-[30px] px-sm rounded-[6px] bg-[#24282B] hover:bg-[#2C3135] text-[#F0EEE9] border border-[#33393E] hover:border-[#4A535C] font-label text-[12px] whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/80"
             >
               {asset.actionLabel}
             </button>

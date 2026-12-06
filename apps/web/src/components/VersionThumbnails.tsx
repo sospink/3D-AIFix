@@ -5,6 +5,9 @@ interface VersionThumbnailProps {
   assetId: string;
   variant: VersionTrackNodeId | 'adopted';
   active?: boolean;
+  realFile?: boolean;
+  previewUrl?: string;
+  formatLabel?: string;
 }
 
 /**
@@ -16,7 +19,18 @@ export const VersionThumbnail: React.FC<VersionThumbnailProps> = ({
   assetId,
   variant,
   active = false,
+  realFile = false,
+  previewUrl,
+  formatLabel = '3D',
 }) => {
+  if (realFile) return previewUrl ? (
+    <img src={previewUrl} alt="当前文件实际模型预览" width={44} height={34}
+      className="shrink-0 rounded-[3px] bg-[#131618] object-cover" />
+  ) : (
+    <span aria-label={formatLabel === '方案' ? '结构化方案，没有几何预览' : '模型缩略图尚未载入'} className="w-[44px] h-[34px] shrink-0 rounded-[3px] bg-[#131618] border border-[#2B3136] inline-flex items-center justify-center font-technical text-[10px] text-[#929CA5]">
+      {formatLabel.toUpperCase()}
+    </span>
+  );
   const showCoral = variant === 'v02' || variant === 'p03';
   const showTranslucentPatch = variant === 'p03';
   const showSolidPatch = variant === 'v03' || variant === 'adopted';

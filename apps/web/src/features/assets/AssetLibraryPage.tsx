@@ -2,15 +2,19 @@ import React, { useMemo } from 'react';
 import { AppIcon, IconName } from '../../components/AppIcon';
 import { AssetShowcaseCard } from '../../components/AssetShowcaseCard';
 import { SlidingTabs } from '../../components/SlidingTabs';
+import { StudioSelect } from '../../components/StudioSelect';
 import { StudioAssetArtwork } from '../../components/StudioAssetArtwork';
 import { Asset, AssetStatus, AssetsFilterState, ScreenId } from '../../types';
 
+export type AssetLibraryEntry = Pick<Asset, 'id' | 'name' | 'displayTitle' | 'project' | 'sourceType' | 'status' | 'statusLabel' | 'version' | 'methodName' | 'dimensionsSummary' | 'targetScreen' | 'actionLabel'>;
 interface AssetLibraryPageProps {
-  assets: Asset[];
+  assets: AssetLibraryEntry[];
   filters: AssetsFilterState;
   onUpdateFilters: (patch: Partial<AssetsFilterState>) => void;
   onNavigate: (screen: ScreenId) => void;
   onSelectAssetAndNavigate: (assetId: string, screen: ScreenId) => void;
+  renderArtwork?: (asset: AssetLibraryEntry, compact?: boolean) => React.ReactNode;
+  connection?: { total: number; loading?: boolean; error?: React.ReactNode; pagination?: React.ReactNode; canImport: boolean; projectName?: string };
 }
 
 const STATUS_META: Record<AssetStatus, { icon: IconName; colorClass: string }> = {
@@ -30,6 +34,8 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
   onUpdateFilters,
   onNavigate,
   onSelectAssetAndNavigate,
+  renderArtwork,
+  connection,
 }) => {
   const { searchQuery, projectFilter, sourceFilter, statusFilter, viewMode } = filters;
 
@@ -90,16 +96,18 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
                 资产库
               </h1>
               <span className="font-caption text-[13px] text-[#929CA5] tabular-nums">
-                {filteredAssets.length} / {assets.length} 项模型资产
+                {connection ? `共 ${connection.total} 项模型资产 · 当前页 ${filteredAssets.length} 项` : `${filteredAssets.length} / ${assets.length} 项模型资产`}
               </span>
             </div>
             <p className="font-body text-[13.5px] text-[#929CA5]">
-              统一三分之四视角模型陈列；来源标签明确区分「合成验证」与「真实扫描」。
+              {connection ? `${connection.projectName ?? '当前项目'} · 原始文件只读保留，分析和修复生成独立版本。` : '统一三分之四视角模型陈列；来源标签明确区分「合成验证」与「真实扫描」。'}
             </p>
           </div>
 
           <button
             type="button"
+            disabled={connection?.canImport === false}
+            title={connection?.canImport === false ? '当前项目角色没有导入权限' : undefined}
             onClick={() => onNavigate('s05-1')}
             className="h-[40px] px-lg rounded-[6px] btn-primary-craft font-label text-[13px] font-medium inline-flex items-center gap-xs whitespace-nowrap shrink-0"
           >
@@ -120,16 +128,17 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
               />
               <input
                 type="search"
+                aria-label="搜索模型资产"
                 value={searchQuery}
                 onChange={(e) => onUpdateFilters({ searchQuery: e.target.value })}
-                placeholder="搜索名称、编号或方法..."
+                placeholder={connection ? '搜索资产名称或编号…' : '搜索名称、编号或方法...'}
                 className="h-[36px] w-[228px] pl-[34px] pr-sm bg-[#1A1D20] text-[#F0EEE9] placeholder:text-[#929CA5] border border-[#33393E] focus:border-[#EDB263] rounded-[6px] font-body text-[13px] focus:outline-none transition-colors"
               />
             </div>
 
             {/* Source Quick Filter Pills */}
             <div className="hidden md:inline-flex items-center gap-1 p-[3px] rounded-full bg-[#181B1D] border border-[#2B3136]">
-              {SOURCE_OPTIONS.map((opt) => {
+              {(connection ? ['全部来源', '真实扫描', '本地导入'] : SOURCE_OPTIONS).map((opt) => {
                 const active = sourceFilter === opt;
                 return (
                   <button
@@ -149,43 +158,22 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
             </div>
 
             <div className="relative">
-              <select
+              <StudioSelect
                 aria-label="筛选项目"
                 value={projectFilter}
-                onChange={(e) => onUpdateFilters({ projectFilter: e.target.value })}
+                onValueChange={value => onUpdateFilters({ projectFilter: value })}
+                options={projects.map(project => ({ value: project, label: project }))}
                 className="appearance-none h-[36px] pl-md pr-xl bg-[#1A1D20] text-[#F0EEE9] border border-[#33393E] focus:border-[#EDB263] rounded-[6px] font-label text-[12.5px] focus:outline-none cursor-pointer"
-              >
-                {projects.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-              <AppIcon
-                name="chevron_down"
-                size={14}
-                className="text-[#929CA5] absolute right-[10px] top-1/2 -translate-y-1/2 pointer-events-none"
               />
             </div>
 
             <div className="relative">
-              <select
+              <StudioSelect
                 aria-label="筛选阶段"
                 value={statusFilter}
-                onChange={(e) => onUpdateFilters({ statusFilter: e.target.value })}
+                onValueChange={value => onUpdateFilters({ statusFilter: value })}
+                options={['全部状态', '方案待确认', '待评审', '边界待确认', '已归档', '已驳回'].map(value => ({ value, label: value }))}
                 className="appearance-none h-[36px] pl-md pr-xl bg-[#1A1D20] text-[#F0EEE9] border border-[#33393E] focus:border-[#EDB263] rounded-[6px] font-label text-[12.5px] focus:outline-none cursor-pointer"
-              >
-                <option value="全部状态">全部状态</option>
-                <option value="方案待确认">方案待确认</option>
-                <option value="待评审">待评审</option>
-                <option value="边界待确认">边界待确认</option>
-                <option value="已归档">已归档</option>
-                <option value="已驳回">已驳回</option>
-              </select>
-              <AppIcon
-                name="chevron_down"
-                size={14}
-                className="text-[#929CA5] absolute right-[10px] top-1/2 -translate-y-1/2 pointer-events-none"
               />
             </div>
 
@@ -216,7 +204,7 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
         </div>
 
         {/* Asset Showcase Grid or Compact Row List */}
-        {filteredAssets.length === 0 ? (
+        {connection?.error ? connection.error : connection?.loading ? <div role="status" className="py-xxl text-center text-text-muted font-body">正在读取授权资产…</div> : filteredAssets.length === 0 ? (
           <div className="rounded-[10px] bg-[#1A1D20] border border-[#262B30] p-xxl flex flex-col items-center justify-center text-center gap-md">
             <AppIcon name="inventory_2" size={32} className="text-[#929CA5]" />
             <div className="flex flex-col gap-1">
@@ -240,6 +228,7 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
               <AssetShowcaseCard
                 key={asset.id}
                 asset={asset}
+                artwork={renderArtwork?.(asset)}
                 onSelectAssetAndNavigate={onSelectAssetAndNavigate}
               />
             ))}
@@ -269,14 +258,14 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
                       <td className="py-sm px-lg">
                         <div className="flex items-center gap-sm">
                           <div className="w-[42px] h-[34px] rounded-[6px] bg-[#141617] border border-[#2B3136] shrink-0 flex items-center justify-center overflow-hidden">
-                            <StudioAssetArtwork assetId={asset.id} variant="damaged" className="w-[40px] h-[30px]" />
+                            {renderArtwork?.(asset, true) ?? <StudioAssetArtwork assetId={asset.id} variant="damaged" className="w-[40px] h-[30px]" />}
                           </div>
                           <div className="flex flex-col">
                             <span className="font-label text-[13px] text-[#F0EEE9]">
                               {asset.name}
                             </span>
-                            <span className="font-technical text-[11px] text-[#929CA5]">
-                              {asset.id}
+                            <span className="font-technical text-[11px] text-[#929CA5]" title={asset.id}>
+                              {asset.id.length > 16 ? asset.id.slice(0, 12) : asset.id}
                             </span>
                           </div>
                         </div>
@@ -336,6 +325,7 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
             </table>
           </div>
         )}
+        {connection?.pagination}
       </div>
     </div>
   );

@@ -1,0 +1,435 @@
+/*
+ * Kin OS -> RE:FORM workspace.
+ * The landing page keeps its own original document and animation system.
+ * These rules only skin the real application. Geometry and result semantics
+ * retain their existing colours.
+ */
+@font-face {
+  font-family: "Kin Pixel Square";
+  src: url("/kin-theme/fonts/GeistPixel-Square.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root:has(.live-app, .live-login) {
+  --kin-bg: #121214;
+  --kin-panel: #18181a;
+  --kin-card: #242428;
+  --kin-control: #3c3c40;
+  --kin-glass: rgba(40, 40, 44, .68);
+  --kin-fill-1: rgba(252, 252, 252, .06);
+  --kin-fill-2: rgba(252, 252, 252, .1);
+  --kin-fill-3: rgba(252, 252, 252, .16);
+  --kin-rule: rgba(252, 252, 252, .14);
+  --kin-rule-quiet: rgba(252, 252, 252, .08);
+  --kin-ink: #fcfcfc;
+  --kin-secondary: #b4b4ba;
+  --kin-muted: #94949a;
+  --kin-yellow: #e2e626;
+  --kin-yellow-hover: #ecf04a;
+  --kin-lavender: #c8a9eb;
+  --kin-cyan: #7cf8fa;
+  --kin-radius-control: 10px;
+  --kin-radius-card: 20px;
+  --kin-radius-panel: 22px;
+  --kin-press: .97;
+  --kin-ease: cubic-bezier(.23, 1, .32, 1);
+  --kin-ease-expo: cubic-bezier(.16, 1, .3, 1);
+  --kin-lift: inset 0 1px 0 rgba(252, 252, 252, .04), 0 24px 60px -24px rgba(0, 0, 0, .65);
+  --color-primary: var(--kin-yellow);
+  --color-on-primary: var(--kin-bg);
+  --color-primary-hover: var(--kin-yellow-hover);
+  --color-primary-container: rgba(226, 230, 38, .1);
+  --color-background: var(--kin-bg);
+  --color-canvas: var(--kin-panel);
+  --color-surface: var(--kin-panel);
+  --color-surface-raised: var(--kin-card);
+  --color-surface-hover: #303034;
+  --color-border-subtle: var(--kin-rule);
+  --color-border-control: #5f5f66;
+  --color-text-primary: var(--kin-ink);
+  --color-text-secondary: var(--kin-secondary);
+  --color-text-muted: var(--kin-muted);
+  --font-display: "Helvetica Neue", Helvetica, Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-title: var(--font-display);
+  --font-heading: var(--font-display);
+  --font-body: var(--font-display);
+  --font-label: var(--font-display);
+  --font-caption: var(--font-display);
+  --font-technical: "Kin Pixel Square", "SFMono-Regular", Consolas, "PingFang SC", monospace;
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --ease-state-change: var(--kin-ease);
+  --ease-panel-expand: var(--kin-ease-expo);
+  color-scheme: dark;
+}
+
+html:has(.live-app, .live-login),
+body:has(.live-app, .live-login),
+:root:has(.live-app, .live-login) #root {
+  background: #121214;
+  color: #fcfcfc;
+}
+
+.live-app,
+.live-login {
+  background: var(--kin-bg);
+  color: var(--kin-ink);
+  font-family: var(--font-body);
+  letter-spacing: -.011em;
+  -webkit-font-smoothing: antialiased;
+}
+
+.live-app :where(h1, h2, h3) {
+  letter-spacing: -.025em;
+}
+
+.live-app :where(h1, h2, h3)[class~="font-semibold"],
+.live-app .live-page-heading h1,
+.live-login .live-login-form h1 {
+  font-weight: 500;
+}
+
+.live-app :where(.font-technical, .live-job-detail-json, .live-asset-format) {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .01em;
+}
+
+.live-app :focus-visible,
+.live-login :focus-visible {
+  outline: 2px solid var(--kin-cyan);
+  outline-offset: 3px;
+}
+
+/*
+ * Existing original-Demo components use explicit neutral utility tokens.
+ * Map that finite palette at the application boundary rather than changing
+ * business DOM, scene materials, or success/error/measurement colours.
+ */
+.live-app :where([class~="text-[#F0EEE9]"], [class~="text-[#E2E5E8]"]) { color: var(--kin-ink); }
+.live-app :where([class~="text-[#BBC0C5]"], [class~="text-[#D8DCE0]"]) { color: var(--kin-secondary); }
+.live-app :where([class~="text-[#929CA5]"], [class~="text-[#7E8892]"], [class~="text-[#69737C]"]) { color: var(--kin-muted); }
+.live-app :where([class~="text-[#EDB263]"], [class~="text-[#F6C481]"], [class~="text-[#DFB97C]"]) { color: var(--kin-yellow); }
+.live-app :where([class~="bg-[#141617]"], [class~="bg-[#131618]"], [class~="bg-[#111416]"]) { background-color: var(--kin-bg); }
+.live-app :where([class~="bg-[#171A1C]"], [class~="bg-[#15181A]"], [class~="bg-[#16191B]"], [class~="bg-[#191C1F]"], [class~="bg-[#181B1D]"]) { background-color: var(--kin-panel); }
+.live-app :where([class~="bg-[#1C1F21]"], [class~="bg-[#1A1D20]"], [class~="bg-[#1E2225]"]) { background-color: #202023; }
+.live-app :where([class~="bg-[#24282B]"], [class~="bg-[#272C31]"], [class~="bg-[#262B30]"]) { background-color: var(--kin-card); }
+.live-app :where([class~="bg-[#2C3135]"], [class~="bg-[#33393E]"]) { background-color: var(--kin-control); }
+.live-app :where([class~="bg-[#1C1F21]/90"], [class~="bg-[#1C1F21]/92"]) { background-color: rgba(24, 24, 26, .9); }
+.live-app :where([class~="bg-[#1C1F21]/70"], [class~="bg-[#22262A]/60"]) { background-color: rgba(36, 36, 40, .7); }
+.live-app :where([class~="bg-[#342B20]"], [class~="bg-[#2C241A]"], [class~="bg-[#2B251D]"]) { background-color: rgba(226, 230, 38, .1); }
+.live-app :where([class~="bg-[#342B20]/60"], [class~="bg-[#2E251A]/90"]) { background-color: rgba(226, 230, 38, .09); }
+.live-app :where([class~="bg-[#EDB263]"]) { background-color: var(--kin-yellow); }
+.live-app :where([class~="border-[#33393E]"], [class~="border-[#2B3136]"], [class~="border-[#262B30]"], [class~="border-[#2D3338]"], [class~="border-[#252A2E]"], [class~="border-[#363D43]"], [class~="border-[#2E343A]"], [class~="border-[#30363B]"], [class~="border-[#2C3237]"]) { border-color: var(--kin-rule-quiet); }
+.live-app :where([class~="border-[#3E464E]"], [class~="border-[#4A535C]"], [class~="border-[#69737C]"], [class~="border-[#444C54]"], [class~="border-[#434B53]"]) { border-color: var(--kin-rule); }
+.live-app :where([class~="border-[#EDB263]"]) { border-color: var(--kin-yellow); }
+.live-app :where([class~="border-[#EDB263]/35"], [class~="border-[#EDB263]/40"], [class~="border-[#EDB263]/45"], [class~="border-[#EDB263]/55"], [class~="border-[#EDB263]/60"]) { border-color: rgba(226, 230, 38, .35); }
+.live-app :where([class~="accent-[#EDB263]"]) { accent-color: var(--kin-yellow); }
+.live-app :where([class~="hover:bg-[#2C3135]"], [class~="hover:bg-[#22262A]/60"]):hover { background-color: var(--kin-fill-2); }
+.live-app :where([class~="hover:text-[#F0EEE9]"], [class~="hover:text-[#D8DCE0]"]):hover { color: var(--kin-ink); }
+.live-app :where([class~="hover:text-[#EDB263]"], [class~="hover:text-[#F6C481]"]):hover { color: var(--kin-yellow-hover); }
+.live-app :where([class~="focus:border-[#EDB263]"]):focus { border-color: var(--kin-cyan); }
+.live-app .group:hover :where([class~="group-hover:text-[#EDB263]"]) { color: var(--kin-yellow); }
+
+/* Reused overview, task, resource and analysis cards retain their own layout. */
+.live-app :where(
+  [class~="rounded-[10px]"][class~="bg-[#1A1D20]"],
+  [class~="rounded-[10px]"][class~="bg-[#16191B]"],
+  [class~="rounded-[10px]"][class~="bg-[#1C1F21]"]
+) {
+  border-radius: var(--kin-radius-card);
+  border-color: var(--kin-rule-quiet);
+  background-color: rgba(36, 36, 40, .8);
+  box-shadow: inset 0 1px 0 rgba(252, 252, 252, .025);
+}
+.live-app :where(
+  [class~="rounded-[8px]"][class~="bg-[#171A1C]"],
+  [class~="rounded-[8px]"][class~="bg-[#16191B]"],
+  [class~="rounded-[8px]"][class~="bg-[#1A1D20]"],
+  [class~="rounded-[8px]"][class~="bg-[#24282B]"]
+) { border-radius: 14px; border-color: var(--kin-rule-quiet); background-color: var(--kin-fill-1); }
+.live-app :where(button, a)[class~="bg-[#24282B]"][class~="rounded-[6px]"] {
+  border-color: transparent;
+  border-radius: var(--kin-radius-control);
+  background-color: var(--kin-fill-2);
+  transition: transform 160ms var(--kin-ease), background-color 240ms var(--kin-ease);
+}
+.live-app :where(button, a)[class~="bg-[#24282B]"][class~="rounded-[6px]"]:hover:not(:disabled) { background-color: var(--kin-fill-3); }
+.live-app :where(button, a)[class~="bg-[#24282B]"][class~="rounded-[6px]"]:active:not(:disabled) { transform: scale(var(--kin-press)); }
+.live-app :where(span)[class~="rounded-full"][class*="px-"] {
+  border-radius: 8px;
+}
+.live-app :where(button)[class~="rounded-full"][class*="px-"] {
+  border-radius: 9px;
+}
+
+/* Actions use the same flat yellow surface and 160ms press as the homepage. */
+.live-app .btn-primary-craft,
+.live-app .live-btn,
+.live-login .live-btn {
+  border-color: transparent;
+  border-radius: var(--kin-radius-control);
+  background: var(--kin-yellow);
+  color: var(--kin-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14);
+  font-weight: 500;
+  letter-spacing: -.011em;
+  transition: transform 160ms var(--kin-ease), background-color 240ms var(--kin-ease), box-shadow 240ms var(--kin-ease);
+}
+
+.live-app .btn-primary-craft:hover:not(:disabled),
+.live-app .live-btn:hover:not(:disabled),
+.live-login .live-btn:hover:not(:disabled) { background: var(--kin-yellow-hover); }
+.live-app .btn-primary-craft:active:not(:disabled),
+.live-app .live-btn:active:not(:disabled),
+.live-login .live-btn:active:not(:disabled) { transform: scale(var(--kin-press)); }
+
+.live-app .live-btn.secondary,
+.live-login .live-btn.secondary,
+.live-app .kin-button-secondary {
+  background: var(--kin-fill-2);
+  color: var(--kin-ink);
+  border-color: transparent;
+  border-radius: var(--kin-radius-control);
+  box-shadow: inset 0 1px 0 rgba(252, 252, 252, .025);
+}
+
+.live-app .live-btn.secondary:hover:not(:disabled),
+.live-app .kin-button-secondary:hover:not(:disabled) { background: var(--kin-fill-3); }
+.live-app .live-btn.quiet { background: transparent; color: var(--kin-secondary); box-shadow: none; }
+.live-app .live-btn.quiet:hover:not(:disabled) { background: var(--kin-fill-1); }
+.live-app .live-btn.danger { background: rgba(242, 143, 133, .1); color: var(--color-error); border-color: rgba(242, 143, 133, .24); box-shadow: none; }
+.live-app .live-btn.danger:hover:not(:disabled) { background: rgba(242, 143, 133, .17); }
+.live-app .live-text-button,
+.live-app .live-inline-link,
+.live-app .live-eyebrow { color: var(--kin-yellow) !important; }
+.live-app .live-text-button { border-radius: 6px; }
+.live-app .live-text-button:hover { background: rgba(226, 230, 38, .08); }
+.live-app .live-text-button.danger { color: var(--color-error) !important; }
+.live-app .live-icon { border-radius: 10px; color: var(--kin-secondary); }
+.live-app .live-icon:hover { background: var(--kin-fill-2); border-color: transparent; color: var(--kin-ink); }
+.live-app .live-icon[aria-pressed="true"] { background: rgba(226, 230, 38, .1); color: var(--kin-yellow); border-color: rgba(226, 230, 38, .2); }
+
+/* Kin panels are quiet translucent layers; the 3D canvas remains the anchor. */
+.live-app .floating-panel-craft,
+.live-app .live-agent-panel,
+.live-app .live-menu,
+.live-app .live-toast {
+  border-color: var(--kin-rule);
+  border-radius: var(--kin-radius-panel);
+  background: var(--kin-glass);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: var(--kin-lift);
+}
+
+.live-app .studio-agent-aside,
+.live-app .live-agent-panel { --spotlight-rgb: 200, 169, 235; }
+.live-app .studio-agent-aside > :last-child { background: rgba(24, 24, 26, .78); }
+.live-app .dock-surface-craft,
+.live-app .live-dock {
+  background: rgba(40, 40, 44, .7);
+  border-color: var(--kin-rule);
+  border-radius: 16px;
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: var(--kin-lift);
+}
+
+.live-app .kin-asset-card {
+  --spotlight-rgb: 200, 169, 235;
+  border-radius: var(--kin-radius-card);
+  border-color: var(--kin-rule-quiet);
+  background: var(--kin-card);
+  box-shadow: inset 0 1px 0 rgba(252, 252, 252, .025);
+}
+
+.live-app .kin-asset-card:hover {
+  border-color: rgba(200, 169, 235, .26);
+  box-shadow: var(--kin-lift);
+}
+.live-app .kin-asset-artwork { background: #18181a; }
+.live-app .kin-card-footer { background: #242428; }
+.live-app .kin-asset-card h2 { font-weight: 500; letter-spacing: -.015em; }
+.live-app .kin-status-chip,
+.live-app .kin-source-chip,
+.live-app .kin-version-chip,
+.live-app .live-tag {
+  border-radius: 8px;
+  border-color: transparent;
+  background: var(--kin-fill-1);
+}
+.live-app .kin-version-chip { color: var(--kin-secondary); background: rgba(18, 18, 20, .64); }
+.live-app .kin-source-chip { background: rgba(252, 252, 252, .08); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.live-app .kin-status-chip { background: rgba(252, 252, 252, .06); padding: 4px 8px; }
+.live-app .live-tag { color: var(--kin-secondary); padding: 4px 8px; }
+.live-app .live-status { padding: 3px 7px; border-radius: 7px; background: var(--kin-fill-1); }
+.live-app .live-notice { border-radius: 12px; }
+
+/* Internal page groups keep their existing density and business hierarchy. */
+.live-app .live-page { padding-top: 32px; }
+.live-app .live-field { color: var(--kin-secondary); }
+.live-app .live-muted,
+.live-app .live-page-heading p,
+.live-app .live-table th,
+.live-app .live-table .live-row-subtitle,
+.live-app .live-field small,
+.live-app .live-pagination { color: var(--kin-muted); }
+.live-app .live-table-wrap { border-color: var(--kin-rule); }
+.live-app .live-table td { border-color: var(--kin-rule-quiet); color: var(--kin-secondary); }
+.live-app .live-table tr:hover td { background: var(--kin-fill-1); }
+.live-app .live-table .live-row-title,
+.live-app .live-table td:first-child { color: var(--kin-ink); }
+.live-app .live-project-list,
+.live-app .live-project-row,
+.live-app .live-section,
+.live-app .live-settings-section,
+.live-app .live-resource-line,
+.live-app .live-pagination,
+.live-app .live-form-actions { border-color: var(--kin-rule-quiet); }
+.live-app .live-project-row { border-radius: 14px; padding-left: 12px; padding-right: 12px; }
+.live-app .live-project-row:hover { background: var(--kin-fill-1); }
+.live-app .live-file-drop { background: var(--kin-fill-1); border-color: rgba(252, 252, 252, .24); border-radius: var(--kin-radius-card); }
+.live-app .live-file-drop.dragging { border-color: var(--kin-yellow); background: rgba(226, 230, 38, .06); }
+.live-app .live-menu button:hover,
+.live-app .live-menu a:hover { background: var(--kin-fill-2); }
+.live-app .live-avatar { background: var(--kin-fill-2); color: var(--kin-yellow); }
+.live-app .live-job-detail-json { background: var(--kin-bg); color: var(--kin-secondary); border-radius: 10px; }
+.live-app .live-version.selected { background: rgba(226, 230, 38, .08); color: var(--kin-yellow); border-color: rgba(226, 230, 38, .4); }
+.live-app .live-boundary-option.selected { background: rgba(226, 230, 38, .06); border-color: rgba(226, 230, 38, .3); }
+.live-app .live-plan-method { color: var(--kin-yellow); }
+.live-app .live-plan-text,
+.live-app .live-plan-list,
+.live-app .live-resource-line { color: var(--kin-secondary); }
+.live-app .live-agent-tabs { border-radius: 12px; background: var(--kin-fill-1); }
+.live-app .live-agent-tabs button { border-radius: 9px; color: var(--kin-muted); }
+.live-app .live-agent-tabs button.selected { background: var(--kin-fill-2); color: var(--kin-ink); }
+
+/* Real forms, native dialogs and custom select portals share the same material. */
+.live-app .live-field :where(input, textarea),
+.live-login .live-field :where(input, textarea),
+.live-app .live-search input,
+.live-app :where(input, textarea)[class~="bg-[#141617]"] {
+  background: var(--kin-fill-1);
+  border-color: var(--kin-rule);
+  border-radius: var(--kin-radius-control);
+  color: var(--kin-ink);
+  transition: border-color 240ms var(--kin-ease), background-color 240ms var(--kin-ease), box-shadow 240ms var(--kin-ease);
+}
+.live-app .live-field :where(input, textarea):focus,
+.live-login .live-field :where(input, textarea):focus,
+.live-app .live-search input:focus,
+.live-app :where(input, textarea)[class~="bg-[#141617]"]:focus {
+  border-color: rgba(124, 248, 250, .6);
+  box-shadow: 0 0 0 3px rgba(124, 248, 250, .06);
+}
+.live-app .live-checkbox input,
+.live-app input[type="checkbox"],
+.live-app input[type="radio"] { accent-color: var(--kin-yellow); }
+.live-login .live-login-side { background: var(--kin-bg); }
+.live-app.kin-auth-overlay { position: relative; z-index: 30; height: 0; min-height: 0; overflow: visible; background: transparent; }
+.live-app.kin-auth-overlay dialog::backdrop { background: rgba(0, 0, 0, .32); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.kin-signin-form input:focus-visible { outline: none; }
+.kin-auth-overlay .live-dialog { max-width: 420px; }
+.kin-auth-overlay .live-dialog > header { padding: 20px 24px; }
+.kin-auth-overlay .live-dialog-content { padding: 24px; }
+.kin-signin-intro { margin: 8px 0 24px; color: var(--kin-secondary); font-size: 13px; }
+.kin-signin-form .live-field { margin-bottom: 18px; }
+.kin-signin-help { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--kin-rule-quiet); font-size: 12px; color: var(--kin-muted); }
+@media (max-width: 480px), (max-height: 600px) {
+  .kin-auth-overlay .live-dialog > header { padding: 16px 20px; }
+  .kin-auth-overlay .live-dialog-content { padding: 20px; }
+}
+.live-login .live-login-wordmark { color: var(--kin-ink); font-family: var(--font-technical); letter-spacing: -.025em; }
+.live-login .live-login-wordmark span { font-family: var(--font-body); color: var(--kin-muted); }
+.live-login .live-login-intro,
+.live-login .live-login-help,
+.live-login .live-login-side > footer { color: var(--kin-muted); }
+.live-login .live-login-help { border-color: var(--kin-rule); }
+
+.live-app dialog,
+.live-app .live-dialog,
+.live-app [role="dialog"] > [class~="bg-[#1E2225]"] {
+  border-radius: var(--kin-radius-panel);
+  background: #202023;
+  border-color: var(--kin-rule);
+  box-shadow: var(--kin-lift), 0 24px 64px rgba(0, 0, 0, .4);
+  color: var(--kin-ink);
+}
+.live-app dialog::backdrop { background: rgba(0, 0, 0, .62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.live-app .live-dialog > header,
+.live-app dialog > header { border-color: var(--kin-rule-quiet); }
+
+:root:has(.live-app, .live-login) .studio-select-trigger {
+  background: var(--kin-fill-1);
+  border-color: var(--kin-rule);
+  border-radius: var(--kin-radius-control);
+  color: var(--kin-ink);
+  font-family: var(--font-body);
+}
+:root:has(.live-app, .live-login) .studio-select-trigger:hover:not(:disabled) { background: var(--kin-fill-2); border-color: rgba(252, 252, 252, .24); }
+:root:has(.live-app, .live-login) .studio-select-trigger:is([data-state="open"], :focus-visible) { border-color: rgba(124, 248, 250, .6); box-shadow: 0 0 0 3px rgba(124, 248, 250, .06); }
+:root:has(.live-app, .live-login) .studio-select-trigger[aria-invalid="true"] { border-color: var(--color-error); }
+:root:has(.live-app, .live-login) .studio-select-value.is-placeholder,
+:root:has(.live-app, .live-login) .studio-select-chevron { color: var(--kin-muted); }
+:root:has(.live-app, .live-login) .studio-select-trigger[data-state="open"] .studio-select-chevron { color: var(--kin-cyan); }
+:root:has(.live-app, .live-login) .studio-select-panel {
+  background: rgba(36, 36, 40, .94);
+  border-color: var(--kin-rule);
+  border-radius: 14px;
+  padding: 6px;
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: var(--kin-lift), 0 14px 40px rgba(0, 0, 0, .36);
+  color: var(--kin-ink);
+}
+:root:has(.live-app, .live-login) .studio-select-option { border-radius: 8px; }
+:root:has(.live-app, .live-login) .studio-select-option.is-active { background: var(--kin-fill-2); }
+:root:has(.live-app, .live-login) .studio-select-option.is-selected { color: var(--kin-yellow); background: rgba(226, 230, 38, .08); }
+:root:has(.live-app, .live-login) .studio-select-option.is-selected.is-active { background: rgba(226, 230, 38, .14); }
+:root:has(.live-app, .live-login) .studio-select-option[aria-disabled="true"] { color: #727278; background: transparent; }
+:root:has(.live-app, .live-login) .studio-select-check { color: var(--kin-yellow); }
+:root:has(.live-app, .live-login) .studio-select-search { border-color: var(--kin-rule); color: var(--kin-muted); }
+:root:has(.live-app, .live-login) .studio-select-empty { color: var(--kin-muted); }
+
+/* Segmented controls use Kin's compact inset rectangle, retaining the spring. */
+.live-app .studio-tabs { border-radius: 12px; background: var(--kin-fill-1); border-color: transparent; box-shadow: none; }
+.live-app .studio-tabs > [role="tab"] { border-radius: 9px; }
+.live-app .studio-tab-indicator { border-radius: 9px; background: var(--kin-fill-2); border-color: transparent; box-shadow: inset 0 1px 0 rgba(252, 252, 252, .035); }
+.live-app .studio-tab-hover { border-radius: 9px; background: var(--kin-fill-1); }
+.live-app .studio-tab-dot { background: var(--kin-yellow); }
+
+/* Never recolour scene geometry keys when migrating action accents. */
+.live-app .kin-geometry-key :where([class~="text-[#EDB263]"]) { color: #edb263; }
+.live-app .kin-geometry-key :where([class~="bg-[#EDB263]"]) { background-color: #edb263; }
+
+@supports (corner-shape: squircle) {
+  .live-app :where(.kin-asset-card, .floating-panel-craft, .live-dialog, .live-toast, .live-menu, .dock-surface-craft),
+  .live-app [role="dialog"] > [class~="bg-[#1E2225]"],
+  .live-app dialog,
+  :root:has(.live-app, .live-login) :where(.studio-select-panel, .studio-select-trigger),
+  .live-app :where(.btn-primary-craft, .kin-button-secondary, .live-btn),
+  .live-login .live-btn { corner-shape: squircle; }
+}
+
+@media (max-width: 767px) {
+  .live-app .live-page { padding-top: 24px; }
+  .live-app .kin-asset-card { border-radius: 16px; }
+  .live-app .floating-panel-craft { border-radius: 18px; }
+  .live-app .live-tag { max-width: 100%; }
+  :root:has(.live-app, .live-login) .studio-select-panel { max-width: calc(100vw - 24px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-app .btn-primary-craft,
+  .live-app .live-btn,
+  .live-login .live-btn,
+  .live-app .kin-button-secondary,
+  .live-app .kin-asset-card { transition: none; }
+  .live-app .btn-primary-craft:active:not(:disabled),
+  .live-app .live-btn:active:not(:disabled),
+  .live-login .live-btn:active:not(:disabled) { transform: none; }
+}
