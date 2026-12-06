@@ -166,6 +166,41 @@ body:has(.live-app, .live-login),
   border-radius: 9px;
 }
 
+/*
+ * Edge-to-edge row highlights must stay inside the card silhouette, including
+ * during colour transitions. Keep direct-row keyboard focus inside that clip;
+ * inset action buttons retain their normal external focus outline.
+ */
+.live-app .kin-row-list {
+  overflow: clip;
+}
+.live-app .kin-row-list > :first-child {
+  border-start-start-radius: calc(var(--kin-radius-card) - 1px);
+  border-start-end-radius: calc(var(--kin-radius-card) - 1px);
+}
+.live-app .kin-row-list > :last-child {
+  border-end-start-radius: calc(var(--kin-radius-card) - 1px);
+  border-end-end-radius: calc(var(--kin-radius-card) - 1px);
+}
+.live-app .kin-row-list > :focus-visible {
+  outline: 2px solid var(--kin-cyan);
+  outline-offset: -3px;
+}
+
+/* A 3px inset plus the 1px track border gives concentric 14px / 10px corners. */
+.live-app .kin-source-filter {
+  border-radius: calc(var(--kin-radius-control) + 4px);
+}
+.live-app .kin-source-filter > button[class~="rounded-full"] {
+  border-radius: var(--kin-radius-control);
+}
+.live-app .kin-source-filter > button:focus-visible {
+  outline-offset: 0;
+}
+.live-app input[class~="bg-[#1A1D20]"][class~="rounded-[6px]"] {
+  border-radius: var(--kin-radius-control);
+}
+
 /* Actions use the same flat yellow surface and 160ms press as the homepage. */
 .live-app .btn-primary-craft,
 .live-app .live-btn,
@@ -251,8 +286,19 @@ body:has(.live-app, .live-login),
   border-color: rgba(200, 169, 235, .26);
   box-shadow: var(--kin-lift);
 }
-.live-app .kin-asset-artwork { background: #18181a; }
-.live-app .kin-card-footer { background: #242428; }
+.live-app .kin-asset-card > [aria-hidden="true"] {
+  border-radius: inherit;
+}
+.live-app .kin-asset-artwork {
+  background: #18181a;
+  border-start-start-radius: calc(var(--kin-radius-card) - 1px);
+  border-start-end-radius: calc(var(--kin-radius-card) - 1px);
+}
+.live-app .kin-card-footer {
+  background: #242428;
+  border-end-start-radius: calc(var(--kin-radius-card) - 1px);
+  border-end-end-radius: calc(var(--kin-radius-card) - 1px);
+}
 .live-app .kin-asset-card h2 { font-weight: 500; letter-spacing: -.015em; }
 .live-app .kin-status-chip,
 .live-app .kin-source-chip,
@@ -333,14 +379,19 @@ body:has(.live-app, .live-login),
 .live-app.kin-auth-overlay { position: relative; z-index: 30; height: 0; min-height: 0; overflow: visible; background: transparent; }
 .live-app.kin-auth-overlay dialog::backdrop { background: rgba(0, 0, 0, .32); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .kin-signin-form input:focus-visible { outline: none; }
-.kin-auth-overlay .live-dialog { max-width: 420px; }
-.kin-auth-overlay .live-dialog > header { padding: 20px 24px; }
+.live-app.kin-auth-overlay .live-dialog { max-width: 420px; border: 0; box-shadow: 0 24px 72px rgba(0, 0, 0, .4); }
+.live-app.kin-auth-overlay .live-dialog > header { padding: 20px 24px; border-bottom: 0; }
 .kin-auth-overlay .live-dialog-content { padding: 24px; }
+.kin-signin-greeting { display: block; color: var(--kin-ink); font-size: 18px; font-weight: 500; }
+.kin-signin-brand { display: flex; align-items: center; gap: 10px; }
+.kin-signin-brand img { display: block; flex: 0 0 32px; }
 .kin-signin-intro { margin: 8px 0 24px; color: var(--kin-secondary); font-size: 13px; }
 .kin-signin-form .live-field { margin-bottom: 18px; }
-.kin-signin-help { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--kin-rule-quiet); font-size: 12px; color: var(--kin-muted); }
+.live-app .kin-signin-form .live-field input { border: 0; box-shadow: none; }
+.live-app .kin-signin-form .live-field input:focus { background: var(--kin-fill-2); box-shadow: none; }
+.kin-signin-form .live-field:focus-within { color: var(--kin-ink); }
 @media (max-width: 480px), (max-height: 600px) {
-  .kin-auth-overlay .live-dialog > header { padding: 16px 20px; }
+  .live-app.kin-auth-overlay .live-dialog > header { padding: 16px 20px; }
   .kin-auth-overlay .live-dialog-content { padding: 20px; }
 }
 .live-login .live-login-wordmark { color: var(--kin-ink); font-family: var(--font-technical); letter-spacing: -.025em; }
@@ -413,6 +464,11 @@ body:has(.live-app, .live-login),
   :root:has(.live-app, .live-login) :where(.studio-select-panel, .studio-select-trigger),
   .live-app :where(.btn-primary-craft, .kin-button-secondary, .live-btn),
   .live-login .live-btn { corner-shape: squircle; }
+
+  /* Child paint layers follow the same curve as their clipped parent. */
+  .live-app .kin-asset-card > :where(.kin-asset-artwork, .kin-card-footer, [aria-hidden="true"]) {
+    corner-shape: inherit;
+  }
 }
 
 @media (max-width: 767px) {

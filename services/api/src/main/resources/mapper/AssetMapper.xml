@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.asset.mapper.AssetMapper">
+    <select id="findVisibleAsset" resultType="java.util.LinkedHashMap">
+        SELECT * FROM assets
+        WHERE id=#{id} AND deleted=false
+    </select>
+
+    <select id="countAssets" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM assets
+        WHERE project_id=#{projectId} AND deleted=false AND name LIKE #{namePattern} ESCAPE '!'
+    </select>
+
+    <select id="findAssetsPage" resultType="java.util.LinkedHashMap">
+        SELECT * FROM assets
+        WHERE project_id=#{projectId} AND deleted=false AND name LIKE #{namePattern} ESCAPE '!'
+        ORDER BY created_at DESC,id LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <update id="updateCurrentSource">
+        UPDATE assets SET current_version_id=#{currentVersionId},units=#{units},up_axis=#{upAxis},status='ANALYZING',updated_at=#{updatedAt}
+        WHERE id=#{id}
+    </update>
+
+    <update id="renameAsset">
+        UPDATE assets SET name=#{name},updated_at=#{updatedAt}
+        WHERE id=#{id}
+    </update>
+
+    <update id="markAssetDeleted">
+        UPDATE assets SET deleted=true,updated_at=#{updatedAt}
+        WHERE id=#{id}
+    </update>
+
+    <update id="markAnalyzing">
+        UPDATE assets SET status='ANALYZING',updated_at=#{updatedAt}
+        WHERE id=#{id}
+    </update>
+
+    <update id="markRepairing">
+        UPDATE assets SET status='REPAIRING',updated_at=#{updatedAt}
+        WHERE id=#{id}
+    </update>
+
+    <select id="lockAssetIdentity" resultType="java.util.LinkedHashMap">
+        SELECT id FROM assets
+        WHERE id=#{id} FOR UPDATE
+    </select>
+
+    <select id="lockCurrentAsset" resultType="java.util.LinkedHashMap">
+        SELECT * FROM assets
+        WHERE id=#{id} AND deleted=false FOR UPDATE
+    </select>
+
+    <update id="adoptCanonicalVersion">
+        UPDATE assets SET current_version_id=#{currentVersionId},status='READY',updated_at=#{updatedAt}
+        WHERE id=#{id}
+    </update>
+
+    <update id="markAwaitingReview">
+        UPDATE assets SET status='AWAITING_REVIEW',updated_at=#{updatedAt}
+        WHERE id=#{id}
+    </update>
+
+    <update id="failCurrentAsset">
+        UPDATE assets SET status=#{status},updated_at=#{updatedAt}
+        WHERE id=#{id} AND current_version_id=#{currentVersionId}
+    </update>
+
+    <update id="adoptCandidate">
+        UPDATE assets SET adopted_version_id=#{adoptedVersionId},status='ARCHIVED',updated_at=#{updatedAt}
+        WHERE id=#{id}
+    </update>
+
+    <update id="markReady">
+        UPDATE assets SET status='READY',updated_at=#{updatedAt}
+        WHERE id=#{id}
+    </update>
+
+    <select id="findAssetProject" resultType="java.util.LinkedHashMap">
+        SELECT project_id FROM assets
+        WHERE id=#{id} AND deleted=false
+    </select>
+
+    <select id="lockVisibleAsset" resultType="java.util.LinkedHashMap">
+        SELECT * FROM assets
+        WHERE id=#{id} AND deleted=false FOR UPDATE
+    </select>
+
+    <select id="findAssetRow" resultType="java.util.LinkedHashMap">
+        SELECT * FROM assets
+        WHERE id=#{id}
+    </select>
+</mapper>

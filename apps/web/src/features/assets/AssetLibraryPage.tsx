@@ -137,13 +137,14 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
             </div>
 
             {/* Source Quick Filter Pills */}
-            <div className="hidden md:inline-flex items-center gap-1 p-[3px] rounded-full bg-[#181B1D] border border-[#2B3136]">
+            <div role="group" aria-label="筛选资产来源" className="kin-source-filter hidden md:inline-flex items-center gap-1 p-[3px] rounded-full bg-[#181B1D] border border-[#2B3136]">
               {(connection ? ['全部来源', '真实扫描', '本地导入'] : SOURCE_OPTIONS).map((opt) => {
                 const active = sourceFilter === opt;
                 return (
                   <button
                     key={opt}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => onUpdateFilters({ sourceFilter: opt })}
                     className={`h-[28px] px-sm rounded-full font-caption text-[12px] transition-colors ${
                       active

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.task.mapper.WorkerNodeMapper">
+    <update id="touchTaskWorker">
+        UPDATE worker_nodes SET last_seen=#{lastSeen}
+        WHERE worker_id=(SELECT worker_id FROM task_runs
+        WHERE id=#{id})
+    </update>
+
+    <update id="updateWorker">
+        UPDATE worker_nodes SET capabilities=#{capabilities},last_seen=#{lastSeen}
+        WHERE worker_id=#{workerId}
+    </update>
+
+    <update id="updateWorkerAfterConflict">
+        UPDATE worker_nodes SET capabilities=#{capabilities},last_seen=#{lastSeen}
+        WHERE worker_id=#{workerId}
+    </update>
+</mapper>

@@ -77,7 +77,19 @@ export interface AssetRecord {
   upAxis: 'Y' | 'Z'; currentVersionId: string; sourceType?: string; createdAt?: string;
   versions?: AssetVersion[]; plans?: RepairPlan[]; tasks?: Job[]; decisions?: Decision[];
 }
-export interface ArchiveRecord { id: string; projectId: string; assetId: string; assetName?: string; candidateVersionId?: string; versionId?: string; createdAt: string; adoptedBy?: string; createdBy?: string; manifest?: Record<string, unknown>; }
+export interface ArchiveRecord { id: string; projectId: string; assetId: string; assetName?: string; candidateVersionId?: string; versionId?: string; createdAt: string; adoptedBy?: string; createdBy?: string; manifest?: Record<string, unknown>; evidenceStatus?: import('../../domain/archiveEvidence').EvidenceStatus; }
+export interface ArchiveEvidence {
+  archiveId: string; status: import('../../domain/archiveEvidence').EvidenceStatus; enabled: boolean; canRetry: boolean;
+  evidenceHash?: string; sourceHash?: string; resultHash?: string; archiveKey?: string; assetKey?: string;
+  chainId?: number | string; groupId?: number | string; contractAddress?: string; recorder?: string;
+  transactionHash?: string; blockNumber?: number | string; recordedAt?: string; verifiedAt?: string;
+  attempts?: number; nextAttemptAt?: string; errorCode?: string; errorMessage?: string;
+}
+export interface ArchiveEvidenceVerification {
+  chainStatus: 'MATCH' | 'NOT_FOUND' | 'MISMATCH' | 'UNAVAILABLE';
+  filesStatus: 'MATCH' | 'MISMATCH' | 'UNAVAILABLE' | 'FORBIDDEN';
+  checkedFiles?: number; message: string; checkedAt: string;
+}
 export interface ArchiveExportInfo { archiveId: string; fileCount: number; totalBytes: number; maxBytes: number; maxFiles: number; includesReferenceImages: boolean; snapshotOnly: true; format: 'zip'; requiredCategories?: import('../../domain/downloadPolicy').DownloadCategory[]; }
 export interface AuditRecord { id: string; actor: string; actionName: string; resourceId: string; createdAt: string; projectId?: string; }
 export interface Route { page: PageName; projectId: string; assetId: string; }

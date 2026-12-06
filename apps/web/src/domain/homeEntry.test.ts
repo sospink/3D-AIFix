@@ -29,8 +29,18 @@ test('home and business destinations stay distinct; retired demo links return ho
 });
 test('project copy preserves original home structure, animation data and CTA destinations', () => {
   const adapted = readFileSync(join(shipped, 'index.html'), 'utf8');
-  // Authorized change: remove the header clock/status and their two rules.
-  assert.equal(sha(homeStructure(adapted)), '141877346f87809fe40b8f0f27c5266a1d78f866188b7dada7aa993904fae160');
+  // Undo only the specifically authorized brand slots before checking the
+  // original structure. Links, animation data and every other node remain frozen.
+  const originalBrandSlots = adapted
+    .replace(`  <link rel="icon" href="/favicon.ico?v=reform-cube-1" sizes="16x16 32x32 48x48">
+  <link rel="icon" href="/brand/favicon.svg?v=reform-cube-1" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=reform-cube-1" sizes="180x180">
+  <link rel="manifest" href="/site.webmanifest">`, '  <link rel="icon" href="favicon.svg" type="image/svg+xml">')
+    .replace('<img class="brand-mark" src="/brand/reform-mark.svg" width="30" height="30" alt="" aria-hidden="true">',
+      '<span class="mark" aria-hidden="true">' + '<i></i>'.repeat(9) + '</span>')
+    .replace('<img class="hero__brand" src="/brand/reform-logo.svg" width="148" height="29" alt="RE:FORM · 物品三维数字修复">',
+      '<span>RE:FORM · 物品三维数字修复</span>');
+  assert.equal(sha(homeStructure(originalBrandSlots)), '141877346f87809fe40b8f0f27c5266a1d78f866188b7dada7aa993904fae160');
   assert.match(adapted, /href="\/\?page=workspace" target="_top" data-sq>进入工作区/);
   assert.match(adapted, /href="\/\?page=import" target="_top" data-sq>导入模型/);
   assert.match(adapted, /RE:FORM · AI 三维数字修复/);
@@ -40,12 +50,12 @@ test('project copy preserves original home structure, animation data and CTA des
   assert.equal((adapted.match(/<section\b/g) ?? []).length, 4);
   assert.match(adapted, /<script type="module" src="main.js"><\/script>/);
 });
-test('original styles and animation logic stay unchanged apart from localized display strings', () => {
+test('original styles and animation logic stay unchanged apart from authorized brand slots and display strings', () => {
   const hashes: Record<string, string> = {
     'tokens.css': 'd1f0968d3df22e4da12849b7ea085f819d1b594cbe561be51b40db84fefc603c',
     'style.css': 'f2a433452c59237ce77d792b609e680b9af4dde3eb13f6cb4a930e4e250b80d2',
     'main.js': '4acc5b7465d513ae7050ce778541f79f2894ce60db2a63131810a3a38b13ba1c',
-    'favicon.svg': 'e771b0d271c9e32bf7d96c495eadaaf4e983289927e0afaab12cc9bda705a4eb',
+    'favicon.svg': 'b65aa67629602e65c27282feed604a7902d1936416494a7c563ff0143a00facb',
     'lib/cloud.js': '5b43df4fc8c68b7e4ddac3d2f8aad22992c0cdc8d6749a1527da90393508961c',
     'lib/cursor.js': 'f403157113334da8785d3308310bb7aec273d114bc256d643234e9964b43d9d3',
     'lib/frame.js': '02ec681a2994af7335f8310ce3ef95ee0f21c4cb7c712396d4c8ada88149608c',
@@ -64,11 +74,19 @@ test('original styles and animation logic stay unchanged apart from localized di
       .replace('描述缺损、修复目标与保留要求…', 'Ask Kin anything…')
       .replace("label === '当前'", "label === 'Now'");
     const normalized = name === 'lib/header.js' ? content.replace('  if (!clock) return { element, dispose() {} };\n', '')
-      : name === 'style.css' ? content.replace('.hd__nav { display: flex; gap: var(--s16); margin-left: var(--s16); }', '.hd__nav { display: flex; gap: var(--s16); }') : content;
+      : name === 'style.css' ? content
+        .replace('.brand-mark { display: block; width: calc(var(--u) * 30); height: calc(var(--u) * 30); object-fit: contain; }',
+          `.mark { display: grid; grid-template-columns: repeat(3, calc(var(--u) * 4)); gap: calc(var(--u) * 3); }
+.mark i { width: calc(var(--u) * 4); height: calc(var(--u) * 4); background: var(--ink-3); }
+.mark i:nth-child(even) { background: var(--ink-2); }
+.mark i:nth-child(5) { background: var(--ink-1); }`)
+        .replace('.hero__brand { display: block; width: 148px; height: auto; flex: 0 0 auto; }\n', '')
+        .replace('.hd__nav { display: flex; gap: var(--s16); margin-left: var(--s16); }', '.hd__nav { display: flex; gap: var(--s16); }') : content;
     assert.equal(sha(normalized), hash, name);
   }
   assert.equal(readdirSync(shipped).includes('output'), false);
   assert.equal(readdirSync(shipped).includes('node_modules'), false);
+  assert.equal(readFileSync(join(shipped, 'favicon.svg'), 'utf8'), readFileSync(join(web, 'public/brand/favicon.svg'), 'utf8'));
 });
 test('a clock-free original header starts no timer or visibility listener', () => {
   const element = { querySelector: () => null };

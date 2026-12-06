@@ -38,11 +38,24 @@ management:
       probes:
         enabled: true
 mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
   configuration:
     map-underscore-to-camel-case: true
+    call-setters-on-nulls: true
+    return-instance-for-empty-row: true
+    jdbc-type-for-null: 'NULL'
+    local-cache-scope: STATEMENT
+    cache-enabled: false
   global-config:
     banner: false
 app:
+  blockchain:
+    enabled: ${BLOCKCHAIN_ENABLED:false}
+    front-url: ${BLOCKCHAIN_FRONT_URL:}
+    chain-id: ${BLOCKCHAIN_CHAIN_ID:1}
+    group-id: ${BLOCKCHAIN_GROUP_ID:1}
+    contract-address: ${BLOCKCHAIN_CONTRACT_ADDRESS:}
+    signer-address: ${BLOCKCHAIN_SIGNER_ADDRESS:}
   admin-username: ${APP_ADMIN_USERNAME:admin}
   admin-password: ${APP_ADMIN_PASSWORD}
   worker-token: ${WORKER_TOKEN}

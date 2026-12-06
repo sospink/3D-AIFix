@@ -61,6 +61,23 @@ def test_complete_backup_verifies_without_contacting_any_service(bundle):
             assert file.stat().st_mode & 0o777 == 0o600
 
 
+def test_v9_backup_requires_evidence_archive_linkage_but_v8_remains_valid(bundle):
+    root, manifest = bundle
+    # Earlier backups do not need verification state for a table they never had.
+    assert backup.verify_backup(root) == manifest
+    table = {
+        "rows": 0, "columns": ["id"],
+        "rowDigestXor": "0" * 64, "rowDigestSum": "0" * 64,
+    }
+    manifest["tables"].update(archives=dict(table), archive_blockchain_evidence=dict(table))
+    sealed(root, manifest)
+    with pytest.raises(backup.RecoveryError, match="blockchain evidence/archive linkage"):
+        backup.verify_backup(root)
+    manifest["relations"]["evidence_archive"] = 0
+    sealed(root, manifest)
+    assert backup.verify_backup(root) == manifest
+
+
 @pytest.mark.parametrize("path", [
     "../outside", "/etc/passwd", "objects/../../database.sql",
     "objects\\00000000.bin", "objects//00000000.bin", "./database.sql",

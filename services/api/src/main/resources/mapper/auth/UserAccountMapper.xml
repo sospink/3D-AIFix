@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.user.mapper.UserAccountMapper">
+    <sql id="publicColumns">
+        username, display_name, role_name, enabled, created_at,
+        <choose>
+            <when test="mysql">UNIX_TIMESTAMP(created_at)</when>
+            <otherwise>NULL</otherwise>
+        </choose> AS created_at_epoch
+    </sql>
+    <sql id="searchFilter">
+        deleted = false
+        AND (username LIKE #{search} ESCAPE '!' OR display_name LIKE #{search} ESCAPE '!')
+        <if test="enabled != null">AND enabled = #{enabled}</if>
+        <if test="role != null">AND role_name = #{role}</if>
+    </sql>
+    <select id="findVisible" resultType="com.reform.platform.modules.user.entity.UserAccount">
+        SELECT <include refid="publicColumns"/> FROM app_users
+        WHERE username = #{username} AND deleted = false
+    </select>
+    <select id="search" resultType="com.reform.platform.modules.user.entity.UserAccount">
+        SELECT <include refid="publicColumns"/> FROM app_users
+        WHERE <include refid="searchFilter"/>
+        ORDER BY created_at, username LIMIT #{size} OFFSET #{offset}
+    </select>
+    <select id="countSearch" resultType="long">
+        SELECT COUNT(*) FROM app_users WHERE <include refid="searchFilter"/>
+    </select>
+    <select id="lockAdministrators" resultType="string">
+        SELECT username FROM app_users WHERE role_name = 'ADMIN' AND enabled = true AND deleted = false FOR UPDATE
+    </select>
+    <select id="lockEnabledUser" resultType="string">
+        SELECT username FROM app_users WHERE username = #{username} AND enabled = true AND deleted = false FOR UPDATE
+    </select>
+    <select id="lockPassword" resultType="string">
+        SELECT password_hash FROM app_users WHERE username = #{username} AND enabled = true AND deleted = false FOR UPDATE
+    </select>
+    <select id="countOwnedProjects" resultType="long">
+        SELECT COUNT(*) FROM projects WHERE owner_username = #{username} AND deleted = false
+    </select>
+    <delete id="deleteMemberships">
+        DELETE FROM project_members WHERE username = #{username}
+    </delete>
+    <delete id="deleteSessions">
+        DELETE FROM SPRING_SESSION WHERE PRINCIPAL_NAME = #{username}
+    </delete>
+</mapper>

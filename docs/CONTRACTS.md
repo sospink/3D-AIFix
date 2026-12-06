@@ -10,6 +10,25 @@
 - 新业务JSON使用camelCase；既有`GET /jobs/{id}`可保留snake_case兼容，但前端使用新增camelCase。
 - 所有ID由服务端产生；文件contentUrl是受会话鉴权的同源URL，不是永久S3密钥或任意外链。
 
+## 归档区块链存证（V9）
+
+仅功能开启后的新ADOPT归档同事务创建存证任务，不追补旧归档。状态`NOT_REQUESTED|PENDING|PROCESSING|CONFIRMED|FAILED`；关闭时不创建任务并暂停已有队列。原归档接口不等待外部链，目标链/合约/账户随记录冻结。
+
+| 方法与路径 | 权限与行为 |
+|---|---|
+| GET `/archives/{id}/evidence` | 项目及ARCHIVE读取；返回archiveId/status/enabled/canRetry与已有摘要、chainId/groupId/contractAddress/recorder/transactionHash/blockNumber/recordedAt/attempts/nextAttemptAt/errorCode/errorMessage/verifiedAt |
+| GET `/archives/{id}/evidence/payload` | ARCHIVE及快照所含全部文件类别，返回原始UTF-8 evidence.json附件，no-store |
+| POST `/archives/{id}/evidence/verify` | CSRF、ARCHIVE、严格空JSON；只读查链并核对冻结材料/文件，当前文件策略强制，返回chainStatus/filesStatus/checkedFiles/checkedAt/message |
+| POST `/archives/{id}/evidence/retry` | CSRF、ARCHIVE、ADMIN/OWNER/REVIEWER、严格空JSON；仅既有FAILED重排队，封存项目可维护；历史/进行中/已确认409，EDITOR/VIEWER403 |
+
+`chainStatus=MATCH|NOT_FOUND|MISMATCH|UNAVAILABLE`；`filesStatus=MATCH|MISMATCH|UNAVAILABLE|FORBIDDEN`。服务不可用不判为篡改，无权文件不读取。客户端不能指定摘要、合约或链配置。`GET /archives`新增`evidenceStatus`，单次SQL关联。
+
+payload包含schemaVersion/kind/hashAlgorithm/archiveId/projectId/assetId/candidateVersionId/decisionId/archivedBy/archivedAt/manifest，原始序列化字节冻结。SHA-256不包含可变任务状态/回执。archiveKey=`SHA256(UTF8("reform:archive:v1:"+archiveId))`；assetKey前缀为`reform:asset:v1:`。sourceHash取SOURCE唯一source文件，resultHash取采用候选唯一candidate文件。SHA为64位小写hex，ABI参数加0x。
+
+合约见`contracts/fisco/README.md`。WeBASE `POST /trans/handle`使用固定ABI及服务器签名账户；实际bytes32返回兼容base64://及hex，FISCO2.9时间按毫秒解析。回执status=0、事件账户/摘要/目标合约及getEvidence一致才确认；无事件幂等交易恢复首次区块回执。租约120秒，文件检查/网络步骤/回执分页续租，丢失租约不提交。最多5次尝试，间隔10秒/30秒/2分钟/10分钟，人工重试保留原材料和目标。
+
+ZIP新增`evidence.json`，确认后附`blockchain-receipt.json`；原manifest不变，bundle-index的supportingFiles记录路径/大小/hash。export-info计入附件，原files索引仍列模型与参考文件。存证不代表修复质量或完整真值。
+
 ## 认证、账户与用户
 
 | 方法与路径 | 输入 | 输出 / 行为 |

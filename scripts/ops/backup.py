@@ -228,6 +228,10 @@ RELATIONS = {
     "archives_decision": ("archives", "review_decisions",
         "SELECT COUNT(*) FROM archives r LEFT JOIN review_decisions d ON d.id=r.decision_id "
         "WHERE d.id IS NULL OR d.asset_id<>r.asset_id OR d.version_id<>r.version_id"),
+    "evidence_archive": ("archive_blockchain_evidence", "archives",
+        "SELECT COUNT(*) FROM archive_blockchain_evidence e LEFT JOIN archives r "
+        "ON r.id=e.archive_id WHERE r.id IS NULL OR r.project_id<>e.project_id "
+        "OR r.asset_id<>e.asset_id"),
     "references_version": ("asset_references", "asset_versions",
         "SELECT COUNT(*) FROM asset_references r LEFT JOIN asset_versions v "
         "ON v.id=r.asset_version_id WHERE v.id IS NULL OR v.asset_id<>r.asset_id"),
@@ -521,6 +525,9 @@ def verify_backup(root: Path):
         if name not in RELATIONS:
             raise RecoveryError("Backup contains unknown relationship verification state.")
         checked_size(count)
+    if {"archive_blockchain_evidence", "archives"}.issubset(manifest["tables"]) \
+            and "evidence_archive" not in manifest["relations"]:
+        raise RecoveryError("Backup lacks blockchain evidence/archive linkage verification.")
     references = manifest.get("referencedObjects")
     if not isinstance(references, list):
         raise RecoveryError("Backup lacks database/object linkage evidence.")

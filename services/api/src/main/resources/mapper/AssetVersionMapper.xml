@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.asset.mapper.AssetVersionMapper">
+    <select id="findAssetVersions" resultType="java.util.LinkedHashMap">
+        SELECT * FROM asset_versions
+        WHERE asset_id=#{assetId}
+        ORDER BY created_at,id
+    </select>
+
+    <update id="markInputReady">
+        UPDATE asset_versions SET status='READY'
+        WHERE id=#{id}
+    </update>
+
+    <update id="failUnanalyzedVersion">
+        UPDATE asset_versions SET status=#{status}
+        WHERE id=#{id} AND analysis_json IS NULL
+    </update>
+
+    <update id="setVersionDecision">
+        UPDATE asset_versions SET status=#{status}
+        WHERE id=#{id}
+    </update>
+
+    <select id="findVersion" resultType="java.util.LinkedHashMap">
+        SELECT * FROM asset_versions
+        WHERE id=#{id}
+    </select>
+</mapper>

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.upload.mapper.UploadSessionMapper">
+    <select id="lockIdempotent" resultType="map">
+        SELECT * FROM upload_sessions WHERE project_id=#{project} AND created_by=#{user}
+        AND idempotency_key=#{key} FOR UPDATE
+    </select>
+    <select id="lockOwner" resultType="map">
+        SELECT username FROM app_users WHERE username=#{user} FOR UPDATE
+    </select>
+    <select id="countOpen" resultType="int">
+        SELECT COUNT(*) FROM upload_sessions WHERE created_by=#{user} AND status='OPEN' AND expires_at>#{now}
+    </select>
+    <sql id="matching">
+        project_id=#{project} AND created_by=#{user}
+        <choose>
+            <when test="status == 'OPEN'">AND status='OPEN' AND expires_at>#{now}</when>
+            <when test="status == 'EXPIRED'">AND (status='EXPIRED' OR (status='OPEN' AND expires_at&lt;=#{now}))</when>
+            <when test="status != 'ALL'">AND status=#{status}</when>
+        </choose>
+    </sql>
+    <select id="countMatching" resultType="long">
+        SELECT COUNT(*) FROM upload_sessions WHERE <include refid="matching"/>
+    </select>
+    <select id="findMatching" resultType="map">
+        SELECT * FROM upload_sessions WHERE <include refid="matching"/>
+        ORDER BY created_at DESC,id LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="findSession" resultType="map">
+        SELECT * FROM upload_sessions WHERE id=#{id}<if test="lock"> FOR UPDATE</if>
+    </select>
+    <select id="findChunk" resultType="map">
+        SELECT * FROM upload_session_chunks WHERE session_id=#{id} AND chunk_index=#{index}
+    </select>
+    <select id="findChunks" resultType="map">
+        SELECT * FROM upload_session_chunks WHERE session_id=#{id} ORDER BY chunk_index
+    </select>
+    <select id="countIntent" resultType="int">
+        SELECT COUNT(*) FROM upload_staging_objects WHERE object_key=#{key} AND session_id=#{id}
+    </select>
+    <insert id="insertIntent">
+        INSERT INTO upload_staging_objects(object_key,session_id,created_at) VALUES(#{key},#{id},#{now})
+    </insert>
+    <insert id="insertChunk">
+        INSERT INTO upload_session_chunks(session_id,chunk_index,size_bytes,sha256,object_key,created_at)
+        VALUES(#{sessionId},#{chunkIndex},#{sizeBytes},#{sha256},#{objectKey},#{createdAt})
+    </insert>
+    <update id="markChunkSaved">
+        UPDATE upload_sessions SET updated_at=#{now},cleanup_pending=true WHERE id=#{id}
+    </update>
+    <update id="markCompleted">
+        UPDATE upload_sessions SET status='COMPLETED',asset_id=#{asset},task_id=#{task},updated_at=#{now} WHERE id=#{id}
+    </update>
+    <update id="changeStatus">
+        UPDATE upload_sessions SET status=#{status},updated_at=#{now} WHERE id=#{id}
+    </update>
+    <select id="findCleanupSessions" resultType="string">
+        SELECT us.id FROM upload_sessions us WHERE (us.status='OPEN' AND us.expires_at&lt;=#{now})
+        OR (us.status!='OPEN' AND us.cleanup_pending=true)
+        OR EXISTS(SELECT 1 FROM upload_staging_objects so WHERE so.session_id=us.id
+        AND so.created_at&lt;#{cutoff} AND NOT EXISTS(
+        SELECT 1 FROM upload_session_chunks c WHERE c.object_key=so.object_key))
+        ORDER BY us.updated_at LIMIT 20
+    </select>
+    <select id="locateProject" resultType="map">
+        SELECT project_id FROM upload_sessions WHERE id=#{id}
+    </select>
+    <select id="lockProjectIncludingDeleted" resultType="map">
+        SELECT id FROM projects WHERE id=#{project} FOR UPDATE
+    </select>
+    <select id="findIntentKeys" resultType="string">
+        SELECT object_key FROM upload_staging_objects WHERE session_id=#{id}
+    </select>
+    <delete id="deleteIntent">DELETE FROM upload_staging_objects WHERE object_key=#{key}</delete>
+    <update id="markCleaned">UPDATE upload_sessions SET cleanup_pending=false WHERE id=#{id}</update>
+    <select id="abandonedIntentKeys" resultType="string">
+        SELECT so.object_key FROM upload_staging_objects so WHERE so.session_id=#{id}
+        <choose>
+            <when test="key != null">AND so.object_key=#{key}</when>
+            <otherwise>AND so.created_at&lt;#{cutoff}</otherwise>
+        </choose>
+        AND NOT EXISTS(SELECT 1 FROM upload_session_chunks c WHERE c.object_key=so.object_key)
+    </select>
+</mapper>

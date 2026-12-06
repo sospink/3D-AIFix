@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.reference.mapper.VersionContextMapper">
+    <select id="contextMetadata" resultType="map">
+        SELECT updated_by,updated_at FROM asset_version_contexts WHERE asset_version_id=#{version}
+    </select>
+    <select id="snapshotRows" resultType="map">
+        SELECT c.revision AS context_revision,c.selection_json AS context_selection,r.*
+        FROM asset_versions v LEFT JOIN asset_version_contexts c ON c.asset_version_id=v.id
+        LEFT JOIN asset_references r ON r.asset_version_id=v.id AND r.deleted=false
+        WHERE v.id=#{version} ORDER BY r.created_at,r.id
+    </select>
+    <select id="contextRevision" resultType="map">
+        SELECT revision FROM asset_version_contexts WHERE asset_version_id=#{version}
+        <if test="lock">FOR UPDATE</if>
+    </select>
+    <select id="locateAsset" resultType="map">SELECT project_id FROM assets WHERE id=#{asset} AND deleted=false</select>
+    <select id="assetBinding" resultType="map">
+        SELECT id,project_id,current_version_id FROM assets WHERE id=#{asset} AND deleted=false
+        <if test="lock">FOR UPDATE</if>
+    </select>
+    <select id="versionBinding" resultType="map">
+        SELECT id,status,analysis_json FROM asset_versions WHERE id=#{version} AND asset_id=#{asset}
+    </select>
+    <update id="updateReference">
+        UPDATE asset_references SET title=#{title},description=#{description},dimensions_json=#{dimensions},
+        updated_by=#{user},updated_at=#{now} WHERE id=#{id}
+    </update>
+    <update id="removeReference">
+        UPDATE asset_references SET deleted=true,updated_by=#{user},updated_at=#{now} WHERE id=#{id}
+    </update>
+    <update id="advanceRevision">
+        UPDATE asset_version_contexts SET revision=revision+1,updated_by=#{user},updated_at=#{now}
+        WHERE asset_version_id=#{version} AND revision=#{expected}
+    </update>
+    <update id="invalidateDrafts">
+        UPDATE repair_plans SET status='STALE' WHERE asset_id=#{asset} AND input_version_id=#{version}
+        AND status IN ('GENERATING','DRAFT')
+    </update>
+    <select id="countReferences" resultType="int">
+        SELECT COUNT(*) FROM asset_references WHERE asset_version_id=#{version} AND deleted=false
+    </select>
+    <select id="findReference" resultType="map">
+        SELECT * FROM asset_references WHERE id=#{id} AND asset_id=#{asset} AND asset_version_id=#{version}
+        <if test="!includeDeleted">AND deleted=false</if>
+    </select>
+</mapper>

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.blockchain.mapper.ArchiveEvidenceMapper">
+    <select id="archive" resultType="map">SELECT * FROM archives WHERE id=#{id}</select>
+    <select id="evidence" resultType="map">
+        SELECT * FROM archive_blockchain_evidence WHERE archive_id=#{id}
+        <if test="lock">FOR UPDATE</if>
+    </select>
+    <update id="resetFailed">
+        UPDATE archive_blockchain_evidence SET status='PENDING',attempts=0,next_attempt_at=#{now},
+        lease_token=NULL,lease_until=NULL,error_code=NULL,error_message=NULL,updated_at=#{now}
+        WHERE archive_id=#{id}
+    </update>
+    <update id="markVerified">UPDATE archive_blockchain_evidence SET verified_at=#{now} WHERE archive_id=#{id}</update>
+    <select id="countVisionApplications" resultType="int">SELECT COUNT(*) FROM vision_requests WHERE applied_reference_id=#{id}</select>
+    <select id="referenceFile" resultType="map">
+        SELECT object_key,sha256,byte_size FROM asset_references
+        WHERE id=#{id} AND asset_id=#{asset} AND asset_version_id=#{version}
+    </select>
+    <select id="modelFile" resultType="map">
+        SELECT object_key,sha256,byte_size FROM asset_files WHERE id=#{id} AND asset_id=#{asset}
+        AND version_id=#{version} AND file_role=#{role} AND published=true
+    </select>
+    <update id="recoverExpired">
+        UPDATE archive_blockchain_evidence SET status=CASE WHEN attempts>=5 THEN 'FAILED' ELSE 'PENDING' END,
+        lease_token=NULL,lease_until=NULL,error_code='LEASE_EXPIRED',
+        error_message='存证处理已中断，将查询链上结果后恢复',updated_at=#{now}
+        WHERE status='PROCESSING' AND lease_until&lt;#{now}
+    </update>
+    <select id="lockNext" resultType="map">
+        SELECT * FROM archive_blockchain_evidence WHERE status='PENDING' AND next_attempt_at&lt;=#{now}
+        ORDER BY next_attempt_at,archive_id LIMIT 1 FOR UPDATE
+    </select>
+    <update id="claim">
+        UPDATE archive_blockchain_evidence SET status='PROCESSING',attempts=attempts+1,
+        lease_token=#{lease},lease_until=#{until},updated_at=#{now}
+        WHERE archive_id=#{id} AND status='PENDING'
+    </update>
+    <sql id="activeLease">archive_id=#{id} AND lease_token=#{lease} AND status='PROCESSING' AND lease_until>#{now}</sql>
+    <update id="saveTransaction">
+        UPDATE archive_blockchain_evidence SET transaction_hash=#{transaction},updated_at=#{now}
+        WHERE <include refid="activeLease"/>
+    </update>
+    <update id="renew">
+        UPDATE archive_blockchain_evidence SET lease_until=#{until},updated_at=#{now}
+        WHERE <include refid="activeLease"/>
+    </update>
+    <update id="confirm">
+        UPDATE archive_blockchain_evidence SET status='CONFIRMED',transaction_hash=#{transaction},
+        block_number=#{block},recorded_at=#{recorded},receipt_json=#{receipt},
+        lease_token=NULL,lease_until=NULL,error_code=NULL,error_message=NULL,verified_at=#{now},updated_at=#{now}
+        WHERE <include refid="activeLease"/>
+    </update>
+    <update id="fail">
+        UPDATE archive_blockchain_evidence SET status=#{status},next_attempt_at=#{next},
+        lease_token=NULL,lease_until=NULL,error_code=#{code},error_message=#{message},updated_at=#{now}
+        WHERE <include refid="activeLease"/>
+    </update>
+</mapper>

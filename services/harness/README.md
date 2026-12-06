@@ -49,6 +49,8 @@ pnpm dev:harness -- --once
 
 原装 SDK 运行时已包含上游 Web 页面及前端包，不安装或构建上游整仓。项目的3D工作台仍是主业务界面；独立 ADMIN iframe 展示全局规划诊断历史，不在其中发送模型任务或修改业务。
 
+运行台产品标识为RE:FORM。项目自有`profile/reform-brand`包通过官方品牌槽加载现有立方logo和字标，禁用`ui-brand-official`，并适配网页标题、favicon及启动标识。它复用原生共享React和会话/轨迹组件，不修改上游源码、历史日志、SDK/provider技术标识或版权。`/brand/`资源由平台Web提供；Python wheel递归包含品牌插件，不需要构建上游仓库或安装另一套前端依赖。
+
 ```dotenv
 HARNESS_WEB_ENABLED=true
 HARNESS_WEB_GATEWAY_URL=http://127.0.0.1:8091

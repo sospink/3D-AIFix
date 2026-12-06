@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.task.mapper.TaskRunMapper">
+    <sql id="visibleTaskFilter">
+        ((t.project_id IS NULL AND t.owner_username=#{user}) OR EXISTS(
+            SELECT 1 FROM projects p
+            WHERE p.id=t.project_id AND p.deleted=false AND
+                (#{admin}=true OR p.owner_username=#{user} OR EXISTS(
+                    SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.username=#{user}
+                ))
+        ))
+        <if test="project != null and project.trim() != ''">AND t.project_id=#{project}</if>
+        <if test="status != null and status.trim() != ''">AND t.status=#{status}</if>
+        AND (t.task_type LIKE #{search} ESCAPE '!' OR t.id LIKE #{search} ESCAPE '!')
+    </sql>
+
+    <select id="findAssetTasks" resultType="java.util.LinkedHashMap">
+        SELECT id,task_type,status,attempt,error_code,input_version_id,plan_id,created_at,updated_at FROM task_runs
+        WHERE asset_id=#{assetId}
+        ORDER BY created_at DESC
+    </select>
+
+    <select id="findTaskStatus" resultType="java.util.LinkedHashMap">
+        SELECT status,error_code FROM task_runs
+        WHERE id=#{id}
+    </select>
+
+    <select id="findRepairTaskIds" resultType="java.util.LinkedHashMap">
+        SELECT id FROM task_runs
+        WHERE plan_id=#{planId} AND task_type='REPAIR_MODEL'
+        ORDER BY created_at DESC
+    </select>
+
+    <select id="findRepairTasks" resultType="java.util.LinkedHashMap">
+        SELECT id,status FROM task_runs
+        WHERE plan_id=#{planId} AND task_type='REPAIR_MODEL'
+        ORDER BY created_at DESC
+    </select>
+
+    <select id="lockActiveLease" resultType="java.util.LinkedHashMap">
+        SELECT * FROM task_runs
+        WHERE id=#{id} AND lease_token=#{leaseToken} AND status='RUNNING' AND lease_until&gt;#{leaseUntil} FOR UPDATE
+    </select>
+
+    <select id="findExecutionTask" resultType="java.util.LinkedHashMap">
+        SELECT * FROM task_runs
+        WHERE id=#{id}
+    </select>
+
+    <select id="findPlanningTask" resultType="java.util.LinkedHashMap">
+        SELECT * FROM task_runs
+        WHERE id=#{id}
+    </select>
+
+    <select id="countActiveAssetTasks" resultType="java.lang.Integer">
+        SELECT COUNT(*) FROM task_runs
+        WHERE asset_id=#{assetId} AND status IN ('QUEUED','RUNNING','CANCEL_REQUESTED')
+    </select>
+
+    <select id="countVisibleTasks" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM task_runs t WHERE <include refid="visibleTaskFilter"/>
+    </select>
+
+    <select id="findVisibleTasks" resultType="java.util.LinkedHashMap">
+        SELECT t.id,t.task_type,t.status,t.attempt,t.payload,t.result_json,t.error_code,
+            t.project_id,t.asset_id,t.input_version_id,t.plan_id,t.owner_username,t.created_at,t.updated_at
+        FROM task_runs t WHERE <include refid="visibleTaskFilter"/>
+        ORDER BY t.created_at DESC LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="findQueuedType" resultType="java.util.LinkedHashMap">
+        SELECT task_type FROM task_runs WHERE status='QUEUED' AND task_type IN
+        <foreach collection="capabilities" item="type" open="(" separator="," close=")">#{type}</foreach>
+        ORDER BY created_at,id LIMIT 1
+    </select>
+
+    <select id="findTaskView" resultType="java.util.LinkedHashMap">
+        SELECT id,task_type,status,attempt,payload,result_json,error_code,project_id,asset_id,input_version_id,plan_id,owner_username,created_at,updated_at FROM task_runs
+        WHERE id=#{id}
+    </select>
+
+    <select id="lockQueuedTask" resultType="java.util.LinkedHashMap">
+        SELECT id,task_type,payload,attempt FROM task_runs
+        WHERE status='QUEUED' AND task_type=#{taskType}
+        ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
+    </select>
+
+    <update id="claimTask">
+        UPDATE task_runs SET status='RUNNING',worker_id=#{workerId},lease_token=#{leaseToken},lease_until=#{leaseUntil},attempt=#{attempt},updated_at=#{updatedAt}
+        WHERE id=#{id} AND status='QUEUED'
+    </update>
+
+    <update id="renewTaskLease">
+        UPDATE task_runs SET lease_until=#{leaseUntil},updated_at=#{updatedAt}
+        WHERE id=#{id} AND lease_token=#{leaseToken} AND task_type=#{taskType} AND status='RUNNING' AND lease_until&gt;#{leaseUntilAfter}
+    </update>
+
+    <select id="findTaskType" resultType="java.util.LinkedHashMap">
+        SELECT task_type FROM task_runs
+        WHERE id=#{id}
+    </select>
+
+    <update id="completeTask">
+        UPDATE task_runs SET status='COMPLETED',result_json=#{resultJson},lease_token=NULL,lease_until=NULL,updated_at=#{updatedAt}
+        WHERE id=#{id} AND lease_token=#{leaseToken} AND task_type=#{taskType} AND status='RUNNING' AND lease_until&gt;#{leaseUntil}
+    </update>
+
+    <update id="failTask">
+        UPDATE task_runs SET status='FAILED',error_code=#{errorCode},lease_token=NULL,lease_until=NULL,updated_at=#{updatedAt}
+        WHERE id=#{id} AND lease_token=#{leaseToken} AND task_type=#{taskType} AND status='RUNNING' AND lease_until&gt;#{leaseUntil}
+    </update>
+
+    <select id="findTask" resultType="java.util.LinkedHashMap">
+        SELECT * FROM task_runs
+        WHERE id=#{id}
+    </select>
+
+    <select id="lockTask" resultType="java.util.LinkedHashMap">
+        SELECT * FROM task_runs
+        WHERE id=#{id} FOR UPDATE
+    </select>
+
+    <update id="requestCancellation">
+        UPDATE task_runs SET status=CASE WHEN status='QUEUED' THEN 'CANCELLED' ELSE 'CANCEL_REQUESTED' END,updated_at=#{updatedAt}
+        WHERE id=#{id} AND status IN ('QUEUED','RUNNING')
+    </update>
+
+    <select id="lockExpiredTasks" resultType="java.util.LinkedHashMap">
+        SELECT * FROM task_runs
+        WHERE status IN ('RUNNING','CANCEL_REQUESTED') AND lease_until&lt;#{leaseUntil} FOR UPDATE
+    </select>
+
+    <update id="recordLeaseExpired">
+        UPDATE task_runs SET error_code='LEASE_EXPIRED'
+        WHERE id=#{id}
+    </update>
+
+    <update id="recoverExpiredTasks">
+        UPDATE task_runs SET status=CASE WHEN status='CANCEL_REQUESTED' THEN 'CANCELLED' WHEN task_type='REFERENCE_VISION' THEN 'FAILED' WHEN attempt&gt;=max_attempts THEN 'FAILED' ELSE 'QUEUED' END,lease_token=NULL,worker_id=NULL,lease_until=NULL,updated_at=#{updatedAt}
+        WHERE status IN ('RUNNING','CANCEL_REQUESTED') AND lease_until&lt;#{leaseUntil}
+    </update>
+</mapper>

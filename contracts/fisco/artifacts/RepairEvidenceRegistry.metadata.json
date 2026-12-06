@@ -1,0 +1,239 @@
+{
+  "contractName": "RepairEvidenceRegistry",
+  "compiler": "0.6.10+commit.00c0fcaf.Emscripten.clang",
+  "settings": {
+    "optimizer": {
+      "enabled": true,
+      "runs": 200
+    },
+    "evmVersion": "byzantium",
+    "outputSelection": {
+      "*": {
+        "*": [
+          "abi",
+          "evm.bytecode.object",
+          "evm.deployedBytecode.object",
+          "metadata"
+        ]
+      }
+    }
+  },
+  "sourceSha256": "747482971524c0186a6024aaa5ce078d4d80d14d51012f5677de75257f72f9cc",
+  "abiSha256": "c1187adef0a85b9042cbf04b2688321f512dbb14096966f715f181704151eba1",
+  "bytecodeFileSha256": "3829f7e3053e44f070f93a91a6d7e41f45127f9c768f307da714268786364f93",
+  "runtimeFileSha256": "562158bf7b8d8b9929f60e4b8c359c385fe3ff775054d300d969b3161d4854b1",
+  "evidenceRecordedTopic0": "0x29f5c1da31ebf9d18cc307d49985073dfa7b2ac7a9b39347cc13cb7af1313e3f",
+  "solidityMetadata": {
+    "compiler": {
+      "version": "0.6.10+commit.00c0fcaf"
+    },
+    "language": "Solidity",
+    "output": {
+      "abi": [
+        {
+          "inputs": [],
+          "stateMutability": "nonpayable",
+          "type": "constructor"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "archiveKey",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "assetKey",
+              "type": "bytes32"
+            },
+            {
+              "indexed": false,
+              "internalType": "bytes32",
+              "name": "sourceHash",
+              "type": "bytes32"
+            },
+            {
+              "indexed": false,
+              "internalType": "bytes32",
+              "name": "resultHash",
+              "type": "bytes32"
+            },
+            {
+              "indexed": false,
+              "internalType": "bytes32",
+              "name": "evidenceHash",
+              "type": "bytes32"
+            },
+            {
+              "indexed": false,
+              "internalType": "address",
+              "name": "recorder",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "recordedAt",
+              "type": "uint256"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "recordedBlock",
+              "type": "uint256"
+            }
+          ],
+          "name": "EvidenceRecorded",
+          "type": "event"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "archiveKey",
+              "type": "bytes32"
+            }
+          ],
+          "name": "getEvidence",
+          "outputs": [
+            {
+              "internalType": "bool",
+              "name": "exists",
+              "type": "bool"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "assetKey",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "sourceHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "resultHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "evidenceHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "address",
+              "name": "recorder",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256",
+              "name": "recordedAt",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "recordedBlock",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "archiveKey",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "assetKey",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "sourceHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "resultHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "evidenceHash",
+              "type": "bytes32"
+            }
+          ],
+          "name": "recordEvidence",
+          "outputs": [
+            {
+              "internalType": "bool",
+              "name": "",
+              "type": "bool"
+            }
+          ],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "writer",
+          "outputs": [
+            {
+              "internalType": "address",
+              "name": "",
+              "type": "address"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        }
+      ],
+      "devdoc": {
+        "methods": {}
+      },
+      "userdoc": {
+        "methods": {
+          "recordEvidence(bytes32,bytes32,bytes32,bytes32,bytes32)": {
+            "notice": "Returns true only for a new record. Repeating identical content is a no-op; a conflicting commitment never overwrites the original record."
+          }
+        },
+        "notice": "Append-only commitments to human-adopted repair archives. Hashes are supplied by the application; the contract does not inspect files or certify restoration quality. Models and private archive text stay off-chain."
+      }
+    },
+    "settings": {
+      "compilationTarget": {
+        "RepairEvidenceRegistry.sol": "RepairEvidenceRegistry"
+      },
+      "evmVersion": "byzantium",
+      "libraries": {},
+      "metadata": {
+        "bytecodeHash": "ipfs"
+      },
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "remappings": []
+    },
+    "sources": {
+      "RepairEvidenceRegistry.sol": {
+        "keccak256": "0x4c3f71997a12ccab90834c7a111855ec477046d41316f246f982f0f11680d3f0",
+        "license": "MIT",
+        "urls": [
+          "bzz-raw://84fd17e425fff30cb1aa17ce05f9369cd041c712e2a0da2538fa51a39bd379e8",
+          "dweb:/ipfs/Qmdwfbv8DmgYEQcy134QUoE5yVn9QGCFP2vhTst3bjhYnH"
+        ]
+      }
+    },
+    "version": 1
+  }
+}

@@ -186,8 +186,9 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
           }}
           className="inline-flex items-center gap-sm text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/80 rounded-[6px] py-1 pr-1"
           title="RE:FORM · 返回产品首页"
+          aria-label="RE:FORM · 返回产品首页"
         >
-          <span className="kin-hd__tile" aria-hidden="true"><span className="kin-hd__mark">{Array.from({ length: 9 }, (_, index) => <i key={index} />)}</span></span>
+          <span className="kin-hd__tile" aria-hidden="true"><img className="kin-brand-mark" src="/brand/reform-mark.svg" width="30" height="30" alt="" /></span>
           <span className="kin-hd__wordmark font-heading text-[16px] font-semibold tracking-[0.06em] text-[#F0EEE9] group-hover:text-[#EDB263] transition-colors duration-150">
             RE:FORM
           </span>

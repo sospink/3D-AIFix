@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.asset.mapper.AssetFileMapper">
+    <select id="findPublishedVersionFiles" resultType="java.util.LinkedHashMap">
+        SELECT * FROM asset_files
+        WHERE version_id=#{versionId} AND published=true
+        ORDER BY created_at
+    </select>
+
+    <select id="findPublishedFile" resultType="java.util.LinkedHashMap">
+        SELECT * FROM asset_files
+        WHERE id=#{id} AND published=true
+    </select>
+
+    <select id="findInputFile" resultType="java.util.LinkedHashMap">
+        SELECT * FROM asset_files
+        WHERE id=#{id} AND version_id=#{versionId} AND published=true
+    </select>
+
+    <select id="countLeaseArtifacts" resultType="java.lang.Integer">
+        SELECT COUNT(*) FROM asset_files
+        WHERE task_id=#{taskId} AND lease_token=#{leaseToken} AND file_role=#{fileRole}
+    </select>
+
+    <select id="countOwnedArtifacts" resultType="java.lang.Integer">
+        SELECT COUNT(*) FROM asset_files
+        WHERE id=#{id} AND task_id=#{taskId} AND lease_token=#{leaseToken} AND file_role=#{fileRole} AND published=false
+    </select>
+
+    <update id="publishLeaseFiles">
+        UPDATE asset_files SET published=true,version_id=#{versionId},lease_token=NULL
+        WHERE task_id=#{taskId} AND lease_token=#{leaseToken}
+    </update>
+
+    <select id="findInputFiles" resultType="java.util.LinkedHashMap">
+        SELECT id,format_name FROM asset_files
+        WHERE version_id=#{versionId} AND published=true AND file_role IN ('source','canonical')
+        ORDER BY created_at
+    </select>
+</mapper>

@@ -55,6 +55,8 @@ Worker下载绑定输入时用Header `X-Task-Lease`，上传产物时带当前le
 首版是全局管理员只读诊断，不能解释为项目成员会话隔离。原生owner登录、prompt、cancel、会话/工作区/设置/插件/文件写均拒绝，少量脱敏设置描述用于原版客户端启动。连接持续复核身份；模型凭据与内部原生认证不交给浏览器。后续真实规划JSONL被保留，旧任务不补造历史。
 ## 六小时完善批次已验收接口（V6/V7）
 
+新增V9存证：`GET /api/v1/archives/{id}/evidence`、`GET .../evidence/payload`、`POST .../evidence/verify {}`、`POST .../evidence/retry {}`。仅新归档自动创建任务，历史不补录；权限、字段及状态机见[CONTRACTS的V9约定](CONTRACTS.md)。完整ZIP可包含原始存证材料与已确认回执，export-info计入附件。
+
 上传：`POST/GET /api/v1/upload-sessions`，`GET/DELETE /api/v1/upload-sessions/{id}`，`PUT /api/v1/upload-sessions/{id}/chunks/{index}`，`POST /api/v1/upload-sessions/{id}/complete`。8MiB分块、整文件hash和幂等会话，完整字段/权限以[CONTRACTS](CONTRACTS.md)为准。
 
 归档：`GET /api/v1/archives/{id}/export-info`查询冻结文件数量/总大小；`GET /api/v1/archives/{id}/export`下载完整流程ZIP。包含来源/输入/候选/补片/预览/报告、原清单及当时参考图片，逐文件hash验证；与项目备份不同。

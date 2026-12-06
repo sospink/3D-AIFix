@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.project.mapper.ProjectMapper">
+    <select id="searchVisible" resultType="com.reform.platform.modules.project.entity.ProjectRecord">
+        SELECT p.* FROM projects p
+        WHERE p.deleted = false
+        AND (#{admin} = true OR p.owner_username = #{username}
+            OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.username = #{username}))
+        AND p.name LIKE #{search} ESCAPE '!'
+        AND (#{status} = 'ALL' OR p.status = #{status})
+        ORDER BY p.created_at DESC
+    </select>
+    <select id="lockVisible" resultType="com.reform.platform.modules.project.entity.ProjectRecord">
+        SELECT * FROM projects WHERE id = #{id} AND deleted = false FOR UPDATE
+    </select>
+    <select id="memberRole" resultType="string">
+        SELECT member_role FROM project_members WHERE project_id = #{id} AND username = #{username}
+    </select>
+    <select id="members" resultType="com.reform.platform.modules.project.vo.MemberView">
+        SELECT u.username, u.display_name, 'OWNER' AS role FROM app_users u
+        JOIN projects p ON p.owner_username = u.username WHERE p.id = #{id}
+        UNION ALL
+        SELECT u.username, u.display_name, m.member_role AS role FROM app_users u
+        JOIN project_members m ON m.username = u.username
+        WHERE m.project_id = #{id} AND u.deleted = false
+    </select>
+    <update id="changeMember">
+        UPDATE project_members SET member_role = #{role} WHERE project_id = #{id} AND username = #{username}
+    </update>
+    <insert id="addMember">
+        INSERT INTO project_members(project_id, username, member_role) VALUES(#{projectId}, #{username}, #{memberRole})
+    </insert>
+    <delete id="removeMember">
+        DELETE FROM project_members WHERE project_id = #{id} AND username = #{username}
+    </delete>
+    <select id="countOwnedProject" resultType="long">
+        SELECT COUNT(*) FROM projects WHERE id = #{id} AND owner_username = #{owner}
+    </select>
+    <select id="activeTaskCount" resultType="long">
+        SELECT COUNT(*) FROM task_runs WHERE project_id = #{id}
+        AND status IN ('QUEUED', 'RUNNING', 'CANCEL_REQUESTED')
+    </select>
+    <select id="legacyActivePayloads" resultType="string">
+        SELECT payload FROM task_runs WHERE project_id IS NULL
+        AND status IN ('QUEUED', 'RUNNING', 'CANCEL_REQUESTED')
+    </select>
+    <select id="activeUploadCount" resultType="long">
+        SELECT COUNT(*) FROM upload_sessions WHERE project_id = #{id} AND status = 'OPEN' AND expires_at &gt; #{now}
+    </select>
+    <select id="assetCount" resultType="long">
+        SELECT COUNT(*) FROM assets WHERE project_id = #{id} AND deleted = false
+    </select>
+    <select id="templateCount" resultType="long">
+        SELECT COUNT(*) FROM repair_templates WHERE project_id = #{id}
+    </select>
+    <select id="templateHistoryCount" resultType="long">
+        SELECT COUNT(*) FROM repair_template_revisions WHERE project_id = #{id}
+    </select>
+    <update id="updateDetails">
+        UPDATE projects SET name = #{name}, description = #{description}, revision = revision + 1 WHERE id = #{id}
+    </update>
+    <update id="archive">
+        UPDATE projects SET status = 'ARCHIVED', revision = revision + 1, archived_by = #{actor},
+        archived_at = #{at}, archive_reason = #{reason} WHERE id = #{id}
+    </update>
+    <update id="restore">
+        UPDATE projects SET status = 'ACTIVE', revision = revision + 1,
+        archived_by = NULL, archived_at = NULL, archive_reason = NULL WHERE id = #{id}
+    </update>
+</mapper>

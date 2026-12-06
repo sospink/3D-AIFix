@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.system.mapper.AuditMapper">
+    <sql id="scope">
+        (e.actor LIKE #{search} ESCAPE '!' OR e.action_name LIKE #{search} ESCAPE '!'
+            OR e.resource_id LIKE #{search} ESCAPE '!')
+        <if test="project != null">
+            AND (e.resource_id = #{project}
+                OR EXISTS(SELECT 1 FROM assets a WHERE a.id = e.resource_id AND a.project_id = #{project})
+                OR EXISTS(SELECT 1 FROM task_runs t WHERE t.id = e.resource_id AND t.project_id = #{project})
+                OR EXISTS(SELECT 1 FROM repair_plans p JOIN assets a ON a.id = p.asset_id WHERE p.id = e.resource_id AND a.project_id = #{project})
+                OR EXISTS(SELECT 1 FROM asset_versions v JOIN assets a ON a.id = v.asset_id WHERE v.id = e.resource_id AND a.project_id = #{project})
+                OR EXISTS(SELECT 1 FROM repair_templates rt WHERE rt.id = e.resource_id AND rt.project_id = #{project})
+                OR EXISTS(SELECT 1 FROM upload_sessions us WHERE us.id = e.resource_id AND us.project_id = #{project}))
+        </if>
+    </sql>
+    <select id="countVisible" resultType="long">
+        SELECT COUNT(*) FROM audit_events e WHERE <include refid="scope"/>
+    </select>
+    <select id="searchVisible" resultType="com.reform.platform.modules.system.entity.AuditEvent">
+        SELECT e.id, e.actor, e.action_name, e.resource_id, e.created_at,
+        <choose><when test="mysql">UNIX_TIMESTAMP(e.created_at)</when><otherwise>NULL</otherwise></choose>
+        AS created_at_epoch
+        FROM audit_events e WHERE <include refid="scope"/>
+        ORDER BY e.created_at DESC, e.id DESC LIMIT #{size} OFFSET #{offset}
+    </select>
+</mapper>

@@ -2,7 +2,49 @@
 
 更新：2026-12-06。本轮从工程基础推进到有权限、有真实文件和真实计算的内部试点闭环。计划见 [PLAN](PLAN.md)，任务台账见 [TODO](TODO.md)，接口见 [CONTRACTS](CONTRACTS.md)，独立审计见 [AUDIT](../tests/integration/AUDIT.md)。
 
-## 六小时完善批次的当前状态
+## Agent运行台品牌当前状态（2026-12-06，已验收）
+
+运行台统一为RE:FORM现有立方标识和项目名称。项目自己的`profile/reform-brand`双端插件注册原生品牌槽并停用`ui-brand-official`；侧栏/空态logo、网页标题、favicon、加载标识和外层文案已适配。底层技术依赖、上游版权和原始会话内容保留，没有修改固定上游快照或只读授权。
+
+实际1280px/390px查看通过：项目SVG加载、旧官方品牌槽0、会话标题使用RE:FORM后缀，原轨迹/工具记录可读；窄屏标题和状态分行，无横向溢出。完整514项检查（前端95、Java159、Worker73、采集35、运维58、Harness89、原生/品牌5）及构建通过，`.run/agent-brand-final-check.log`；真实运行台负例7组PASS，`.run/native-console-negative/61361a040b/report.json`。wheel含插件，smoke确认源服务UP，`.run/agent-brand-smoke.log`。无额外模型或链交易。累计源码纳入本次main发布，具体提交以Git记录为准，镜像/容器恢复保持独立待办；下文未提交状态对应历史检查时间点。
+
+## 品牌标识当前状态（2026-12-06，已验收）
+
+正式项目已接入重构立方、RE:FORM轮廓字标、深浅底与应用图标。同一母版生成SVG、16/32/48px多帧ICO及180/192/512px PNG；主HTML和独立首页声明相同favicon、Apple图标和manifest，旧favicon地址保持同图兼容。首页导航/品牌信息、工作区入口及登录欢迎区域统一，原点云、布局与动效保留。
+
+实际图片加载、桌面/390px首页和工作区、390×600登录及Escape通过，`.run/brand-ui/report.json`与截图；512项完整检查通过，`.run/brand-final-check.log`。首次首页保护失败后仅对授权品牌槽做精确规范化，其他结构和动画仍校验原哈希。资源`apps/web/public/brand/`，规范见工作区`docs/UI设计/品牌标识规范.md`。仅改静态品牌与前端接入，未重跑模型/上链或发布镜像。
+
+## 后端规范化当前状态（2026-12-06，已验收）
+
+Java已整理为`modules/<业务>/controller、service、mapper、entity、dto、vo、domain`和`infrastructure/storage`。固定ApiResponse/错误类型、请求/响应VO、22张业务表的实体与实际使用的Mapper已落地；复合主键使用显式操作，不伪造单字段主键。普通CRUD实际使用BaseMapper，复杂关联/权限/锁/条件更新在具名XML中，生产源码无业务JdbcTemplate、通用SQL转发器或Controller SQL/事务。原Workflow保留兼容编排入口，实际职责分到资产、文件、方案、任务产物、评审和归档服务。
+
+四空格由固定Spotless/AOSP检查，5项架构约束防止Controller持有事务/持久层、Controller互调、SQL越界和遗留无主Mapper XML。MyBatis保留NULL及全NULL联接行，关闭二级缓存并限制一级缓存到单语句，保留当前权限/租约复核。固定边界明确类型；动态模型报告和历史快照保留受控Map，旧HTTP/Python契约不变。未修改V1—V9、前端或上游Harness源码。
+
+最终完整检查512项通过（前端95、Java159、Worker73、采集35、运维58、Harness89、原生3），`.run/backend-refactor/final-check.log`，包含类型检查/构建、格式与架构测试。38个真实MySQL接口和材料hash先严格比对通过，验收新增记录后再次比对所有既有记录与材料通过，`.run/backend-refactor/public-contract-existing-records-report.json`。首次比较的JS负零在保存JSON基线时归一化，比较器已按相同JSON域处理；不可变材料仍独立比较原始字节SHA-256，没有改应用数值或历史数据。复审发现非法产物ID强转会变500，已恢复400门禁并用数字/数组/对象/NULL负例验证任务不完成。
+
+真实API额外61组通过：基础权限13、分块/PLY13、文件策略12、项目/模板14、识图租约9，报告路径见TODO。识图租约测试期间临时暂停Harness，结束后恢复。真实盖板/笔筒全链PASS；首轮`.run/acceptance/17570282fa/report.json`因镇纸上游HTTP/2流失败整体FAIL，原证据保留；镇纸单独重验`.run/acceptance/f5b74bfda6/report.json`PASS。三例都执行真实分析/模型规划/CPU修复/评审/ZIP，不采用预计算输出或伪造模型结果，也没有修改自动重试策略。
+
+期间只在API进程临时禁用新存证，原私有配置未改；已恢复原自动存证，新测试归档保持NOT_REQUESTED。`.run/backend-refactor/preservation-report.json`确认旧交易、区块9、payload/manifest hash不变，链与8文件MATCH；verify仅更新本机核验元数据，不发新交易。最后smoke通过且API/MySQL/MinIO/Worker/Harness均UP，`.run/backend-refactor/final-smoke.log`。源码未提交/推送，镜像未重建；流式文件、OpenAPI、请求追踪仍为下一批，未计入完成。
+
+## FISCO BCOS存证当前状态（2026-12-06）
+
+已实现并实际验收：新候选采用后，归档与V9存证任务同事务创建；Java经WeBASE-Front提交FISCO BCOS2.9.1。历史不补录，链故障保留归档，有限退避后可人工重试。固定ABI、当前权限/文件策略、冻结JSON/SHA-256、租约续期/丢失门禁、未知结果先查后写及首次回执恢复均已实现。模型正文仍在MinIO，私钥未进入项目。
+
+合约通过内置浏览器IDE v0.6.10实际上传、编译并以admin部署至`0xe21ee051847765835d0c2174ed3211f6b4704a2f`；chainId/groupId均1、区块8、部署交易`0xcb9fa10471c5bd7e99b23bcf9db0194b6493f01b84ee012c0e8d176a0b037543`。源码和本地优化产物在`contracts/fisco/`；实际IDE创建字节码与回执另存`deployments/group1/`，不冒充与本地优化产物相同。
+
+盖板真实上传/规划/CPU修复/采用/归档报告`.run/acceptance/b09501a890/report.json`通过；归档`ee9d24d0-eafc-4c04-91ea-65b7969a237f`自动存证交易`0x321a6c619d66b626ec4ba93bdd75ab3f50a8ec294cea9ceb8979ad365f3510af`在区块9确认。独立真实API`.run/blockchain-evidence/ba5b7c0071/report.json`7组PASS：链/8文件MATCH、材料/ZIP哈希一致、修改本地副本可检出、跨项目和下载策略强制、原manifest不变。不是实物精度或任意补全验收。
+
+原归档页状态/详情/复制/核验已实际操作，390px页面和dialog无横向溢出，`.run/blockchain-ui/report.json`及截图。最终检查499项通过，另7项真实本地EVM测试通过，`.run/evidence-final-check.log`；首次时钟精度失败已修复，原日志保留。最新API重启后smoke通过，`.run/evidence-final-smoke.log`；独立再核验7组PASS，`.run/blockchain-evidence/f0c9974187/report.json`，原交易/区块不变。16归档仅1条存证，历史未补录。源库V9已冻结；运维58项验证V9关系及旧备份兼容，V9镜像/容器恢复未重新验收，V8报告只对应历史基线。
+
+## 最新本机跟进（2026-12-06）
+
+圆角细节已补齐：原工作概览、待办、项目及归档行列表使用统一裁切边界与首尾行内缘圆角，防止悬停底色露出矩形角；整行按钮键盘焦点在边界内沿19px圆角显示。来源筛选外14px/内10px，搜索框与模型卡片绘制层对齐，保持现有布局与动效。已实际检查桌面悬停、来源切换、紧凑列表及390px工作概览/下拉浮层；466项完整检查和最终构建通过，`.run/corner-polish-check.log`、`.run/corner-polish-build.log`。本次为前端调整，未重新执行模型修复或生产部署。
+
+登录弹窗已去除线框和多余说明；本机管理员维护后实际重启、登录与smoke通过。BootstrapAdmin在账号已存在时跳过未使用的初始化密码校验，新建管理员仍执行原初始化要求；两项回归测试通过。最新完整检查466项通过（前端92、Java123、Worker73、采集35、运维51、Harness89、原生3）及类型检查/构建，证据`.run/admin-password-full-check.log`和`.run/admin-password-smoke.log`。
+
+六小时批次已推送main的`0dfef24a565f42382c042e5f9b92febbbe4335f0`；此后的登录样式与管理员启动修复仍为本机未提交改动。下文V8镜像及隔离恢复证据对应当时基线，受影响的Web/API镜像需在发布最新改动前重建复验。
+
+## 六小时完善批次的验收状态
 
 下文按时间保留历史验收记录；本节与TODO反映当前能力。V1—V8已在源库实际应用并冻结。
 

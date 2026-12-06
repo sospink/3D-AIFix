@@ -11,6 +11,7 @@ services:
       DB_HOST: host.docker.internal
       S3_ENDPOINT: http://host.docker.internal:9000
       HARNESS_VISION_ENABLED: ${HARNESS_VISION_ENABLED:-false}
+      BLOCKCHAIN_ENABLED: ${BLOCKCHAIN_ENABLED:-false}
       HARNESS_VISION_PROXY_SUPPORTED: ${HARNESS_VISION_PROXY_SUPPORTED:-false}
     ports:
       - "127.0.0.1:8080:8080"

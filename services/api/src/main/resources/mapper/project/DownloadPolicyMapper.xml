@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.project.mapper.DownloadPolicyMapper">
+    <select id="currentPolicy" resultType="map">
+        SELECT p.id,CASE WHEN u.role_name='ADMIN' OR p.owner_username=u.username
+        THEN 'OWNER' ELSE m.member_role END AS policy_role,
+        d.revision,d.rules_json,d.updated_by,d.updated_at FROM projects p
+        JOIN app_users u ON u.username=#{user} AND u.enabled=true AND u.deleted=false
+        LEFT JOIN project_members m ON m.project_id=p.id AND m.username=u.username
+        LEFT JOIN project_download_policies d ON d.project_id=p.id
+        WHERE p.id=#{project} AND p.deleted=false
+        AND (u.role_name='ADMIN' OR p.owner_username=u.username OR m.member_role IS NOT NULL)
+    </select>
+    <select id="lockRevision" resultType="map">
+        SELECT revision FROM project_download_policies WHERE project_id=#{project} FOR UPDATE
+    </select>
+    <update id="replacePolicy">
+        UPDATE project_download_policies SET revision=#{revision},rules_json=#{rules},
+        updated_by=#{user},updated_at=#{now} WHERE project_id=#{project}
+    </update>
+    <select id="fileCategory" resultType="map">
+        SELECT a.project_id,f.asset_id,f.version_id,f.file_role,v.kind FROM asset_files f
+        JOIN asset_versions v ON v.id=f.version_id AND v.asset_id=f.asset_id
+        JOIN assets a ON a.id=f.asset_id AND a.deleted=false WHERE f.id=#{id} AND f.published=true
+    </select>
+    <select id="referenceCategory" resultType="map">
+        SELECT a.project_id FROM asset_references r
+        JOIN asset_versions v ON v.id=r.asset_version_id AND v.asset_id=r.asset_id
+        JOIN assets a ON a.id=r.asset_id AND a.deleted=false
+        WHERE r.id=#{id} AND r.asset_id=#{asset} AND r.asset_version_id=#{version}
+        AND r.reference_kind='IMAGE' AND r.object_key IS NOT NULL
+    </select>
+</mapper>

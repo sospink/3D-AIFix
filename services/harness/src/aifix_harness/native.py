@@ -41,6 +41,7 @@ DISABLED = (
     "message-feedback", "session-log-download", "plugin-inventory", "schedule",
     "office-kit", "workspace-dependencies", "skill-office", "entry-customization",
     "preset-standard", "preset-minimal", "preset-ptc", "preset-cordis",
+    "ui-brand-official",
 )
 
 
@@ -69,6 +70,7 @@ def write_profile(home: Path, traces: Path) -> Path:
     # workspace bootstrap discovers the original, newly retained session headers.
     plugin = Path(__file__).parent / "profile/console-viewer.mjs"
     shutil.copyfile(plugin, home / "console-viewer.mjs")
+    shutil.copytree(plugin.parent / "reform-brand", home / "reform-brand")
     rows = "".join(f"- id: {name}\n  disabled: true\n" for name in DISABLED)
     rows += (
         "- id: session-persistence-jsonl\n  config:\n"
@@ -78,6 +80,8 @@ def write_profile(home: Path, traces: Path) -> Path:
         "- id: session-controller\n  config:\n    nativeOpen: false\n"
         "- insert:\n    - id: reform-console-viewer\n"
         "      name: './console-viewer.mjs'\n"
+        "    - id: reform-agent-brand\n"
+        "      name: './reform-brand/index.mjs'\n"
     )
     path = home / "console.patch.yml"
     path.write_text(rows)

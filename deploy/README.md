@@ -1,5 +1,19 @@
 # 部署模板
 
+## FISCO BCOS归档存证（V9）
+
+本机已连接用户既有FISCO BCOS2.9.1/WeBASE-Front，chainId/groupId均1。私有`.env.local`配置`BLOCKCHAIN_ENABLED`、`BLOCKCHAIN_FRONT_URL`、`BLOCKCHAIN_CHAIN_ID`、`BLOCKCHAIN_GROUP_ID`、`BLOCKCHAIN_CONTRACT_ADDRESS`及`BLOCKCHAIN_SIGNER_ADDRESS`。签名地址为WeBASE已有账户的公开地址，项目不保存或导出链私钥。
+
+新环境默认关闭；开启必须填写合法目标和地址，否则启动拒绝。当前本机目标及部署回执在[合约部署记录](../contracts/fisco/deployments/group1/deployment.json)。合约写入者固定为部署者，更换账户需部署新合约；已有任务仍绑定旧目标，不自动迁移历史存证。
+
+仅开启后的新采用归档创建任务，关闭后暂停队列且不补录期间的归档。Java内部定时处理，不引入MQ；5次有限重试，结果未知先查询链，失败由有权人员重试。归档不等待链服务；文件损坏、目标不符和链上冲突停止自动写入。详情页显示链/文件独立核验结果。
+
+Compose显式将`BLOCKCHAIN_ENABLED`默认设为false，避免恢复沙箱或普通构建意外发送链交易；正式启用时在Compose执行环境明确提供该变量。新镜像需重建后再部署，本次实跑的是宿主机API及真实外部链。
+
+V9表会被现有动态全库备份自动包含，并新增存证→归档/项目/资产关联检查。运维代码58项测试通过、旧V8备份兼容；**V9的Web/API及运维校验镜像与容器恢复尚未重新验收**，旧镜像会安全拒绝不认识的关系。恢复后先保持关闭、核对已确认记录和原目标，再按需启用既有待办。
+
+独立合约检查：`npm ci --prefix contracts/fisco --ignore-scripts`、`npm test --prefix contracts/fisco`。实际新修复链可先用`python3 scripts/acceptance.py --case lid`，再对其新归档运行`python3 tests/integration/blockchain_evidence.py --archive-id <新归档ID>`；前一步会进行一次实际模型推理，后一步只读链并核验文件、临时账号权限及导出，不向历史归档补存证。
+
 当前日常环境为宿主机Web/API/Worker/Harness，复用本机MySQL与Docker MinIO。V8已完成四镜像真实构建，以及基于实际冷备恢复的隔离容器业务联通；证据见下方。Compose的`agent` profile提供可选Harness；本地模型代理的容器访问地址需单独配置，不能使用容器自身的127.0.0.1。
 
 Compose提供未来容器化模板，复用宿主机已有中间件，不创建MySQL/MinIO，也不修改其他容器。运行前需为容器来源网段配置独立、受限数据库账号，不能直接依赖localhost-only本机开发账号。先更新私有配置，再执行构建。

@@ -4,6 +4,70 @@
 
 `[x]`表示本轮内部试点已实现并验证；`[ ]`表示剩余工作，不以页面占位或排队成功代替完成。
 
+## Agent运行台项目品牌适配（已验收）
+
+- [x] AGENT-BRAND-01 外层图标、标题、iframe标题、状态和资源文案使用RE:FORM；任务显示为修复Agent规划/图像观察服务。
+- [x] AGENT-BRAND-02 项目自有插件占用原生侧栏及空态品牌槽，停用官方品牌插件；启动标题、favicon和加载标识同步，不改上游快照/会话日志/只读权限。
+- [x] AGENT-BRAND-03 实际1280px与390px检查SVG加载、旧品牌槽清零、重新连接和原轨迹查看；窄屏标题/状态分行，页面无横向溢出。
+- [x] AGENT-BRAND-04 完整514项检查、真实运行台权限负例7组和smoke通过；wheel含品牌插件，不为品牌验收调用模型或上链。
+
+证据：`.run/agent-brand-final-check.log`、`.run/native-console-negative/61361a040b/report.json`、`.run/agent-brand-smoke.log`。本批发布范围包括累计后端规范化、V9存证、品牌资产和开发约束；本机环境、运行数据、备份和IDE目录不入库。具体提交以main记录为准，镜像及V9容器恢复仍单独验收；下文未提交描述属于对应历史检查时点。
+
+## 品牌标识及应用图标（已验收）
+
+- [x] BRAND-01 重构立方SVG母版、RE:FORM轮廓字标、深浅底版本和应用图标，保持原灰黑/黄绿设计。
+- [x] BRAND-02 首页、业务导航、登录适配；标签页SVG/16/32/48px ICO、Apple180px、桌面192/512px及manifest。
+- [x] BRAND-03 资源访问/格式/尺寸验证，实际桌面/390px首页与工作区、390×600登录焦点/Escape检查，512项完整检查通过。
+
+资源`apps/web/public/brand/`、生成脚本`scripts/generate_brand_assets.mjs`、规范位于工作区`docs/UI设计/品牌标识规范.md`。截图/测量`.run/brand-ui/`，最终日志`.run/brand-final-check.log`。首次旧首页保护因授权品牌更新失败，现仅对明确品牌槽做精确回退规范化，原布局/动画哈希仍严格校验，失败日志保留。运行不依赖sharp或生成器，未提交/推送或重建镜像。
+
+## 后端规范化重构（已验收，接口保持兼容）
+
+- [x] REFACTOR-00 冻结当前工作区与V9基线，现有完整499项检查通过，`.run/backend-refactor-baseline.log`。
+- [x] REFACTOR-01 认证、用户、项目及系统：薄Controller、业务Service、真实MyBatis-Plus持久层与明确类型。
+- [x] REFACTOR-02 资产、版本、修复、任务、评审及归档：拆分职责，SQL归入Mapper，保留事务/租约/快照。
+- [x] REFACTOR-03 上传、上下文、模板、识图、文件策略与存证：持久层迁移及权限/清理/材料哈希兼容。
+- [x] REFACTOR-04 统一modules目录、Spotless/AOSP四空格格式、状态类型和5项架构约束；接口字段、错误及分页不变。
+- [x] REFACTOR-05 完整检查、实际MySQL/MinIO及执行器联通、三种修复链路与旧归档/存证读取核验。
+
+本轮不改前端协议、不改V1—V9、不补录历史存证、不提交或推送。流式文件、OpenAPI和请求追踪留到下一批。
+
+最终`pnpm check`512项通过（前端95、Java159、Worker73、采集35、运维58、Harness89、原生3），含格式检查和生产构建，`.run/backend-refactor/final-check.log`。Java清理旧编译产物后重新测试通过；新增架构约束、NULL/LEFT JOIN、固定响应及非法产物ID回归。真实38个接口/历史材料hash严格比对PASS；创建验收数据后仅排除新增项目/用户，再核对所有既有值和hash仍PASS，`.run/backend-refactor/public-contract-existing-records-report.json`。
+
+真实负例61组通过：基础权限13组`.run/integration-negative/79b3175ba3/report.json`；分块/PLY13组`.run/upload-sessions-negative/ff24133c97/report.json`（未运行可选到期时间fixture分支）；文件策略12组`.run/download-policy-negative/268fd48a84/report.json`；项目/模板14组`.run/project-templates-negative/e53087068d/report.json`；无模型识图租约9组`.run/reference-vision-leases/9ec2cbdfcb/report.json`。测试仅使用隔离验收数据。
+
+盖板、笔筒实际全链分别PASS，首轮报告`.run/acceptance/17570282fa/report.json`整体FAIL保留：镇纸规划因上游`PI_AI_ERROR / Upstream HTTP/2 stream failed`中断。随后显式单独镇纸重验PASS，`.run/acceptance/f5b74bfda6/report.json`；不修改付费任务自动重试策略。三例均真实上传→分析→Harness→CPU→评审→ZIP。期间仅在API进程关闭自动存证，之后恢复原配置；三份新归档仍NOT_REQUESTED，没有补录。
+
+旧V9交易/区块9未变，链与8文件MATCH，历史payload/manifest hash不变，`.run/backend-refactor/preservation-report.json`。核验仅查询链与文件，经原verify接口更新本机核验元数据，没有发起新链交易或修改旧文件策略。最终源服务smoke通过，API/MySQL/MinIO/Worker/Harness均UP，`.run/backend-refactor/final-smoke.log`；API和Harness已恢复。镜像未重建，此证据不等同新容器或生产部署。
+
+- [ ] REFACTOR-NEXT-01 模型/资源包流式读写与受限并发内存验收，保留下载前后的当前授权检查。
+- [ ] REFACTOR-NEXT-02 OpenAPI机器可读契约与接口文档一致性检查。
+- [ ] REFACTOR-NEXT-03 请求追踪ID贯穿响应和服务日志，不记录凭据或模型敏感正文。
+
+## FISCO BCOS归档存证（已验收）
+
+- [x] CHAIN-01 Solidity0.6.10合约、源码/ABI/字节码/编译设置、7项真实本地EVM测试，写入者/幂等/冲突/不可改写约束。
+- [x] CHAIN-02 指定WeBASE IDE独立reform目录上传、编译、admin部署；链1/群组1，合约`0xe21ee051847765835d0c2174ed3211f6b4704a2f`，部署区块8，真实回执已核对。
+- [x] CHAIN-03 V9原子归档任务、不可变材料、固定目标、Java定时领取/续租/超时对账/退避与失败重试；链故障不回滚本地归档，不新增MQ。
+- [x] CHAIN-04 状态/材料/核验/重试接口、权限/CSRF/字段白名单、当前文件策略、ZIP材料/回执/索引。
+- [x] CHAIN-05 原归档卡片和详情、状态/失败反馈/轮询清理/复制/下载/核验及390px适配，保持原视觉布局。
+- [x] CHAIN-06 新盖板实际上传→一次Harness规划→CPU修复→人工采用→归档→自动上链→8文件核验及ZIP；独立真实API7组及浏览器通过。
+- [x] CHAIN-07 备份增加V9存证与归档关系检查并保留V8兼容，运维58项测试通过；方案/接口/部署说明同步。
+- [ ] CHAIN-DEPLOY-01 发布时重建Web/API与运维校验镜像，补V9容器备份恢复验收；本机服务与链已验收，未声称新镜像已交付。
+
+真实上链交易`0x321a6c619d66b626ec4ba93bdd75ab3f50a8ec294cea9ceb8979ad365f3510af`，区块9，归档`ee9d24d0-eafc-4c04-91ea-65b7969a237f`。证据`.run/blockchain-evidence/ba5b7c0071/report.json`7组PASS、链/文件MATCH，原manifest不变。历史不补录，私钥只留WeBASE。
+
+最终`pnpm check`499项通过（前端95、Java146、Worker73、采集35、运维58、Harness89、原生3），`.run/evidence-final-check.log`；合约另7项通过。最新API重启后smoke通过，`.run/evidence-final-smoke.log`；独立再核验7组PASS，`.run/blockchain-evidence/f0c9974187/report.json`，仍为首次区块9/原交易，未新增链交易。数据库16条归档仅1条CONFIRMED。首次全量检查暴露H2毫秒精度舍入导致的立即领取偶发空读，已按TIMESTAMP(3)截断时钟重验，原失败日志保留。V1—V9已冻结，后续V10。
+
+## 最新本机跟进（2026-12-06）
+
+- [x] 登录弹窗去除线框与多余说明，保留原页面弹出和焦点交互。
+- [x] UI-CORNER-01 工作概览/待办/项目/归档行列表裁切悬停背景，首尾行继承内缘圆角并保留内侧键盘焦点；来源筛选统一14px外框/10px按钮，搜索框与模型卡片绘制层圆角对齐。实际桌面悬停、来源切换、紧凑列表、390px工作概览和下拉浮层检查通过，无页面横向溢出；`pnpm check`466项及最终构建通过，日志`.run/corner-polish-check.log`、`.run/corner-polish-build.log`。
+- [x] 按用户要求维护本机管理员密码并撤销旧会话；已存在管理员时不再因未使用的初始化密码校验阻止启动，新管理员仍校验初始化要求。实际重启和登录通过。
+- [ ] RELEASE-LOCAL-01 若发布最新本机改动，先提交推送，再重建并复验受影响的Web/API镜像；本次进度审计不执行推送或发布。
+
+最新完整`pnpm check`466项通过（前端92、Java123、Worker73、采集35、运维51、Harness89、原生3）及类型检查/构建，日志`.run/admin-password-full-check.log`；实际服务smoke通过，`.run/admin-password-smoke.log`。六小时批次已推送至main的`0dfef24a565f42382c042e5f9b92febbbe4335f0`，随后登录样式与管理员启动修复尚未提交；已有V8容器验收不覆盖这些最新本机改动。
+
 ## 六小时完善批次（已交付）
 
 用户授权：2026-12-06，按当前方案/计划/TODO持续完善六小时。工作按完整链路验收，不以耗时或测试数量替代实际能力；外部硬件/算力依赖保留边界。
@@ -61,7 +125,7 @@ V8已实际应用并冻结，SHA256=`6a5b749aba29ed526dc415ed910dc73dde0db3ce453
 
 184项测试及构建通过（前端55、Java64、Worker16、Harness47、原生工具2），日志`.run/signin-dialog-check.log`；比上批少的2项为随旧Demo会话源码删除的专属测试。实际浏览器验证首页滚动到3024px后开关弹窗，地址与滚动位置不变；错误账号提示正确，临时测试账号成功登录后进入原`?page=import`目标，测试账号已清理。业务导航实测外层透明、绝对悬浮、玻璃条48px且无边框/阴影；390px页面无横向溢出。截图`.run/project-templates-ui-20261206/07-signin-on-current-home.jpg`、`08-business-navigation-transparent.jpg`、`09-mobile-signin.jpg`。历史章节中的旧Demo保留描述仅反映当时验收，不代表当前仍有演示入口。
 
-## 分工与当前进度
+## 首轮分工与验收记录（历史）
 
 | 工作流 | 负责人 | 状态 | 验收依据 |
 |---|---|---|---|
@@ -147,7 +211,7 @@ V8已实际应用并冻结，SHA256=`6a5b749aba29ed526dc415ed910dc73dde0db3ce453
 - [ ] NEXT-05 企业组织、SSO/MFA和完整无障碍验收；V7角色文件访问策略已完成，最新V8联合备份及隔离恢复已实跑，生产定期备份、异地保管及灾备运维仍需部署决策。
 - [x] NEXT-06 当前V8四镜像构建、恢复沙箱与实际容器业务联通已完成；生产主机/TLS/正式凭据与长期运维仍待部署决策。
 
-## 当前开发批次：项目归档与方案模板
+## 历史开发批次：项目归档与方案模板
 
 本轮继续NEXT-03中的两个可独立验收模块；任意空间画笔、复杂约束/参考图、其他NEXT范围不随本轮自动完成。前端遵守DESIGN V1.2及原组件约束，完整流程和服务端权限验收后再勾选。
 

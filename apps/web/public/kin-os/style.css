@@ -38,10 +38,7 @@ p, h2, h3, ul { margin: 0; }
   display: grid; place-items: center; flex: 0 0 auto; width: calc(var(--u) * 40); height: calc(var(--u) * 40);
   border-radius: calc(var(--r-m) - var(--hd-inset)); background: #46464d;
 }
-.mark { display: grid; grid-template-columns: repeat(3, calc(var(--u) * 4)); gap: calc(var(--u) * 3); }
-.mark i { width: calc(var(--u) * 4); height: calc(var(--u) * 4); background: var(--ink-3); }
-.mark i:nth-child(even) { background: var(--ink-2); }
-.mark i:nth-child(5) { background: var(--ink-1); }
+.brand-mark { display: block; width: calc(var(--u) * 30); height: calc(var(--u) * 30); object-fit: contain; }
 .hd__clock { margin-left: var(--s12); font-size: var(--t-m); font-weight: 400; letter-spacing: var(--tr-m); font-variant-numeric: tabular-nums; color: var(--ink-1); }
 .hd__sec { color: var(--hd-ink); }
 .hd__rule { flex: 0 0 auto; width: 1px; height: calc(var(--u) * 16); margin: 0 var(--s16); background: rgba(252, 252, 252, .2); }
@@ -82,6 +79,7 @@ p, h2, h3, ul { margin: 0; }
 }
 .hero__note { position: fixed; left: 24px; bottom: 24px; z-index: 3; font-size: var(--t-l); line-height: var(--lh-l); letter-spacing: var(--tr-l); }
 .hero__meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s16); margin-bottom: var(--s24); font-size: var(--t-s); line-height: var(--lh-s); color: var(--ink-3); white-space: nowrap; }
+.hero__brand { display: block; width: 148px; height: auto; flex: 0 0 auto; }
 .hero__lead { margin: 0; color: var(--ink-1); text-wrap: balance; }
 .hero__lead span { display: block; color: var(--ink-3); }
 .badge {

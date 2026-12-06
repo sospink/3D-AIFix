@@ -3,7 +3,7 @@ import type { UploadMetadata, UploadSession } from '../import/uploadSession';
 import type { DownloadPolicy, DownloadRules } from '../../domain/downloadPolicy';
 import type { ReferenceVisionApplied, ReferenceVisionCapability, ReferenceVisionRequest } from '../studio/referenceVisionTypes';
 import type { ContextSelection, ReferenceInput, RepairContextBundle } from '../studio/contextTypes';
-import type { AgentConsoleEntry, AgentConsoleStatus, AppliedTemplate, ArchiveExportInfo, ArchiveRecord, AssetRecord, AuditRecord, Job, Member, PageResult, Project, ProjectRole, RepairPlan, RepairTemplate, RepairTemplateInput, Session, UserRecord } from './types';
+import type { AgentConsoleEntry, AgentConsoleStatus, AppliedTemplate, ArchiveEvidence, ArchiveEvidenceVerification, ArchiveExportInfo, ArchiveRecord, AssetRecord, AuditRecord, Job, Member, PageResult, Project, ProjectRole, RepairPlan, RepairTemplate, RepairTemplateInput, Session, UserRecord } from './types';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try { return await apiRequest<T>(path, init); }
@@ -106,6 +106,9 @@ export const liveApi = {
   decision: (assetId: string, candidateVersionId: string, decision: 'ADOPT' | 'REJECT', note: string) => request('/assets/' + assetId + '/decisions', json('POST', { candidateVersionId, decision, note })),
   archives: (projectId: string, q = '', page = 1, size = 20) => request<PageResult<ArchiveRecord>>('/archives' + query({ projectId, q, page, size })),
   archive: (id: string) => request<ArchiveRecord>('/archives/' + id),
+  archiveEvidence: (id: string, signal?: AbortSignal) => request<ArchiveEvidence>(`/archives/${encodeURIComponent(id)}/evidence`, { signal }),
+  verifyArchiveEvidence: (id: string, signal?: AbortSignal) => request<ArchiveEvidenceVerification>(`/archives/${encodeURIComponent(id)}/evidence/verify`, { ...json('POST', {}), signal }),
+  retryArchiveEvidence: (id: string, signal?: AbortSignal) => request<ArchiveEvidence>(`/archives/${encodeURIComponent(id)}/evidence/retry`, { ...json('POST', {}), signal }),
   archiveExportInfo: (id: string, signal?: AbortSignal) => request<ArchiveExportInfo>(`/archives/${id}/export-info`, { signal }),
   archiveExport: async (id: string, signal?: AbortSignal) => {
     try { return await apiBlobRequest(`/archives/${id}/export`, signal); }

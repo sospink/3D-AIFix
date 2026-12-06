@@ -24,7 +24,7 @@ aifix-harness-console = "aifix_harness.console:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/aifix_harness"]
-artifacts = ["src/aifix_harness/profile/*"]
+artifacts = ["src/aifix_harness/profile/**"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

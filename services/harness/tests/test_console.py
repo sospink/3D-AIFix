@@ -152,6 +152,9 @@ def test_original_web_gateway_reads_assets_rpc_and_revokes_open_websocket(tmp_pa
                     index = await response.text()
                     assert response.status == 200
                     assert "__DSH_BOOT__" in index and '"owner":false' in index
+                    assert "<title>RE:FORM Agent 运行台</title>" in index
+                    assert "@reform/aifix-agent-brand" in index
+                    assert "/brand/favicon.svg" in index
                     assert native.secret not in index
                     assert "set-cookie" not in response.headers
                 # Preserve upstream's unusual plugins/??pkg combo query exactly.

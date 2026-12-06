@@ -1,7 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="8" fill="#242428"/>
-  <g fill="#a4a4aa">
-    <path d="M7 7h4v4H7zm7 0h4v4h-4zm7 0h4v4h-4zM7 14h4v4H7zm14 0h4v4h-4zM7 21h4v4H7zm7 0h4v4h-4zm7 0h4v4h-4z"/>
-  </g>
-  <path d="M14 14h4v4h-4z" fill="#fcfcfc"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><title>RE:FORM · 三维数字修复</title><rect width="64" height="64" rx="15" fill="#121214"/><g transform="translate(5 5) scale(.84)"><path d="M32 7 53 19 32 31 11 19Z" fill="#FCFCFC"/>
+<path d="M9 24 28 35 28 58 9 47Z" fill="#94949A"/>
+<path d="M34 36 43 30.8 43 42 55 35 55 47 34 59Z" fill="#C4C4CA"/>
+<path d="M47 26.5 59 19.5 59 30.5 47 37.5Z" fill="#E2E626"/></g></svg>

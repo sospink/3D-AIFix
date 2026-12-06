@@ -18,7 +18,7 @@ export function workspaceTaskEntry(job: Job): WorkspaceTaskEntry {
   return {
     id: job.id, assetId: job.assetId, assetTitle: job.assetName || (job.assetId ? job.assetId.slice(0, 12) : '平台运行任务'),
     planId: job.planId?.slice(0, 8) || label(type), inputVersion: job.inputVersionId?.slice(0, 8) || '—',
-    executionLocation: type === 'AGENT_PLAN' ? 'Harness 规划服务' : type === 'REFERENCE_VISION' ? 'Harness 图像观察服务' : 'CPU 几何 Worker',
+    executionLocation: type === 'AGENT_PLAN' ? '修复 Agent 规划服务' : type === 'REFERENCE_VISION' ? 'Agent 图像观察服务' : 'CPU 几何 Worker',
     status: job.status,
   };
 }

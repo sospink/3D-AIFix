@@ -24,10 +24,7 @@
 }
 .kin-workspace-header a:hover .kin-hd__tile { background: #52525a; }
 .kin-workspace-header a:active .kin-hd__tile { transform: scale(.97); }
-.kin-hd__mark { display: grid; grid-template-columns: repeat(3,4px); gap: 3px; }
-.kin-hd__mark i { width: 4px; height: 4px; background: #88888e; }
-.kin-hd__mark i:nth-child(even) { background: #a4a4aa; }
-.kin-hd__mark i:nth-child(5) { background: #fcfcfc; }
+.kin-brand-mark { display: block; width: 30px; height: 30px; object-fit: contain; }
 .kin-workspace-header .kin-hd__wordmark { display: none; }
 .kin-hd__clock { display: inline-flex; flex-shrink: 0; align-items: baseline; white-space: nowrap; font-family: "Kin Pixel Square","Helvetica Neue",sans-serif; font-size: 14px; font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: #fcfcfc; }
 .kin-hd__seconds { color: #a4a4aa; }

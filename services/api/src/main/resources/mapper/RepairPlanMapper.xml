@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.repair.mapper.RepairPlanMapper">
+    <update id="invalidateAssetPlans">
+        UPDATE repair_plans SET status='STALE'
+        WHERE asset_id=#{assetId} AND status IN ('GENERATING','DRAFT')
+    </update>
+
+    <select id="findAssetPlans" resultType="java.util.LinkedHashMap">
+        SELECT * FROM repair_plans
+        WHERE asset_id=#{assetId}
+        ORDER BY created_at DESC
+    </select>
+
+    <select id="findPlan" resultType="java.util.LinkedHashMap">
+        SELECT * FROM repair_plans
+        WHERE id=#{id}
+    </select>
+
+    <select id="findPlanAsset" resultType="java.util.LinkedHashMap">
+        SELECT asset_id FROM repair_plans
+        WHERE id=#{id}
+    </select>
+
+    <select id="lockPlan" resultType="java.util.LinkedHashMap">
+        SELECT * FROM repair_plans
+        WHERE id=#{id} FOR UPDATE
+    </select>
+
+    <update id="approvePlan">
+        UPDATE repair_plans SET status='APPROVED',approved_parameters_json=#{approvedParametersJson},approved_by=#{approvedBy},approved_at=#{approvedAt}
+        WHERE id=#{id}
+    </update>
+
+    <select id="lockPlanForPublication" resultType="java.util.LinkedHashMap">
+        SELECT * FROM repair_plans
+        WHERE id=#{id} FOR UPDATE
+    </select>
+
+    <update id="publishPlanDraft">
+        UPDATE repair_plans SET draft_json=#{draftJson},status=#{status}
+        WHERE id=#{id} AND status IN ('GENERATING','STALE')
+    </update>
+
+    <update id="invalidateOldInputPlans">
+        UPDATE repair_plans SET status='STALE'
+        WHERE asset_id=#{assetId} AND input_version_id&lt;&gt;#{inputVersionId} AND status IN ('GENERATING','DRAFT')
+    </update>
+
+    <update id="failGeneratingPlan">
+        UPDATE repair_plans SET status=#{status}
+        WHERE id=#{id} AND status='GENERATING'
+    </update>
+</mapper>

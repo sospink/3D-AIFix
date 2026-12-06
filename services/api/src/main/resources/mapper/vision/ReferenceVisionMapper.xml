@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.vision.mapper.ReferenceVisionMapper">
+    <select id="lockIdempotent" resultType="map">
+        SELECT * FROM vision_requests WHERE project_id=#{project} AND requested_by=#{user}
+        AND idempotency_key=#{key} FOR UPDATE
+    </select>
+    <select id="countActiveTasks" resultType="int">
+        SELECT COUNT(*) FROM task_runs WHERE asset_id=#{asset} AND status IN ('QUEUED','RUNNING','CANCEL_REQUESTED')
+    </select>
+    <select id="countReferences" resultType="int">
+        SELECT COUNT(*) FROM asset_references WHERE asset_version_id=#{version} AND deleted=false
+    </select>
+    <insert id="enqueueTask">
+        INSERT INTO task_runs(id,owner_username,task_type,payload,status,max_attempts,project_id,asset_id,input_version_id,created_at,updated_at)
+        VALUES(#{id},#{user},#{type},#{payload},'QUEUED',1,#{project},#{asset},#{version},#{now},#{now})
+    </insert>
+    <sql id="matching">
+        asset_id=#{asset} AND asset_version_id=#{version}
+        <if test="reference != null">AND reference_id=#{reference}</if>
+    </sql>
+    <select id="countMatching" resultType="long">
+        SELECT COUNT(*) FROM vision_requests WHERE <include refid="matching"/>
+    </select>
+    <select id="findMatching" resultType="map">
+        SELECT * FROM vision_requests WHERE <include refid="matching"/>
+        ORDER BY created_at DESC,id LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="imageSource" resultType="map">
+        SELECT object_key,sha256 FROM asset_references WHERE id=#{reference}
+    </select>
+    <update id="saveNormalization">
+        UPDATE vision_requests SET normalization_json=#{json},updated_at=#{now} WHERE id=#{id}
+    </update>
+    <update id="publishResult">
+        UPDATE vision_requests SET status='COMPLETED',result_json=#{json},error_code=NULL,updated_at=#{now}
+        WHERE task_id=#{task}
+    </update>
+    <update id="changeState">
+        UPDATE vision_requests SET status=#{status},error_code=#{error},updated_at=#{now} WHERE task_id=#{task}
+    </update>
+    <select id="findRequest" resultType="map">
+        SELECT * FROM vision_requests WHERE id=#{id}<if test="lock"> FOR UPDATE</if>
+    </select>
+    <select id="taskState" resultType="map">SELECT status,error_code FROM task_runs WHERE id=#{task}</select>
+    <select id="findAppliedNote" resultType="string">
+        SELECT id FROM asset_references WHERE asset_id=#{asset} AND asset_version_id=#{version}
+        AND reference_kind='NOTE' AND description=#{description} AND created_by=#{user} AND deleted=false
+    </select>
+    <update id="saveApplication">
+        UPDATE vision_requests SET applied_reference_id=#{reference},applied_description=#{description},
+        applied_by=#{user},applied_at=#{now},applied_context_revision=#{revision},updated_at=#{now}
+        WHERE id=#{id}
+    </update>
+    <select id="countApplications" resultType="int">
+        SELECT COUNT(*) FROM vision_requests WHERE applied_reference_id=#{reference}
+    </select>
+    <select id="locateAsset" resultType="map">SELECT project_id FROM assets WHERE id=#{asset} AND deleted=false</select>
+    <select id="assetBinding" resultType="map">
+        SELECT * FROM assets WHERE id=#{asset} AND deleted=false<if test="lock"> FOR UPDATE</if>
+    </select>
+    <select id="versionBinding" resultType="map">
+        SELECT * FROM asset_versions WHERE id=#{version} AND asset_id=#{asset}
+    </select>
+    <select id="imageBinding" resultType="map">
+        SELECT * FROM asset_references WHERE id=#{reference} AND asset_id=#{asset}
+        AND asset_version_id=#{version} AND reference_kind='IMAGE'
+        <if test="!includeDeleted">AND deleted=false</if>
+    </select>
+    <select id="findByTask" resultType="map">SELECT * FROM vision_requests WHERE task_id=#{task}</select>
+</mapper>

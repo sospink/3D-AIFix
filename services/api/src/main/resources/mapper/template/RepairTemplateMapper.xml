@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.template.mapper.RepairTemplateMapper">
+    <sql id="matching">
+        project_id=#{project} AND deleted=false
+        AND (name LIKE #{query} ESCAPE '!' OR description LIKE #{query} ESCAPE '!')
+        <if test="enabled != null">AND enabled=#{enabled}</if>
+    </sql>
+    <select id="countMatching" resultType="long">
+        SELECT COUNT(*) FROM repair_templates WHERE <include refid="matching"/>
+    </select>
+    <select id="findMatching" resultType="map">
+        SELECT * FROM repair_templates WHERE <include refid="matching"/>
+        ORDER BY updated_at DESC,id LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="countRevisions" resultType="long">
+        SELECT COUNT(*) FROM repair_template_revisions WHERE template_id=#{id} AND project_id=#{project}
+    </select>
+    <select id="findRevisions" resultType="map">
+        SELECT snapshot_json FROM repair_template_revisions
+        WHERE template_id=#{id} AND project_id=#{project}
+        ORDER BY revision DESC LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="findRecipe" resultType="map">
+        SELECT * FROM repair_templates WHERE id=#{id} AND project_id=#{project}
+        <if test="!includeDeleted">AND deleted=false</if>
+        <if test="lock">FOR UPDATE</if>
+    </select>
+    <select id="lockNames" resultType="map">
+        SELECT id FROM repair_templates
+        WHERE project_id=#{project} AND name_key=#{key} AND deleted=false FOR UPDATE
+    </select>
+    <update id="updateRecipe">
+        UPDATE repair_templates SET name=#{name},name_key=#{key},description=#{description},
+        goal=#{goal},constraints_text=#{constraints},enabled=#{enabled},revision=revision+1,
+        updated_by=#{user},updated_at=#{now}
+        WHERE id=#{id} AND project_id=#{project} AND revision=#{revision} AND deleted=false
+    </update>
+    <update id="softDelete">
+        UPDATE repair_templates SET deleted=true,revision=revision+1,updated_by=#{user},updated_at=#{now}
+        WHERE id=#{id} AND project_id=#{project} AND revision=#{revision} AND deleted=false
+    </update>
+    <insert id="insertRevision">
+        INSERT INTO repair_template_revisions(template_id,project_id,revision,snapshot_json,recorded_at)
+        VALUES(#{templateId},#{projectId},#{revision},#{snapshotJson},#{recordedAt})
+    </insert>
+</mapper>

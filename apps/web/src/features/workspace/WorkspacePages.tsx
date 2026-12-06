@@ -24,6 +24,7 @@ export interface WorkspaceConnection {
   tasks?: WorkspaceTaskEntry[]; onTask?: (task: WorkspaceTaskEntry) => void;
   renderTaskActions?: (task: WorkspaceTaskEntry) => React.ReactNode;
   renderArchiveActions?: (archive: ArchiveRecord) => React.ReactNode;
+  renderArchiveStatus?: (archive: ArchiveRecord) => React.ReactNode;
   projects?: WorkspaceProjectEntry[]; projectActions?: (project: WorkspaceProjectEntry) => React.ReactNode;
   headerActions?: React.ReactNode; onRefresh?: () => void;
   resources?: {
@@ -125,7 +126,7 @@ export const WorkspacePages: React.FC<WorkspacePagesProps> = ({
                     全部资产库
                   </button>
                 </div>
-                <div className="rounded-[10px] bg-[#1A1D20] border border-[#262B30] divide-y divide-[#252A2F]">
+                <div className="kin-row-list rounded-[10px] bg-[#1A1D20] border border-[#262B30] divide-y divide-[#252A2F]">
                   {assets.map((asset) => (
                     <div
                       key={asset.id}
@@ -176,7 +177,7 @@ export const WorkspacePages: React.FC<WorkspacePagesProps> = ({
                   <h2 className="font-heading text-[16px] font-semibold text-[#F0EEE9]">
                     待我处理
                   </h2>
-                  <div className="rounded-[10px] bg-[#1A1D20] border border-[#262B30] divide-y divide-[#252A2F]">
+                  <div className="kin-row-list rounded-[10px] bg-[#1A1D20] border border-[#262B30] divide-y divide-[#252A2F]">
                     {connection ? pendingAssets.map(asset => <button
                       key={asset.id} type="button" onClick={() => onSelectAssetAndNavigate(asset.id, asset.targetScreen)}
                       className="w-full p-md text-left hover:bg-[#22262A]/60 transition-colors flex flex-col gap-1">
@@ -278,7 +279,7 @@ export const WorkspacePages: React.FC<WorkspacePagesProps> = ({
             </div>
             {connection?.toolbar}
 
-            <div className="rounded-[10px] bg-[#1A1D20] border border-[#262B30] divide-y divide-[#252A2F]">
+            <div className="kin-row-list rounded-[10px] bg-[#1A1D20] border border-[#262B30] divide-y divide-[#252A2F]">
               {projects.map((proj) => (
                 <article
                   key={proj.id}
@@ -408,21 +409,22 @@ export const WorkspacePages: React.FC<WorkspacePagesProps> = ({
             </div>
             {connection?.toolbar}
 
-            <div className="rounded-[10px] bg-[#1A1D20] border border-[#262B30] divide-y divide-[#252A2F]">
+            <div className="kin-row-list rounded-[10px] bg-[#1A1D20] border border-[#262B30] divide-y divide-[#252A2F]">
               {archives.map((arc) => (
                 <div
                   key={arc.id}
                   className="p-lg flex flex-col gap-sm hover:bg-[#22262A]/40 transition-colors"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-md">
-                    <div className="flex items-center gap-sm">
-                      <span className="font-technical text-[12px] text-[#EDB263]">{arc.id}</span>
+                    <div className="flex flex-wrap items-center gap-sm min-w-0">
+                      <span className="font-technical text-[12px] text-[#EDB263] break-all">{arc.id}</span>
                       <span className="font-heading text-[15px] font-semibold text-[#F0EEE9]">
                         {arc.assetTitle}
                       </span>
                       <span className="px-2 py-[2px] rounded-full bg-[#1C2A24] border border-[#85D4AE]/30 font-technical text-[11px] text-[#85D4AE]">
                         采用 {arc.adoptedVersion}
                       </span>
+                      {connection?.renderArchiveStatus?.(arc)}
                     </div>
                     <span className="font-technical text-[12px] text-[#929CA5] tabular-nums">
                       {arc.decisionDate} · {arc.fileSize}
@@ -568,7 +570,7 @@ export const WorkspacePages: React.FC<WorkspacePagesProps> = ({
               </section>
               {connection?.resources && <section className="rounded-[10px] bg-[#1A1D20] border border-[#262B30] p-lg flex flex-col gap-md">
                 <h2 className="font-heading text-[16px] font-semibold text-[#F0EEE9]">方案 Agent 与 AI 服务</h2>
-                <div className="flex justify-between gap-md"><span className="font-body text-[13px] text-text-secondary">DeepSeek Harness</span><span className="font-caption text-[12px] text-primary">{connection.resources.harnessEnabled ? '已启用' : '未启用'}</span></div>
+                <div className="flex justify-between gap-md"><span className="font-body text-[13px] text-text-secondary">修复 Agent 编排</span><span className="font-caption text-[12px] text-primary">{connection.resources.harnessEnabled ? '已启用' : '未启用'}</span></div>
                 <div className="flex justify-between gap-md"><span className="font-body text-[13px] text-text-secondary">当前规划模型</span><span className="font-technical text-[12px] text-text-primary">{connection.resources.activePlannerModel || '未配置'}</span></div>
                 {Object.entries(connection.resources.providers).map(([provider, value]) => <div key={provider} className="flex justify-between gap-md py-sm border-t border-[#262B30]"><span className="font-body text-[13px] text-text-secondary">{provider === 'proxy' ? '本地模型代理' : provider === 'deepseek' ? 'DeepSeek' : provider} · {value.model || '未选择模型'}</span><span className="font-caption text-[12px] text-text-muted">{value.configured ? '凭据已配置' : '未配置'}</span></div>)}
                 <p className="font-caption text-[12px] text-text-muted">{connection.resources.gpuConfigured ? 'GPU能力以实际任务为准。' : '生成式GPU环境未配置，复杂缺损进入人工复核。'} 规划服务读取结构化分析，不把语言模型输出当作修复几何；供应商未回传的费用不显示虚构金额。</p>
