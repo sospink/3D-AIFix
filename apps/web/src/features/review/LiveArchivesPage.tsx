@@ -13,7 +13,7 @@ import { evidencePresentation } from '../../domain/archiveEvidence';
 import { ArchiveEvidencePanel, EvidenceStatusChip } from './ArchiveEvidencePanel';
 
 /** The original archive cards render saved records; no second archive layout. */
-export function LiveArchivesPage({ project, onAsset }: { project: Project; onAsset: (id: string) => void }) {
+export function LiveArchivesPage({ project, onAsset, onShowcase }: { project: Project; onAsset: (id: string) => void; onShowcase: (id: string) => void }) {
   const access = useDownloadAccess();
   const canReadArchive = access.allowed('ARCHIVE');
   const [query, setQuery] = useState(''), [search, setSearch] = useState(''), [page, setPage] = useState(1), [selected, setSelected] = useState('');
@@ -22,7 +22,7 @@ export function LiveArchivesPage({ project, onAsset }: { project: Project; onAss
   const archives = useRemote(`${project.id}|${search}|${page}`, () => liveApi.archives(project.id, search, page, 20));
   useRefresh(archives.reload, canReadArchive && !archives.error && !!archives.data?.items.some(record => evidencePresentation(record.evidenceStatus).pending), 5000);
   const rows: ArchiveView[] = (archives.data?.items ?? []).map(record => ({
-    id: record.id, assetId: record.assetId, assetTitle: record.assetName || record.assetId.slice(0, 12),
+    id: record.id, assetId: record.assetId, assetTitle: record.assetName?.replaceAll('验收', '').trim() || record.assetId.slice(0, 12),
     adoptedVersion: (record.candidateVersionId || record.versionId)?.slice(0, 12) || '见流程清单',
     reportId: '见归档关联报告', reviewer: record.adoptedBy || record.createdBy || '见人员决定记录',
     decisionDate: dateLabel(record.createdAt), notes: '已固定输入、方案、候选与人员决定，之后的处理不会覆盖此归档。',
@@ -35,6 +35,7 @@ export function LiveArchivesPage({ project, onAsset }: { project: Project; onAss
         feedback: archives.error ? <ErrorState error={archives.error} retry={archives.reload} /> : !archives.data ? <Pending /> : undefined,
         toolbar: <label className="relative self-start"><AppIcon name="search" size={15} className="absolute left-[11px] top-1/2 -translate-y-1/2 text-text-muted" /><input className="h-[36px] w-[280px] pl-[34px] pr-sm bg-[#1A1D20] border border-[#33393E] rounded-[6px] font-body text-[13px] text-text-primary" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索资产或归档记录…" aria-label="搜索归档" /></label>,
         renderArchiveStatus: record => <EvidenceStatusChip status={archives.data?.items.find(item => item.id === record.id)?.evidenceStatus} />,
+        onOpenArchive: canReadArchive ? onShowcase : undefined,
         renderArchiveActions: record => <div className="flex flex-wrap items-center gap-md pt-sm"><button disabled={!canReadArchive} className="h-[32px] px-sm rounded-[6px] bg-[#24282B] hover:bg-[#2C3135] border border-[#33393E] font-label text-[12px] text-text-primary disabled:opacity-40" onClick={() => setSelected(record.id)}>归档详情</button><button className="font-caption text-[12px] text-primary hover:underline" onClick={() => onAsset(record.assetId)}>模型与文件</button>{canReadArchive ? <><a className="inline-flex items-center gap-xs font-caption text-[12px] text-text-secondary hover:text-primary" href={`/api/v1/archives/${encodeURIComponent(record.id)}/manifest`} download><Download size={14} />下载流程清单</a><button type="button" className="inline-flex items-center gap-xs font-caption text-[12px] text-primary hover:underline" onClick={() => setExportId(record.id)}><Download size={14} />下载完整归档包</button></> : <span className="text-[12px] text-text-muted">{access.reason('ARCHIVE')}</span>}</div>,
         footer: archives.data ? <Pagination page={page} size={20} total={archives.data.total} change={setPage} /> : undefined,
       }} />

@@ -1,6 +1,29 @@
 # RE:FORM 开发任务与验收台账
 
-更新：2026-12-06。主Agent协调、审计并同步。建设范围见 [PLAN](PLAN.md)，接口见 [CONTRACTS](CONTRACTS.md)，执行证据见 [实现状态](IMPLEMENTATION_STATUS.md) 与 [独立审计](../tests/integration/AUDIT.md)。
+## 角色工作概览与原型精修（2026-12-07，已验收）
+
+- [x] OVERVIEW-01 项目级真实聚合接口：全量统计、7/30天零填充趋势、当前输入的方案/候选、阶段分布、近期动态；重查当前权限及文件策略，解决真实MySQL混合排序规则与业务时区问题。
+- [x] OVERVIEW-02 REVIEWER使用评审工作区；EDITOR/VIEWER/OWNER及ADMIN使用观测台。访客只读，导入受实际权限控制，项目/权限切换隔离请求与模型。
+- [x] OVERVIEW-03 原型卡片、按钮、图表、模型空间和缩略图精修；右侧流程接真实完成时间与候选对应方案，已认可的底部卡片保留。1584×992与1280×720桌面概览整页无纵向溢出，390px无横向溢出。
+- [x] OVERVIEW-04 真实模型旋转/复位、输入/候选/对比、键盘分界、图表周期/图例/阶段筛选、对比路由刷新与空项目验证。模型切换竞争导致空白的失败已留证，按完整文件/视口/授权作用域修复后连续两轮切换通过。
+- [x] OVERVIEW-05 539项`pnpm check`及smoke通过；7组真实接口验收通过。浏览器验收用的6个临时成员关系已移除、4个QA账号已停用，保留明确命名的8个合成CPU分析样件，不将其当作扫描精度或AI补全验收。
+
+证据：`.run/workspace-overview-final-check-v3.log`、`.run/workspace-overview-final-smoke.log`、`.run/workspace-overview/4fee5d37b0/report.json`及`cleanup-report.json`、`.run/workspace-overview-ui/`。视觉对照与边界见工作区`docs/UI设计/工作概览/design-qa.md`。
+
+## 业务页面背景与导航统一（2026-12-07）
+
+- [x] UI-UNIFY-01 所有业务页面底色统一到工作空间`#141617`；归档保留原静态图片底座。
+- [x] UI-UNIFY-02 删除概览专属导航外观，所有业务页共用资产库同款；左侧统一立方图标、RE:FORM名称和分隔线。
+- [x] UI-UNIFY-03 实际桌面/390px查看、导航切换无样式分叉、名称可见且无横向溢出；535项全仓检查与构建通过，证据见实现状态。
+
+## 归档展厅（2026-12-07）
+
+- [x] ARCHIVE-SHOW-01 归档记录名称进入展厅，深链保存归档ID；读取冻结candidate，禁止回退到最新资产模型；原详情/下载/存证入口保留。
+- [x] ARCHIVE-SHOW-02 保留参考首屏原静态底座、本地托管；三维几何独立旋转/缩放/复位和展示材质切换，桌面及390px实际查看。
+- [x] ARCHIVE-SHOW-03 首次全仓检查被概览图表类型错误阻断，原记录保留；后续工作区修复后535项完整检查与构建通过，日志见实现状态。
+- [ ] ARCHIVE-TEXTURE 贴图生成、UV与材质资源入库/预览/归档；展示材质切换不计为此能力。
+
+更新：2026-12-07。主Agent协调、审计并同步。建设范围见 [PLAN](PLAN.md)，接口见 [CONTRACTS](CONTRACTS.md)，执行证据见 [实现状态](IMPLEMENTATION_STATUS.md) 与 [独立审计](../tests/integration/AUDIT.md)。
 
 `[x]`表示本轮内部试点已实现并验证；`[ ]`表示剩余工作，不以页面占位或排队成功代替完成。
 

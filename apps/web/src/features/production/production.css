@@ -1,4 +1,4 @@
-.live-app,.live-login{font-family:var(--font-body);font-size:14px;line-height:1.6;color:#f0eee9;background:#141617}
+.live-app,.live-login{font-family:var(--font-body);font-size:14px;line-height:1.6;color:#f0eee9;background:var(--kin-page-background,#141617)}
 .live-app{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
 .live-app *,.live-login *{box-sizing:border-box}
 .live-app button,.live-app input,.live-app textarea,.live-app select,.live-login button,.live-login input{font-family:inherit}

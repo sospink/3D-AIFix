@@ -16,6 +16,8 @@ interface Props {
   coordinateScale?: number;
   wireframe?: boolean; patchOpacity?: number; patchOnly?: boolean; showPatch?: boolean;
   resetSignal?: number; camera?: CameraPose | null; cameraSource?: string;
+  homeCamera?: CameraPose;
+  presentation?: 'studio' | 'object';
   onCamera?: (pose: CameraPose, source: string) => void;
   interactionMode?: SpatialInteractionMode;
   measureMode?: boolean;
@@ -25,10 +27,13 @@ interface Props {
   onPreviewImage?: (dataUrl: string) => void;
 }
 /** Reuse the existing spatial lighting/camera while binding authorized server files. */
-export function ModelViewport({ file, patch, category, patchCategory, viewportId, referenceBounds, boundary, upAxis = 'Y', coordinateScale = 1, wireframe = false, patchOpacity = .8, patchOnly = false, showPatch = true, resetSignal, camera, cameraSource, onCamera, interactionMode = 'orbit', measureMode = false, onSelectRegion, onQuaternion, onAnchorProject, onPreviewImage }: Props) {
+export function ModelViewport({ file, patch, category, patchCategory, viewportId, referenceBounds, boundary, upAxis = 'Y', coordinateScale = 1, wireframe = false, patchOpacity = .8, patchOnly = false, showPatch = true, resetSignal, camera, cameraSource, homeCamera, presentation, onCamera, interactionMode = 'orbit', measureMode = false, onSelectRegion, onQuaternion, onAnchorProject, onPreviewImage }: Props) {
   const access = useDownloadAccess();
   const blockedCategory = !access.allowed(category) ? category : patch && !access.allowed(patchCategory ?? category) ? patchCategory ?? category : null;
   const allowed = access.ready && !blockedCategory;
+  // A new file/viewport must never render a scene backed by the previous parsed
+  // model: its effect cleanup can already have released that geometry.
+  const modelScope = `${access.cacheKey}|${viewportId}|${file?.id ?? ''}|${patch?.id ?? ''}|${presentation ?? 'studio'}`;
   const [assetKey, setAssetKey] = useState(''), [error, setError] = useState(''), [retry, setRetry] = useState(0);
   const [loadedScope, setLoadedScope] = useState('');
   const parsed = useRef<{ key: string; modelIds: string[] } | null>(null);
@@ -72,11 +77,11 @@ export function ModelViewport({ file, patch, category, patchCategory, viewportId
         if (abort.signal.aborted) return;
         parsed.current = { key, modelIds };
         bindServerModel(key, { modelId: baseId, patchModelId: patchId || undefined });
-        setAssetKey(key); setLoadedScope(access.cacheKey); setRebind(n => n + 1);
+        setAssetKey(key); setLoadedScope(modelScope); setRebind(n => n + 1);
       } catch (e) { if (!abort.signal.aborted) setError(apiMessage(e)); }
     })();
     return () => { abort.abort(); parsed.current = null; releaseServerModel(key, modelIds); };
-  }, [file?.id, patch?.id, viewportId, retry, allowed, access.cacheKey]);
+  }, [file?.id, patch?.id, viewportId, retry, allowed, access.cacheKey, modelScope]);
   useEffect(() => {
     const current = parsed.current;
     if (!current || !assetKey || !current.modelIds.length) return;
@@ -86,13 +91,13 @@ export function ModelViewport({ file, patch, category, patchCategory, viewportId
     });
     // A model key change swaps geometry in the same Three scene and keeps the camera.
     const next = `${current.key}-${crypto.randomUUID()}`;
-    bindServerModel(next, { modelId: current.modelIds[0], patchModelId: current.modelIds[1], referenceBounds, boundaryPoints: boundary?.points, upAxis, coordinateScale });
+    bindServerModel(next, { modelId: current.modelIds[0], patchModelId: current.modelIds[1], referenceBounds, boundaryPoints: boundary?.points, upAxis, coordinateScale, neutralMaterial: presentation === 'object' });
     setAssetKey(next);
     return () => releaseServerModel(next, []);
-  }, [boundsKey, boundaryKey, rebind, upAxis, coordinateScale]);
+  }, [boundsKey, boundaryKey, rebind, upAxis, coordinateScale, presentation]);
   if (!file) return <div className="live-viewport"><div className="live-pending">选择模型版本后在这里查看真实几何。</div></div>;
   if (!allowed) return <div className="live-viewport"><div className="live-error-state"><Notice tone="info">{access.reason(blockedCategory ?? category)}</Notice>{!!access.error && <button type="button" className="live-btn secondary" onClick={() => void access.reload()}>重新核对文件权限</button>}</div></div>;
   if (error) return <div className="live-viewport"><div className="live-error-state"><Notice>{error}</Notice><button className="live-btn secondary" onClick={() => setRetry(n => n + 1)}>重新加载模型</button></div></div>;
-  if (!assetKey || loadedScope !== access.cacheKey) return <div className="live-viewport"><Pending label="正在读取和准备三维模型" /></div>;
-  return <div className="live-viewport"><SpatialViewport3D assetId={assetKey} showPatch={showPatch} showBoundary={!!boundary} patchOpacity={patchOpacity} patchOnly={patchOnly} wireframe={wireframe} measureMode={measureMode} boundingBoxMeasurement anchorPoint={anchorPoint} selectedRegion={boundary ? 'R-01' : null} interactionMode={interactionMode} resetSignal={resetSignal} externalCameraPose={camera} cameraSyncSourceId={cameraSource} viewportId={viewportId} onCameraPoseChange={onCamera} onSelectRegion={onSelectRegion} onQuaternionChange={onQuaternion} onAnchorProject={onAnchorProject} onPreviewImage={onPreviewImage} /></div>;
+  if (!assetKey || loadedScope !== modelScope) return <div className="live-viewport"><Pending label="正在读取和准备三维模型" /></div>;
+  return <div className="live-viewport"><SpatialViewport3D assetId={assetKey} showPatch={showPatch} showBoundary={!!boundary} patchOpacity={patchOpacity} patchOnly={patchOnly} wireframe={wireframe} measureMode={measureMode} boundingBoxMeasurement anchorPoint={anchorPoint} selectedRegion={boundary ? 'R-01' : null} interactionMode={interactionMode} resetSignal={resetSignal} externalCameraPose={camera} homeCameraPose={homeCamera} presentation={presentation} cameraSyncSourceId={cameraSource} viewportId={viewportId} onCameraPoseChange={onCamera} onSelectRegion={onSelectRegion} onQuaternionChange={onQuaternion} onAnchorProject={onAnchorProject} onPreviewImage={onPreviewImage} /></div>;
 }

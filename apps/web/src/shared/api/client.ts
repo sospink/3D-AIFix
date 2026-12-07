@@ -31,3 +31,17 @@ export async function apiBlobRequest(path: string, signal?: AbortSignal): Promis
   if (!blob.size) throw new Error('归档包为空，未开始下载。请重新生成。');
   return blob;
 }
+
+/** Preview geometry uses the same session/error boundary, never an arbitrary URL. */
+export async function apiModelFile(id: string, signal: AbortSignal): Promise<Blob> {
+  const response = await fetch(BASE + `/files/${encodeURIComponent(id)}/content`, { signal, credentials: 'same-origin' });
+  if (!response.ok) {
+    if (response.status === 401) window.dispatchEvent(new Event('aifix:session-expired'));
+    throw new ApiClientError(response.status, 'MODEL_READ_FAILED', '模型读取失败，请确认当前项目的候选文件权限。');
+  }
+  const limit = 100 * 1024 * 1024;
+  if (Number(response.headers.get('content-length')) > limit) throw new Error('模型超过100MB预览上限，请下载归档包查看。');
+  const blob = await response.blob();
+  if (!blob.size || blob.size > limit) throw new Error('模型为空或超过100MB预览上限。');
+  return blob;
+}

@@ -13,7 +13,8 @@
 }
 
 :root:has(.live-app, .live-login) {
-  --kin-bg: #121214;
+  --kin-page-background: #141617;
+  --kin-bg: var(--kin-page-background);
   --kin-panel: #18181a;
   --kin-card: #242428;
   --kin-control: #3c3c40;
@@ -70,7 +71,7 @@
 html:has(.live-app, .live-login),
 body:has(.live-app, .live-login),
 :root:has(.live-app, .live-login) #root {
-  background: #121214;
+  background: var(--kin-page-background);
   color: #fcfcfc;
 }
 
@@ -81,6 +82,12 @@ body:has(.live-app, .live-login),
   font-family: var(--font-body);
   letter-spacing: -.011em;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Page canvases share the workspace surface; panels keep their own elevation. */
+.live-app .app-page-background,
+.live-app .live-main {
+  background: var(--kin-page-background);
 }
 
 .live-app :where(h1, h2, h3) {

@@ -36,6 +36,10 @@ export interface SpatialViewport3DProps {
   interactionMode: SpatialInteractionMode;
   resetSignal?: number;
   externalCameraPose?: CameraPose | null;
+  /** Optional composition for embedded previews; also used by the reset control. */
+  homeCameraPose?: CameraPose;
+  /** Object media shares the containing panel surface, without the studio floor. */
+  presentation?: 'studio' | 'object';
   cameraSyncSourceId?: string;
   viewportId?: string;
   onSelectRegion?: (region: 'R-01' | 'O-01' | 'F-01') => void;
@@ -82,6 +86,8 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
   interactionMode,
   resetSignal = 0,
   externalCameraPose,
+  homeCameraPose = DEFAULT_STUDIO_CAMERA,
+  presentation = 'studio',
   cameraSyncSourceId,
   viewportId = 'main',
   onSelectRegion,
@@ -94,6 +100,8 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
   boundingBoxMeasurement = false,
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
+  const homeCameraRef = useRef(homeCameraPose);
+  homeCameraRef.current = homeCameraPose;
   const [webglError, setWebglError] = useState(false);
 
   // Store latest props & callbacks in refs so scene never tears down on UI updates
@@ -163,7 +171,7 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
       renderer = new THREE.WebGLRenderer({
         antialias: !isSoftwareGl,
         powerPreference: 'high-performance',
-        alpha: false,
+        alpha: presentation === 'object',
       });
     } catch {
       setWebglError(true);
@@ -186,13 +194,13 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    // 1. Continuous deep graphite space (#171A1C) with seamless horizon fog
-    const bgHex = '#171A1C';
+    // The studio horizon follows the same page surface as the workspace.
+    const bgHex = getComputedStyle(container).getPropertyValue('--kin-page-background').trim() || '#141617';
     const scene = new THREE.Scene();
     let boundingHelper: THREE.Box3Helper | null = null;
     let boundingHelperAsset = '';
-    scene.background = new THREE.Color(bgHex);
-    scene.fog = new THREE.Fog(bgHex, 15, 38);
+    scene.background = presentation === 'object' ? null : new THREE.Color(bgHex);
+    scene.fog = presentation === 'object' ? null : new THREE.Fog(bgHex, 15, 38);
 
     // Procedural Studio Environment Map (RoomEnvironment via PMREM)
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -207,10 +215,10 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
 
     const initAspect = initW / initH;
     const camera = new THREE.PerspectiveCamera(computeAdaptiveFov(initAspect), initAspect, 0.1, 120);
-    camera.position.set(...DEFAULT_STUDIO_CAMERA.position);
+    camera.position.set(...homeCameraRef.current.position);
 
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(...DEFAULT_STUDIO_CAMERA.target);
+    controls.target.set(...homeCameraRef.current.target);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.08;
     controls.rotateSpeed = 0.78;
@@ -263,6 +271,7 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
     const groundMesh = new THREE.Mesh(groundGeo, groundMat);
     groundMesh.position.y = 0;
     groundMesh.receiveShadow = true;
+    groundMesh.visible = presentation !== 'object';
     scene.add(groundMesh);
 
     const contactTex = createContactShadowTexture();
@@ -271,7 +280,7 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
     const contactMat = new THREE.MeshBasicMaterial({
       map: contactTex,
       transparent: true,
-      opacity: 0.85,
+      opacity: presentation === 'object' ? .5 : .85,
       depthWrite: false,
     });
     const contactShadowMesh = new THREE.Mesh(contactGeo, contactMat);
@@ -372,8 +381,8 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
 
         // Handle smooth camera reset transition
         if (isResettingCamera) {
-          _targetPos.set(...DEFAULT_STUDIO_CAMERA.position);
-          _targetLook.set(...DEFAULT_STUDIO_CAMERA.target);
+          _targetPos.set(...homeCameraRef.current.position);
+          _targetLook.set(...homeCameraRef.current.target);
           if (isSoftwareGl) {
             camera.position.copy(_targetPos);
             controls.target.copy(_targetLook);
@@ -693,7 +702,7 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
       renderer.dispose();
       sceneHandleRef.current = null;
     };
-  }, [viewportId]);
+  }, [viewportId, presentation]);
 
   // Swap 3D asset geometry cleanly without recreating WebGL context
   useEffect(() => {

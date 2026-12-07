@@ -198,6 +198,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
           <button
             type="button"
             ref={projectTrigger}
+            aria-label={`切换项目：${currentProject}`}
             onKeyDown={projectKeyboard.triggerKey}
             onClick={() => {
               setProjectMenuOpen((v) => !v);

@@ -42,12 +42,12 @@ interface Props {
   onBack: () => void; onArchives: () => void;
   onSelectAsset?: (id: string) => void; onImport?: () => void;
   onOpenConsole?: () => void;
-  initialAnalysisOpen?: boolean; onExitAnalysis?: () => void;
+  initialAnalysisOpen?: boolean; initialCompareOpen?: boolean; onExitAnalysis?: () => void;
   registerLeaveGuard?: (guard: () => boolean) => () => void;
 }
 
 /** Server state controller only. The original StudioPage/ComparePage own all workspace visuals. */
-export function LiveStudioPage({ assetId, project, session, notify, onBack, onArchives, onSelectAsset, onImport, onOpenConsole, initialAnalysisOpen = false, onExitAnalysis, registerLeaveGuard }: Props) {
+export function LiveStudioPage({ assetId, project, session, notify, onBack, onArchives, onSelectAsset, onImport, onOpenConsole, initialAnalysisOpen = false, initialCompareOpen = false, onExitAnalysis, registerLeaveGuard }: Props) {
   const downloadAccess = useDownloadAccess();
   const asset = useRemote(assetId, () => liveApi.asset(assetId));
   const projectAssets = useRemote(project.id, () => liveApi.assets(project.id, '', 1, 50));
@@ -113,6 +113,7 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
   const draft = plan.data?.draft ?? null;
   const planningGoal = goal.trim() + (selectedBoundary ? GOAL_BOUNDARY_MARKER + selectedBoundary : '');
   const reviewCandidate = selectedVersion?.kind === 'CANDIDATE' ? selectedVersion : candidate;
+  const initialCompareApplied = useRef(false);
   const reviewInput = reviewCandidate ? versions.find(version => version.id === reviewCandidate.sourceVersionId) : canonical ?? source;
   const reviewQuality = reviewCandidate?.quality ?? null;
   const candidateDecision = asset.data?.decisions?.find(record => record.candidateVersionId === reviewCandidate?.id);
@@ -187,6 +188,12 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
     }
     previousCandidate.current = candidate?.id ?? '';
   }, [asset.data?.currentVersionId, asset.data?.status, candidate?.id, initialAnalysisOpen]);
+  useEffect(() => {
+    if (initialCompareOpen && reviewCandidate && !initialCompareApplied.current) {
+      initialCompareApplied.current = true;
+      setCompare(true); setAnalysisOpen(false); setMeasure(false);
+    }
+  }, [initialCompareOpen, reviewCandidate?.id]);
   useEffect(() => { try { sessionStorage.setItem(`aifix-goal:${session.username}:${assetId}`, goal); } catch { /* The goal remains in memory if tab storage is unavailable. */ } setConfirmed(false); setSymmetryConfirmed(false); }, [goal]);
   useEffect(() => {
     if (!plan.data?.goal || goal) return;

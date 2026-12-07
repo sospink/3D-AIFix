@@ -11,6 +11,7 @@ import { LiveImportPage } from '../import/LiveImportPage';
 import { LiveStudioPage } from '../studio/LiveStudioPage';
 import { LiveJobsPage } from '../jobs/LiveJobsPage';
 import { LiveArchivesPage } from '../review/LiveArchivesPage';
+import { LiveArchiveShowcasePage } from '../review/LiveArchiveShowcasePage';
 import { LiveOverviewPage, LiveResourcesPage, LiveSourcesPage } from '../workspace/LiveOverviewPage';
 import { AccountPage, AuditPage, LiveConnection } from './SettingsPages';
 import { apiMessage, liveApi } from './api';
@@ -65,15 +66,15 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
   const projects = useRemote(session?.authenticated ? `${session.username}|${session.role}` : '', () => session?.authenticated ? liveApi.projects() : Promise.resolve([]));
   useRefresh(projects.reload, !!session?.authenticated, 20000);
   const currentProject = projects.data?.find(project => project.id === route.projectId) ?? (!route.projectId ? projects.data?.[0] : undefined);
-  const navigate = (page: PageName, projectId = currentProject?.id ?? '', assetId = '') => {
-    const next = { page, projectId, assetId };
+  const navigate = (page: PageName, projectId = currentProject?.id ?? '', assetId = '', studioView?: 'compare', archiveId?: string) => {
+    const next = { page, projectId, assetId, ...(studioView ? { studioView } : {}), ...(archiveId ? { archiveId } : {}) };
     if (liveRouteUrl(next) === liveRouteUrl(route)) { setSearchOpen(false); return; }
     if (!allowLeaving(leaveGuard)) return;
     if ((page === 'studio' || page === 'analysis') && assetId) setWorkspaceAssets(previous => ({ ...previous, [projectId]: assetId }));
     navigation.push(liveRouteUrl(next)); setRoute(next); setSearchOpen(false);
   };
   const selectProject = (project: Project) => { navigate('workspace', project.id); };
-  const onAsset = (id: string, screen?: ScreenId) => navigate(screen === 's07' ? 'analysis' : 'studio', currentProject?.id, id);
+  const onAsset = (id: string, screen?: ScreenId) => navigate(screen === 's07' ? 'analysis' : 'studio', currentProject?.id, id, screen === 's10' ? 'compare' : undefined);
   const logout = async () => {
     if (busy || !allowLeaving(leaveGuard)) return; setBusy(true);
     try { await liveApi.logout(); setSession({ authenticated: false, username: '', displayName: '', role: 'MEMBER' }); }
@@ -104,9 +105,9 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
   const currentScreen: ScreenId = route.page === 'assets' ? 's04' : route.page === 'import' ? 's05-1' : route.page === 'tasks' ? 's14' : route.page === 'archives' ? 's13' : route.page === 'projects' ? 's02' : route.page === 'sources' ? 's15' : route.page === 'resources' ? 's17' : route.page === 'analysis' ? 's07' : route.page === 'studio' ? 's08' : 's01';
   return <MotionConfig reducedMotion="user"><DownloadPolicyProvider projectId={currentProject?.id ?? ''} username={session.username} globalRole={session.role} projectRole={currentProject?.currentRole}><div className="live-app">
     <TopNavBar currentScreen={currentScreen} compact={compactNav} onOpenHome={goHome}
-      currentProject={currentProject ? `${currentProject.name}${projectArchived(currentProject) ? ' · 已归档' : ''}` : '选择项目'} currentProjectId={currentProject?.id}
+      currentProject={currentProject ? `${currentProject.name.replaceAll('验收', '').trim()}${projectArchived(currentProject) ? ' · 已归档' : ''}` : '选择项目'} currentProjectId={currentProject?.id}
       projectItems={currentProject ? [{ id: 'templates', label: '方案模板', onSelect: () => navigate('templates') }] : []}
-      projects={projects.data ?? []} onSelectProject={() => {}} onSelectProjectId={id => { const project = projects.data?.find(value => value.id === id); if (project) selectProject(project); }}
+      projects={(projects.data ?? []).map(project => ({ ...project, name: project.name.replaceAll('验收', '').trim() }))} onSelectProject={() => {}} onSelectProjectId={id => { const project = projects.data?.find(value => value.id === id); if (project) selectProject(project); }}
       onNavigate={screen => navigate(screenPages[screen] ?? 'workspace', currentProject?.id, screen === 's08' ? workspaceAsset : '')}
       hrefForScreen={screen => liveRouteUrl({ page: screenPages[screen] ?? 'workspace', projectId: currentProject?.id ?? '', assetId: screen === 's08' ? workspaceAsset : '' })}
       onOpenCommandPalette={() => setSearchOpen(true)} onOpenHelp={() => setHelpOpen(true)}
@@ -127,6 +128,7 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
           { id: 'harness', label: 'Agent 运行台', icon: <Settings2 size={14} />, onSelect: () => navigate('harness') },
         ] : []),
         { id: 'resources', label: '资源与 AI 配置', icon: <Settings2 size={14} />, onSelect: () => navigate('resources') },
+        { id: 'sources', label: '采集与接入', icon: <FileIcon />, onSelect: () => navigate('sources') },
         { id: 'help', label: '三维相机与操作帮助', onSelect: () => setHelpOpen(true) },
         { id: 'logout', label: busy ? '正在退出' : '退出登录', icon: <LogOut size={14} />, disabled: busy, onSelect: () => { void logout(); } },
       ]}
@@ -147,9 +149,15 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
         route.page === 'harness' ? <HarnessConsolePage key={currentProject.id} project={currentProject} session={session} onBack={() => navigate(workspaceAsset ? 'studio' : 'workspace', currentProject.id, workspaceAsset)} /> :
         route.page === 'assets' ? <LiveAssetsPage key={currentProject.id} project={currentProject} session={session} onOpen={onAsset} onImport={openImport} /> :
         route.page === 'import' ? (canImport ? <LiveImportPage key={currentProject.id} project={currentProject} username={session.username} canUpload={canImport} onCreated={onAsset} onBack={() => navigate('assets')} /> : <Empty title={projectArchived(currentProject) ? '项目已归档，不能导入' : '当前角色没有导入权限'}>{projectArchived(currentProject) ? PROJECT_ARCHIVED_REASON : '请联系项目所有者添加操作员权限。'}</Empty>) :
-        (route.page === 'studio' || route.page === 'analysis') && route.assetId ? <LiveStudioPage key={route.assetId} assetId={route.assetId} project={currentProject} session={session} notify={notify} registerLeaveGuard={registerStudioLeaveGuard} onBack={() => navigate('assets')} onArchives={() => navigate('archives')} onSelectAsset={onAsset} onImport={openImport} onOpenConsole={session.role === 'ADMIN' ? () => navigate('harness') : undefined} initialAnalysisOpen={route.page === 'analysis'} onExitAnalysis={() => navigate('studio', currentProject.id, route.assetId)} /> :
+        (route.page === 'studio' || route.page === 'analysis') && route.assetId ? <LiveStudioPage key={route.assetId}
+          assetId={route.assetId} project={currentProject} session={session} notify={notify}
+          registerLeaveGuard={registerStudioLeaveGuard} onBack={() => navigate('assets')} onArchives={() => navigate('archives')}
+          onSelectAsset={onAsset} onImport={openImport} onOpenConsole={session.role === 'ADMIN' ? () => navigate('harness') : undefined}
+          initialAnalysisOpen={route.page === 'analysis'} initialCompareOpen={route.studioView === 'compare'}
+          onExitAnalysis={() => navigate('studio', currentProject.id, route.assetId)} /> :
         route.page === 'tasks' ? <LiveJobsPage key={currentProject.id} project={currentProject} session={session} onAsset={onAsset} notify={notify} /> :
-        route.page === 'archives' ? <LiveArchivesPage key={currentProject.id} project={currentProject} onAsset={onAsset} /> :
+        route.page === 'archives' && route.archiveId ? <LiveArchiveShowcasePage key={`${currentProject.id}|${route.archiveId}`} project={currentProject} archiveId={route.archiveId} onBack={() => navigate('archives')} onAsset={onAsset} /> :
+        route.page === 'archives' ? <LiveArchivesPage key={currentProject.id} project={currentProject} onAsset={onAsset} onShowcase={id => navigate('archives', currentProject.id, '', undefined, id)} /> :
         <LiveOverviewPage key={currentProject.id} project={currentProject} session={session} onAsset={onAsset} onImport={openImport} onPage={navigate} />}
       </motion.div>
     </main>

@@ -46,6 +46,7 @@ export interface QualityReport {
 }
 export interface AssetVersion {
   id: string; kind: 'SOURCE' | 'CANONICAL' | 'CANDIDATE'; sourceVersionId?: string;
+  taskId?: string;
   sourceUnits?: 'mm' | 'cm' | 'm'; sourceUpAxis?: 'Y' | 'Z';
   status: string; files: ModelFile[]; analysis?: MeshAnalysis | null; quality?: QualityReport | null;
   createdAt?: string; decision?: string;
@@ -92,4 +93,4 @@ export interface ArchiveEvidenceVerification {
 }
 export interface ArchiveExportInfo { archiveId: string; fileCount: number; totalBytes: number; maxBytes: number; maxFiles: number; includesReferenceImages: boolean; snapshotOnly: true; format: 'zip'; requiredCategories?: import('../../domain/downloadPolicy').DownloadCategory[]; }
 export interface AuditRecord { id: string; actor: string; actionName: string; resourceId: string; createdAt: string; projectId?: string; }
-export interface Route { page: PageName; projectId: string; assetId: string; }
+export interface Route { page: PageName; projectId: string; assetId: string; studioView?: 'compare'; archiveId?: string; }

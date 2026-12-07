@@ -375,9 +375,9 @@ export const StudioPage: React.FC<StudioPageProps> = ({
   );
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#171A1C] text-[#F0EEE9] relative">
+    <div className="app-page-background flex-1 min-h-0 flex flex-col overflow-hidden text-[#F0EEE9] relative">
       {/* Full-Width Continuous 3D Spatial Viewport (No docked left or right sidebars) */}
-      <main className="flex-1 min-h-0 w-full relative bg-[#171A1C] overflow-hidden">
+      <main className="app-page-background flex-1 min-h-0 w-full relative overflow-hidden">
         {backend ? backend.renderViewport({
           resetSignal,
           onSelectRegion: () => onUpdateSession({ selectedRegion: backend.boundaryId ? 'R-01' : null, agentPanelOpen: true, interactionMode: 'select' }),

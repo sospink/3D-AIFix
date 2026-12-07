@@ -86,7 +86,7 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
   };
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto bg-[#141617]">
+    <div className="app-page-background flex-1 min-h-0 overflow-y-auto">
       <div className="max-w-[1380px] mx-auto px-lg sm:px-xxl py-xl flex flex-col gap-xl">
         {/* Editorial Page Header — No redundant nested header bar or KPI card wall */}
         <div className="flex flex-wrap items-end justify-between gap-md pb-lg border-b border-[#252A2E]">

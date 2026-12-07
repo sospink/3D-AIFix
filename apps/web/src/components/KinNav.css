@@ -16,16 +16,17 @@
   box-shadow: none;
 }
 .kin-workspace-header .top-nav-brand { gap: 10px; min-width: 0; flex-shrink: 1; }
-.kin-workspace-header .top-nav-brand > a { gap: 9px; padding: 0; flex-shrink: 0; }
+.kin-workspace-header .top-nav-brand > a { position: relative; gap: 12px; padding: 0 18px 0 4px; flex-shrink: 0; }
+.kin-workspace-header .top-nav-brand > a::after { content: ''; position: absolute; right: 0; top: 6px; bottom: 6px; width: 1px; background: rgba(252,252,252,.16); }
 .kin-hd__tile {
   display: grid; place-items: center; width: 40px; height: 40px;
-  border-radius: 10px; background: #46464d; flex-shrink: 0;
+  border-radius: 10px; background: transparent; flex-shrink: 0;
   transition: background-color 240ms cubic-bezier(.23,1,.32,1), transform 160ms ease;
 }
-.kin-workspace-header a:hover .kin-hd__tile { background: #52525a; }
+.kin-workspace-header a:hover .kin-hd__tile { background: rgba(252,252,252,.06); }
 .kin-workspace-header a:active .kin-hd__tile { transform: scale(.97); }
 .kin-brand-mark { display: block; width: 30px; height: 30px; object-fit: contain; }
-.kin-workspace-header .kin-hd__wordmark { display: none; }
+.kin-workspace-header .kin-hd__wordmark { display: block; color: #fcfcfc; font-size: 21px; font-weight: 700; letter-spacing: -.025em; line-height: 1; white-space: nowrap; }
 .kin-hd__clock { display: inline-flex; flex-shrink: 0; align-items: baseline; white-space: nowrap; font-family: "Kin Pixel Square","Helvetica Neue",sans-serif; font-size: 14px; font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: #fcfcfc; }
 .kin-hd__seconds { color: #a4a4aa; }
 .kin-hd__rule { display: block; flex-shrink: 0; width: 1px; height: 16px; margin: 0 4px; background: rgba(252,252,252,.2); }
@@ -60,7 +61,7 @@
 .kin-auth-home { position: fixed; top: 20px; left: 20px; z-index: 60; display: inline-flex; padding: 9px 14px; border-radius: 10px; color: #fcfcfc; background: rgba(64,64,72,.55); backdrop-filter: blur(24px) saturate(1.4); font: 400 12px/1.4 "Helvetica Neue",sans-serif; }
 .kin-auth-home:hover { background: #46464d; }
 @media (max-width: 1279px) {
-  .kin-workspace-header .kin-hd__clock, .kin-workspace-header .kin-hd__wordmark { display: none; }
+  .kin-workspace-header .kin-hd__clock { display: none; }
   .kin-workspace-header .kin-hd__bar { gap: 8px; }
   .kin-workspace-header .top-nav-brand { gap: 4px; }
   .kin-workspace-header .top-nav-brand > .relative > button > span { max-width: 100px; }
@@ -73,10 +74,13 @@
   .live-app > .live-main { padding-top: 112px; }
   .kin-workspace-header .kin-hd__bar { width: 100%; height: 96px; display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-rows: 40px 40px; gap: 6px 4px; padding: 4px; }
   .kin-workspace-header .top-nav-brand { grid-row: 1; grid-column: 1; overflow: visible; }
+  .kin-workspace-header .top-nav-brand { gap: 4px; }
+  .kin-workspace-header .top-nav-brand > a { gap: 6px; padding: 0 9px 0 0; }
+  .kin-workspace-header .kin-hd__wordmark { font-size: 16px; }
   .kin-workspace-header .kin-hd__rule { display: none; }
   .kin-workspace-header .kin-hd__tile { width: 36px; height: 36px; }
   .kin-workspace-header .top-nav-brand > .relative > button { padding: 0 4px; }
-  .kin-workspace-header .top-nav-brand > .relative > button > span { max-width: 68px; }
+  .kin-workspace-header .top-nav-brand > .relative > button > span { max-width: 30px; }
   .kin-workspace-header .top-nav-actions { grid-row: 1; grid-column: 2; gap: 4px; border: 0; padding-left: 0; }
   .kin-workspace-header .top-nav-actions > button { padding: 0 8px; }
   .kin-workspace-header .top-nav-actions > button > span { display: none; }

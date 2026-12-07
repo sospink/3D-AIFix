@@ -1,5 +1,6 @@
 import { apiRequest, apiBlobRequest, ApiClientError } from '../../shared/api/client';
 import type { UploadMetadata, UploadSession } from '../import/uploadSession';
+import type { ProjectOverview, OverviewPeriod } from '../workspace/overviewTypes';
 import type { DownloadPolicy, DownloadRules } from '../../domain/downloadPolicy';
 import type { ReferenceVisionApplied, ReferenceVisionCapability, ReferenceVisionRequest } from '../studio/referenceVisionTypes';
 import type { ContextSelection, ReferenceInput, RepairContextBundle } from '../studio/contextTypes';
@@ -19,6 +20,8 @@ const query = (values: Record<string, string | number | boolean | undefined>) =>
   return '?' + params.toString();
 };
 export const liveApi = {
+  projectOverview: (projectId: string, days: OverviewPeriod, signal?: AbortSignal) =>
+    request<ProjectOverview>(`/projects/${encodeURIComponent(projectId)}/overview` + query({ days }), { signal }),
   referenceVisionRequests: (assetId: string, versionId: string, referenceId: string | null, page = 1, size = 12, signal?: AbortSignal) =>
     request<PageResult<ReferenceVisionRequest>>(`/assets/${assetId}/versions/${versionId}${referenceId ? `/references/${referenceId}` : ''}/vision-requests` + query({ page, size }), { signal }),
   createReferenceVisionRequest: (assetId: string, versionId: string, referenceId: string, revision: number, idempotencyKey: string, expectedProvider: string, expectedModel: string, signal?: AbortSignal) =>
@@ -91,7 +94,7 @@ export const liveApi = {
   putMember: (id: string, username: string, role: ProjectRole) => request<Member>('/projects/' + id + '/members/' + encodeURIComponent(username), json('PUT', { role })),
   deleteMember: (id: string, username: string) => request<void>('/projects/' + id + '/members/' + encodeURIComponent(username), json('DELETE')),
   assets: (projectId: string, q = '', page = 1, size = 20) => request<PageResult<AssetRecord>>('/assets' + query({ projectId, q, page, size })),
-  asset: (id: string) => request<AssetRecord>('/assets/' + id),
+  asset: (id: string, signal?: AbortSignal) => request<AssetRecord>('/assets/' + encodeURIComponent(id), { signal }),
   updateAsset: (id: string, name: string) => request<AssetRecord>('/assets/' + id, json('PATCH', { name })),
   deleteAsset: (id: string) => request<void>('/assets/' + id, json('DELETE')),
   uploadVersion: (id: string, data: FormData) => request('/assets/' + id + '/versions', { method: 'POST', body: data }),

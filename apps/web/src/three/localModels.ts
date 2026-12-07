@@ -17,6 +17,7 @@ interface ServerComposition {
   boundaryPoints?: number[][];
   upAxis?: 'Y' | 'Z';
   coordinateScale?: number;
+  neutralMaterial?: boolean;
 }
 const serverModels = new Map<string, ServerComposition>();
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
@@ -134,7 +135,9 @@ function buildServerModel(composition: ServerComposition): BuiltRepairModel | nu
       } else {
         const originals = Array.isArray(child.material) ? child.material : [child.material];
         const next = originals.map(material => {
-          const copyMaterial = material.clone();
+          const copyMaterial = composition.neutralMaterial && material instanceof THREE.MeshPhongMaterial && !material.map
+            ? new THREE.MeshStandardMaterial({ color: '#D8D4CA', roughness: .64, metalness: .08, side: material.side })
+            : material.clone();
           observedMaterials.push(copyMaterial as THREE.MeshStandardMaterial);
           return copyMaterial;
         });

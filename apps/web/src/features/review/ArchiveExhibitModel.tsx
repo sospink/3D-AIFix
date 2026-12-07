@@ -1,0 +1,59 @@
+import { useEffect, useRef, useState } from 'react';
+import { apiModelFile } from '../../shared/api/client';
+import { buildLocalModel, parseModelFile, releaseServerModel } from '../../three/localModels';
+import { createArchiveExhibitScene, type ExhibitFinish } from '../../three/archiveExhibitScene';
+import type { ModelFile } from '../production/types';
+import { apiMessage } from '../production/api';
+
+interface Props {
+  file: ModelFile;
+  finish: ExhibitFinish;
+  spinning: boolean;
+  reset: number;
+}
+
+export function ArchiveExhibitModel({ file, finish, spinning, reset }: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const scene = useRef<ReturnType<typeof createArchiveExhibitScene> | null>(null);
+  const latest = useRef({ finish, spinning });
+  latest.current = { finish, spinning };
+  const [state, setState] = useState('正在装载归档模型');
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    let parsedId = '';
+    setFailed(false); setState('正在装载归档模型');
+    (async () => {
+      try {
+        const blob = await apiModelFile(file.id, controller.signal);
+        const metadata = await parseModelFile(new File([blob], file.name));
+        parsedId = metadata.id;
+        if (controller.signal.aborted) { releaseServerModel('', [parsedId]); return; }
+        const model = buildLocalModel(parsedId);
+        if (!model || !host.current) throw new Error('归档模型无法创建预览。');
+        try { scene.current = createArchiveExhibitScene(host.current, model); }
+        catch (error) { model.dispose(); throw error; }
+        scene.current.setFinish(latest.current.finish);
+        scene.current.setSpinning(latest.current.spinning);
+        setState('');
+      } catch (error) {
+        if (!controller.signal.aborted) { setState(apiMessage(error)); setFailed(true); }
+      }
+    })();
+    return () => {
+      controller.abort(); scene.current?.dispose(); scene.current = null;
+      if (parsedId) releaseServerModel('', [parsedId]);
+    };
+  }, [file.id, retry]);
+  useEffect(() => { scene.current?.setFinish(finish); }, [finish]);
+  useEffect(() => { scene.current?.setSpinning(spinning); }, [spinning]);
+  useEffect(() => { scene.current?.reset(); }, [reset]);
+  return <div className="archive-exhibit__model" aria-label="归档模型三维展示">
+    <div ref={host} className="archive-exhibit__canvas" />
+    {state && <div className="archive-exhibit__model-state" role={failed ? 'alert' : 'status'}>
+      <span>{state}</span>
+      {failed && <button type="button" onClick={() => setRetry(value => value + 1)}>重新装载</button>}
+    </div>}
+  </div>;
+}

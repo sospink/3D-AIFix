@@ -1,6 +1,32 @@
 # 实现状态与验收证据
 
-更新：2026-12-06。本轮从工程基础推进到有权限、有真实文件和真实计算的内部试点闭环。计划见 [PLAN](PLAN.md)，任务台账见 [TODO](TODO.md)，接口见 [CONTRACTS](CONTRACTS.md)，独立审计见 [AUDIT](../tests/integration/AUDIT.md)。
+## 本次源码发布检查（2026-12-07）
+
+累计工作概览、归档展厅、原静态底座、统一背景及品牌导航纳入本次源码提交。提交前当前工作树539项完整检查通过（前端113、Java166、Worker73、采集35、运维58、Harness89、原生5），包含类型/格式/架构检查与前端构建；日志`.run/release-20261207-check.log`。`pnpm smoke`验证项目持久化、存储往返和Worker任务完成，API/数据库/存储/Worker/Harness均UP，日志`.run/release-20261207-smoke.log`。只发布源码，镜像重建及生产部署不计为完成。
+
+## 角色工作概览当前状态（2026-12-07，已验收）
+
+原工作概览现根据当前项目角色显示评审工作区或资产观测台。Java提供一次聚合接口；React仍通过原WorkspacePages展示，Live控制器只负责数据、权限与动作。数量覆盖项目全部非删除资产；趋势按Asia/Shanghai统计7/30天；候选、方案和Agent时间均绑定实际输入/执行记录，归档与存证动态遵守当前权限。
+
+两种布局已按选定图逐区精修：统计层级、玻璃材质、圆角与内缘、按钮、图表渐变/虚线网格/提示、单层当前关注、模型构图及右侧状态时间列。桌面按窗口高度分配空间，底部动态/优先处理不再被整页面板撑走；390px正常纵向滚动。真实模型、数量、名称、时间和待办与概念图不同，未用概念图数字、照片或预计算演示替代正式数据。
+
+完整检查539项通过（前端113、Java166、Worker73、采集35、运维58、Harness89、原生5），`.run/workspace-overview-final-check-v3.log`；smoke确认API/MySQL/MinIO/Worker/Harness均UP，`.run/workspace-overview-final-smoke.log`。实际接口7组PASS，`.run/workspace-overview/4fee5d37b0/report.json`；四角色、空项目、筛选、真实模型、对比刷新与响应式证据在`.run/workspace-overview-ui/`。浏览器最终验收复现过模型模式切换空白，现已修正旧解析资源作用域与新视口竞争；原错误与两轮无错误重验分别在`model-switch-before-fix.json`、`model-switch-after-fix.json`，不掩盖失败记录。
+
+6个临时成员关系移除、4个QA账号停用，`cleanup-report.json`确认未修改历史资产、未调用模型或创建链交易。开发源服务运行当前代码；镜像及生产发布继续独立验收。原图及视觉报告位于工作区`docs/UI设计/工作概览/`。
+
+## 统一背景与品牌导航（2026-12-07）
+
+所有业务页面底色收敛到`--kin-page-background: #141617`，不再由旧页面实色和归档黑色渐变分别覆盖；卡片/浮层/几何材质保留层次，归档底座继续使用原静态图片。三维地平线读取同一变量。概览的`appearance/is-overview`导航分支已删除，统一资产库同款；左侧为立方标识、粗体RE:FORM和分隔线，窄屏保留名称，项目菜单保持可访问。
+
+实际1280×720及390×700检查：资产库、工作概览、模型工作台与归档展厅背景正常；资产库与概览导航均只有一个header、0个旧外观分支，桌面条高48px。390px平台名可见，品牌区与操作区无重叠，无页面横向溢出，视口已恢复。535项全仓检查通过（前端109、Java166、Worker73、采集35、运维58、Harness89、原生5），`.run/unified-background-check.log`、`.run/unified-navigation-check.log`；最终前端构建`.run/unified-navigation-build.log`。此前归档检查失败记录保留，后续工作区类型问题已消除。本轮未调用修复模型、发起链交易或发布镜像。
+
+## 归档展厅当前状态（2026-12-07）
+
+归档名称现可进入`?page=archives&project=…&archive=…`展厅。模型只来自冻结采用版本，文件受ARCHIVE及CANDIDATE策略控制；切换作用域卸载模型，保留既有归档详情/流程清单/ZIP与存证组件。参考首屏静态底座已按用户要求原图本地保存为`apps/web/public/archive-showcase/plinth.webp`，删除Three.js替代底座；模型、霓虹文字与展示材质独立呈现，材质不写回模型、不冒充扫描贴图。
+
+已实际查看1280×720及390×700首屏，原底座图片显示、真实笔筒归档几何和材质切换正常；窄屏页内滚动可查看归档材料。前端109项测试与构建通过，日志`.run/archive-showcase-test.log`、`.run/archive-showcase-build.log`。完整检查未通过：`.run/archive-showcase-check.log`记录工作概览`OverviewTrendChart.tsx`的config.type联合类型和字体weight字符串两处既有错误，未擅改并行工作区文件。未执行模型修复、存证交易或发布；贴图能力仍待开发。
+
+更新：2026-12-07。本轮从工程基础推进到有权限、有真实文件和真实计算的内部试点闭环。计划见 [PLAN](PLAN.md)，任务台账见 [TODO](TODO.md)，接口见 [CONTRACTS](CONTRACTS.md)，独立审计见 [AUDIT](../tests/integration/AUDIT.md)。
 
 ## Agent运行台品牌当前状态（2026-12-06，已验收）
 

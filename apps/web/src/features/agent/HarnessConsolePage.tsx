@@ -71,7 +71,7 @@ export function HarnessConsolePage({ project, session, onBack }: Props) {
   }, [allowed, project.id, retry]);
   const statusText = state === 'checking' ? '正在检查运行服务' : state === 'loading' ? '正在启动 Agent 运行台' :
     state === 'ready' ? '运行台就绪 · 只读' : state === 'unavailable' ? '运行服务未就绪' : '运行台未就绪';
-  return <section className="flex flex-1 min-h-0 flex-col bg-[#111416]" aria-label="Agent 运行台">
+  return <section className="app-page-background flex flex-1 min-h-0 flex-col" aria-label="Agent 运行台">
     <header className="shrink-0 px-5 py-3 border-b border-[#30363B] flex flex-wrap items-center gap-3">
       <div className="flex min-w-0 flex-1 basis-full items-center gap-3 sm:basis-auto">
         <button type="button" onClick={onBack} className="flex shrink-0 items-center gap-1.5 text-[12px] text-[#BBC0C5] hover:text-[#F0EEE9]"><ArrowLeft size={15} />返回工作台</button>

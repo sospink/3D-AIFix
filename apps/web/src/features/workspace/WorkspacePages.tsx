@@ -4,6 +4,8 @@ import { StudioSelect } from '../../components/StudioSelect';
 import { StudioAssetArtwork } from '../../components/StudioAssetArtwork';
 import { ArchiveRecord, RepairRun, ScreenId } from '../../types';
 import type { AssetLibraryEntry } from '../assets/AssetLibraryPage';
+import type { OverviewBinding } from './overviewTypes';
+import { OverviewPage } from './OverviewPage';
 
 function shellArgument(value: string) { return "'" + value.replace(/'/g, "'\\''") + "'"; }
 
@@ -17,6 +19,7 @@ export interface WorkspaceProjectEntry {
   assetCount?: number; pendingReview?: number; archivedCount?: number;
 }
 export interface WorkspaceConnection {
+  overview?: OverviewBinding;
   capture?: { projectId: string; username: string; endpoint: string };
   canImport?: boolean; assetTotal?: number; archiveTotal?: number; feedback?: React.ReactNode;
   footer?: React.ReactNode; toolbar?: React.ReactNode;
@@ -25,6 +28,7 @@ export interface WorkspaceConnection {
   renderTaskActions?: (task: WorkspaceTaskEntry) => React.ReactNode;
   renderArchiveActions?: (archive: ArchiveRecord) => React.ReactNode;
   renderArchiveStatus?: (archive: ArchiveRecord) => React.ReactNode;
+  onOpenArchive?: (id: string) => void;
   projects?: WorkspaceProjectEntry[]; projectActions?: (project: WorkspaceProjectEntry) => React.ReactNode;
   headerActions?: React.ReactNode; onRefresh?: () => void;
   resources?: {
@@ -57,11 +61,6 @@ export const WorkspacePages: React.FC<WorkspacePagesProps> = ({
   const [localComputeThreads, setLocalComputeThreads] = useState('8 核 CPU');
   const [autoSaveInterval, setAutoSaveInterval] = useState('5 分钟');
 
-  const pendingActionCount = assets.filter(
-    (a) => a.status === 'plan_pending' || a.status === 'boundary_pending'
-  ).length;
-  const pendingReviewCount = assets.filter((a) => a.status === 'review_pending').length;
-  const pendingAssets = assets.filter(asset => ['plan_pending', 'review_pending', 'boundary_pending'].includes(asset.status));
   const projects: WorkspaceProjectEntry[] = connection?.projects ?? [];
   const tasks: WorkspaceTaskEntry[] = connection ? connection.tasks ?? [] : (activeRun ? [
     activeRun,
@@ -69,196 +68,17 @@ export const WorkspacePages: React.FC<WorkspacePagesProps> = ({
       inputVersion: 'v04', executionLocation: '本地 CPU 几何', status: 'completed',
       targetScreen: 's10', actionLabel: '进入评审' },
   ] : []);
-  const recentTask = tasks.find(task => ['RUNNING', 'QUEUED', 'CANCEL_REQUESTED', 'running'].includes(task.status)) ?? tasks[0];
   const taskStatus = (status: string) => ({
     completed: '已完成 · 待评审', running: '运行中', cancelled: '已取消', COMPLETED: '执行完成',
     FAILED: '失败', CANCELLED: '已取消', RUNNING: '执行中', QUEUED: '排队中', CANCEL_REQUESTED: '取消中',
   }[status] ?? status);
 
+  if (screen === 's01') return <OverviewPage binding={connection?.overview} feedback={connection?.feedback} />;
+
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto bg-[#141617]">
+    <div className="app-page-background flex-1 min-h-0 overflow-y-auto">
       <div className="max-w-[1280px] mx-auto px-lg sm:px-xxl py-xl flex flex-col gap-xl">
         {connection?.feedback}
-        {/* S01: Overview — Editorial Continue Working & Pending Actions (No KPI card wall) */}
-        {screen === 's01' && (
-          <>
-            <div className="flex flex-wrap items-end justify-between gap-md pb-lg border-b border-[#252A2E]">
-              <div className="flex flex-col gap-1">
-                <div className="flex flex-wrap items-baseline gap-md">
-                  <h1 className="font-title text-[24px] font-semibold text-[#F0EEE9]">工作概览</h1>
-                  <div className="flex items-center gap-sm font-caption text-[12.5px] text-[#929CA5] tabular-nums">
-                    <span>资产 {connection?.assetTotal ?? assets.length}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="text-[#EDB263]">{connection ? '最近待确认' : '待确认'} {pendingActionCount}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="text-[#85D4AE]">{connection ? '最近待评审' : '待评审'} {pendingReviewCount}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>已归档 {connection?.archiveTotal ?? archives.length}</span>
-                  </div>
-                </div>
-                <p className="font-body text-[13.5px] text-[#929CA5]">
-                  继续处理进行中的模型资产，或跟进待确认方案与候选评审。
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={connection?.canImport === false}
-                onClick={() => onNavigate('s05-1')}
-                className="h-[40px] px-lg rounded-[6px] btn-primary-craft font-label text-[13px] font-medium inline-flex items-center gap-xs"
-              >
-                <AppIcon name="upload_file" size={16} />
-                <span>导入模型</span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-xl items-start">
-              {/* Continue Working: Recent Model Assets */}
-              <section className="lg:col-span-2 flex flex-col gap-md">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-heading text-[16px] font-semibold text-[#F0EEE9]">
-                    继续工作
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('s04')}
-                    className="font-label text-[12.5px] text-[#EDB263] hover:underline"
-                  >
-                    全部资产库
-                  </button>
-                </div>
-                <div className="kin-row-list rounded-[10px] bg-[#1A1D20] border border-[#262B30] divide-y divide-[#252A2F]">
-                  {assets.map((asset) => (
-                    <div
-                      key={asset.id}
-                      className="px-lg py-md flex items-center justify-between gap-md hover:bg-[#22262A]/60 transition-colors"
-                    >
-                      <div className="flex items-center gap-md min-w-0">
-                        <div className="w-[46px] h-[36px] rounded-[6px] bg-[#141617] border border-[#2B3136] flex items-center justify-center shrink-0 overflow-hidden">
-                          {connection?.renderArtwork?.(asset) ?? <StudioAssetArtwork assetId={asset.id} variant="damaged" className="w-[42px] h-[32px]" />}
-                        </div>
-                        <div className="flex flex-col min-w-0">
-                          <div className="flex items-center gap-sm">
-                            <span className="font-label text-[13.5px] text-[#F0EEE9] truncate">
-                              {asset.displayTitle}
-                            </span>
-                            <span className="font-technical text-[11px] text-[#929CA5]">
-                              {asset.version}
-                            </span>
-                            <span className="font-caption text-[11px] text-[#8BC7E8]">
-                              {asset.sourceType}
-                            </span>
-                          </div>
-                          <span className="font-caption text-[12px] text-[#929CA5] truncate">
-                            {asset.project} · {asset.dimensionsSummary}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-md shrink-0">
-                        <span className="hidden sm:inline font-caption text-[12px] text-[#BBC0C5]">
-                          {asset.statusLabel}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onSelectAssetAndNavigate(asset.id, asset.targetScreen)}
-                          className="h-[32px] px-sm rounded-[6px] bg-[#24282B] hover:bg-[#2C3135] border border-[#33393E] text-[#F0EEE9] font-label text-[12px]"
-                        >
-                          {asset.actionLabel}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                  {connection && assets.length === 0 && !connection.feedback && <div className="p-xl text-center font-body text-[13px] text-text-muted">当前项目还没有模型资产，从导入一个残缺模型开始。</div>}
-                </div>
-              </section>
-
-              {/* Right Column: Pending Actions & Active Run */}
-              <aside className="flex flex-col gap-lg">
-                <section className="flex flex-col gap-sm">
-                  <h2 className="font-heading text-[16px] font-semibold text-[#F0EEE9]">
-                    待我处理
-                  </h2>
-                  <div className="kin-row-list rounded-[10px] bg-[#1A1D20] border border-[#262B30] divide-y divide-[#252A2F]">
-                    {connection ? pendingAssets.map(asset => <button
-                      key={asset.id} type="button" onClick={() => onSelectAssetAndNavigate(asset.id, asset.targetScreen)}
-                      className="w-full p-md text-left hover:bg-[#22262A]/60 transition-colors flex flex-col gap-1">
-                      <div className="flex items-center justify-between gap-sm"><span className={`font-label text-[13px] ${asset.status === 'review_pending' ? 'text-[#85D4AE]' : 'text-[#EDB263]'}`}>{asset.statusLabel}</span><span className="font-technical text-[11px] text-[#929CA5]">{asset.id.slice(0, 8)}</span></div>
-                      <span className="font-caption text-[12px] text-[#929CA5]">{asset.displayTitle} · {asset.actionLabel}</span>
-                    </button>) : <>
-                    <button
-                      type="button"
-                      onClick={() => onSelectAssetAndNavigate('HOLDER-002', 's08')}
-                      className="w-full p-md text-left hover:bg-[#22262A]/60 transition-colors flex flex-col gap-1"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-label text-[13px] text-[#EDB263]">
-                          方案待确认 · p03
-                        </span>
-                        <span className="font-technical text-[11px] text-[#929CA5]">HOLDER-002</span>
-                      </div>
-                      <span className="font-caption text-[12px] text-[#929CA5]">
-                        桌面笔筒侧壁圆柱拟合方案已就绪，确认假设后可执行。
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onSelectAssetAndNavigate('LID-001', 's10')}
-                      className="w-full p-md text-left hover:bg-[#22262A]/60 transition-colors flex flex-col gap-1"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-label text-[13px] text-[#85D4AE]">
-                          候选待评审 · v05
-                        </span>
-                        <span className="font-technical text-[11px] text-[#929CA5]">LID-001</span>
-                      </div>
-                      <span className="font-caption text-[12px] text-[#929CA5]">
-                        收纳盒盖拓扑边界已封闭，等待双视口对比评审。
-                      </span>
-                    </button>
-                    </>}
-                    {connection && !pendingAssets.length && <p className="p-md font-caption text-[12px] text-text-muted">最近资产没有待确认或待评审事项。</p>}
-                  </div>
-                </section>
-
-                <section className="flex flex-col gap-sm">
-                  <div className="flex items-center justify-between">
-                    <h2 className="font-heading text-[16px] font-semibold text-[#F0EEE9]">
-                      {connection ? '最近任务' : '运行中任务'}
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('s14')}
-                      className="font-caption text-[12px] text-[#929CA5] hover:text-[#F0EEE9]"
-                    >
-                      全部任务
-                    </button>
-                  </div>
-                  <div className="p-md rounded-[10px] bg-[#1A1D20] border border-[#262B30] flex flex-col gap-sm">
-                    {recentTask ? <><div className="flex items-center justify-between gap-sm">
-                      <span className="font-technical text-[12px] text-[#EDB263]">
-                        {recentTask.id.slice(0, 12)}
-                      </span>
-                      <span className="font-caption text-[11.5px] text-[#BBC0C5]">
-                        {recentTask.executionLocation}
-                      </span>
-                    </div>
-                    <div className="font-label text-[13px] text-[#F0EEE9]">
-                      {recentTask.assetTitle}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => connection?.onTask ? connection.onTask(recentTask) : onNavigate('s09')}
-                      className="h-[32px] px-sm rounded-[6px] bg-[#24282B] hover:bg-[#2C3135] border border-[#33393E] text-[#F0EEE9] font-label text-[12px] self-start"
-                    >
-                      {connection ? `${taskStatus(recentTask.status)} · 查看执行详情` : '查看执行事件流'}
-                    </button>
-                    </> : <p className="font-caption text-[12px] text-text-muted">尚无任务记录。导入、规划与修复后在此追踪。</p>}
-                  </div>
-                </section>
-              </aside>
-            </div>
-          </>
-        )}
-
         {/* S02: Projects */}
         {screen === 's02' && (
           <>
@@ -418,9 +238,8 @@ export const WorkspacePages: React.FC<WorkspacePagesProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-md">
                     <div className="flex flex-wrap items-center gap-sm min-w-0">
                       <span className="font-technical text-[12px] text-[#EDB263] break-all">{arc.id}</span>
-                      <span className="font-heading text-[15px] font-semibold text-[#F0EEE9]">
-                        {arc.assetTitle}
-                      </span>
+                      {connection?.onOpenArchive ? <button type="button" className="font-heading text-[15px] font-semibold text-[#F0EEE9] hover:text-primary hover:underline underline-offset-4 text-left" title="打开资产展厅" onClick={() => connection.onOpenArchive?.(arc.id)}>{arc.assetTitle} ↗</button>
+                        : <span className="font-heading text-[15px] font-semibold text-[#F0EEE9]">{arc.assetTitle}</span>}
                       <span className="px-2 py-[2px] rounded-full bg-[#1C2A24] border border-[#85D4AE]/30 font-technical text-[11px] text-[#85D4AE]">
                         采用 {arc.adoptedVersion}
                       </span>

@@ -1,5 +1,16 @@
 # 正式业务协同接口
 
+## 项目工作概览（2026-12-07）
+
+`GET /api/v1/projects/{id}/overview?days=7|30`，默认7天；其他周期400，未登录/无当前项目权限拒绝。只读，不调用模型或链服务，不新增迁移。
+
+- 返回`projectId、role、viewMode、days、timezone、today、generatedAt、metrics、trend、stages、assets、activity`；`timezone`固定业务时区`Asia/Shanghai`。
+- `metrics`包含`assetTotal、pendingPlanTotal、pendingReviewTotal、archivedAssetTotal、archiveTotal、evidenceConfirmedTotal、processedTaskTotal`。处理任务数是期间已完成计算任务数，不能称为修复准确率。归档记录数与已归档资产数分别计数。
+- `trend`完整零填充7/30日`date、imported、archived`；`stages`统计全项目非删除资产，各阶段数量合计等于`assetTotal`。
+- `assets`最多12项，按评审/确认/执行/最近处理排序，包含当前输入、候选、采用版本及方案标识；不拿旧输入的候选替代当前输入。`activity`最多8项；禁止归档读取时不返回归档标识和交易哈希。
+- 当前项目REVIEWER且非全局ADMIN返回`REVIEW`；其余返回`OPERATIONS`。访客可以读取已授权概览，修改/导入继续由各Java写接口独立校验。
+- 前端模型仍经授权文件接口加载，缩略图详情请求上限5项；15秒可见刷新、不重叠，过期请求取消。401/403/404清除作用域数据。Agent完成时间来自对应任务`COMPLETED.updatedAt`及候选评审决定，不用当前时间或其他输入/后续方案的时间补齐。
+
 冻结日期：2026-12-05。frontend/backend/ai共同实现，主Agent维护。变更先通知其他调用方并修改本文；不得依靠前端mock掩盖不一致。任务状态见 [TODO](TODO.md)。
 
 ## 通用约定

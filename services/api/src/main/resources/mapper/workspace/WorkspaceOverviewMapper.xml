@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.workspace.mapper.WorkspaceOverviewMapper">
+    <resultMap id="metrics" type="com.reform.platform.modules.workspace.vo.ProjectOverviewView$Metrics">
+        <constructor>
+            <arg column="asset_total" javaType="_long"/>
+            <arg column="pending_plan_total" javaType="_long"/>
+            <arg column="pending_review_total" javaType="_long"/>
+            <arg column="archived_asset_total" javaType="_long"/>
+            <arg column="archive_total" javaType="_long"/>
+            <arg column="evidence_confirmed_total" javaType="_long"/>
+            <arg column="processed_task_total" javaType="_long"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="asset" type="com.reform.platform.modules.workspace.mapper.OverviewRows$Asset">
+        <constructor>
+            <arg column="id" javaType="java.lang.String"/><arg column="name" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/><arg column="stage" javaType="java.lang.String"/>
+            <arg column="current_version_id" javaType="java.lang.String"/><arg column="adopted_version_id" javaType="java.lang.String"/>
+            <arg column="candidate_version_id" javaType="java.lang.String"/><arg column="input_version_id" javaType="java.lang.String"/>
+            <arg column="updated_at" javaType="java.sql.Timestamp"/>
+            <arg column="plan_id" javaType="java.lang.String"/><arg column="plan_status" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="stage" type="com.reform.platform.modules.workspace.mapper.OverviewRows$Stage">
+        <constructor><arg column="stage" javaType="java.lang.String"/><arg column="total" javaType="_long"/></constructor>
+    </resultMap>
+    <resultMap id="trend" type="com.reform.platform.modules.workspace.mapper.OverviewRows$Trend">
+        <constructor><arg column="date_key" javaType="java.lang.String"/><arg column="total" javaType="_long"/></constructor>
+    </resultMap>
+    <resultMap id="activity" type="com.reform.platform.modules.workspace.mapper.OverviewRows$Activity">
+        <constructor>
+            <arg column="id" javaType="java.lang.String"/><arg column="kind" javaType="java.lang.String"/>
+            <arg column="asset_id" javaType="java.lang.String"/><arg column="asset_name" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.sql.Timestamp"/>
+            <arg column="archive_id" javaType="java.lang.String"/><arg column="transaction_hash" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <!-- Rank by the current input, never borrow an unrelated generation's plan or candidate. -->
+    <sql id="assetState">
+        SELECT a.id,a.name,a.status,a.current_version_id,a.adopted_version_id,a.updated_at,
+            p.id AS plan_id,p.status AS plan_status,
+            c.id AS candidate_version_id,c.source_version_id AS input_version_id,
+            CASE
+                WHEN a.status='ARCHIVED' THEN 'ARCHIVED'
+                WHEN a.status='AWAITING_REVIEW' AND c.status='READY' THEN 'REVIEW'
+                WHEN a.status='REPAIRING' THEN 'EXECUTING'
+                WHEN p.status='GENERATING' THEN 'PLANNING'
+                WHEN p.status='DRAFT' AND p.draft_json IS NOT NULL
+                    AND NOT EXISTS(SELECT 1 FROM task_runs active WHERE active.asset_id=a.id
+                        AND active.status IN ('QUEUED','RUNNING','CANCEL_REQUESTED')) THEN 'CONFIRMATION'
+                WHEN a.status='ANALYZING' THEN 'ANALYSIS'
+                WHEN a.status IN ('FAILED','REPAIR_FAILED','ANALYSIS_FAILED') THEN 'FAILED'
+                ELSE 'READY'
+            END AS stage
+        FROM assets a
+        LEFT JOIN (
+            SELECT rp.id,rp.asset_id,rp.input_version_id,rp.status,rp.draft_json,
+                ROW_NUMBER() OVER(PARTITION BY rp.asset_id,rp.input_version_id ORDER BY rp.created_at DESC,rp.id DESC) AS priority_rank
+            FROM repair_plans rp JOIN assets pa ON pa.id=rp.asset_id
+            WHERE pa.project_id=#{projectId} AND pa.deleted=false
+        ) p ON p.asset_id=a.id AND p.input_version_id=a.current_version_id AND p.priority_rank=1
+        LEFT JOIN (
+            SELECT cv.id,cv.asset_id,cv.source_version_id,cv.status,
+                ROW_NUMBER() OVER(PARTITION BY cv.asset_id,cv.source_version_id ORDER BY cv.created_at DESC,cv.id DESC) AS priority_rank
+            FROM asset_versions cv JOIN assets ca ON ca.id=cv.asset_id
+            WHERE ca.project_id=#{projectId} AND ca.deleted=false AND cv.kind='CANDIDATE' AND cv.status IN ('READY','ADOPTED')
+        ) c ON c.asset_id=a.id AND c.source_version_id=a.current_version_id AND c.priority_rank=1
+        WHERE a.project_id=#{projectId} AND a.deleted=false
+    </sql>
+
+    <select id="metrics" resultMap="metrics">
+        SELECT COUNT(*) AS asset_total,
+            COALESCE(SUM(CASE WHEN state.stage='CONFIRMATION' THEN 1 ELSE 0 END),0) AS pending_plan_total,
+            COALESCE(SUM(CASE WHEN state.stage='REVIEW' THEN 1 ELSE 0 END),0) AS pending_review_total,
+            COALESCE(SUM(CASE WHEN state.stage='ARCHIVED' THEN 1 ELSE 0 END),0) AS archived_asset_total,
+            (SELECT COUNT(*) FROM archives r JOIN assets aa ON aa.id=r.asset_id AND aa.project_id=r.project_id
+                WHERE r.project_id=#{projectId} AND aa.deleted=false) AS archive_total,
+            (SELECT COUNT(*) FROM archive_blockchain_evidence e JOIN assets ea ON ea.id=e.asset_id AND ea.project_id=e.project_id
+                WHERE e.project_id=#{projectId} AND ea.deleted=false AND e.status='CONFIRMED') AS evidence_confirmed_total,
+            (SELECT COUNT(*) FROM task_runs t JOIN assets ta ON ta.id=t.asset_id
+                WHERE ta.project_id=#{projectId} AND ta.deleted=false AND t.project_id=#{projectId}
+                AND t.status='COMPLETED' AND t.task_type IN ('ANALYZE_MODEL','REPAIR_MODEL')
+                AND t.updated_at&gt;=#{start} AND t.updated_at&lt;#{end}) AS processed_task_total
+        FROM (<include refid="assetState"/>) state
+    </select>
+    <select id="stages" resultMap="stage">
+        SELECT stage,COUNT(*) AS total FROM (<include refid="assetState"/>) state GROUP BY stage
+    </select>
+    <select id="priorityAssets" resultMap="asset">
+        SELECT * FROM (<include refid="assetState"/>) state
+        ORDER BY CASE stage WHEN 'REVIEW' THEN 0 WHEN 'CONFIRMATION' THEN 1
+            WHEN 'EXECUTING' THEN 2 WHEN 'PLANNING' THEN 3 WHEN 'ANALYSIS' THEN 4 ELSE 5 END,
+            updated_at DESC,id DESC LIMIT 12
+    </select>
+    <sql id="dailyBucket">
+        <choose>
+            <when test="mysql">DATE_FORMAT(DATE_ADD(created_at,INTERVAL 8 HOUR),'%Y-%m-%d')</when>
+            <otherwise>FORMATDATETIME(CAST(created_at AS TIMESTAMP WITH TIME ZONE),'yyyy-MM-dd','en','Asia/Shanghai')</otherwise>
+        </choose>
+    </sql>
+    <select id="importTrend" resultMap="trend">
+        SELECT <include refid="dailyBucket"/> AS date_key,COUNT(*) AS total FROM assets
+        WHERE project_id=#{projectId} AND deleted=false AND created_at&gt;=#{start} AND created_at&lt;#{end}
+        GROUP BY date_key ORDER BY date_key
+    </select>
+    <select id="archiveTrend" resultMap="trend">
+        SELECT <include refid="dailyBucket"/> AS date_key,COUNT(*) AS total FROM archives
+        WHERE project_id=#{projectId} AND created_at&gt;=#{start} AND created_at&lt;#{end}
+            AND EXISTS(SELECT 1 FROM assets a WHERE a.id=archives.asset_id AND a.project_id=archives.project_id AND a.deleted=false)
+        GROUP BY date_key ORDER BY date_key
+    </select>
+    <select id="recentActivity" resultMap="activity">
+        SELECT * FROM (
+        <choose>
+        <when test="mysql">
+            <!-- Old business tables and V9 may have different database-default
+                 collations. Normalize projections only, without rewriting history. -->
+            SELECT
+                CONVERT(CONCAT('import:',a.id) USING utf8mb4) COLLATE utf8mb4_bin AS id,
+                _utf8mb4'IMPORTED' COLLATE utf8mb4_bin AS kind,
+                CONVERT(a.id USING utf8mb4) COLLATE utf8mb4_bin AS asset_id,
+                CONVERT(a.name USING utf8mb4) COLLATE utf8mb4_bin AS asset_name,
+                a.created_at,
+                CAST(NULL AS CHAR(36) CHARACTER SET utf8mb4) COLLATE utf8mb4_bin AS archive_id,
+                CAST(NULL AS CHAR(66) CHARACTER SET utf8mb4) COLLATE utf8mb4_bin AS transaction_hash
+                FROM assets a WHERE a.project_id=#{projectId} AND a.deleted=false
+            UNION ALL
+            SELECT
+                CONVERT(CONCAT('repair:',t.id) USING utf8mb4) COLLATE utf8mb4_bin,
+                _utf8mb4'REPAIRED' COLLATE utf8mb4_bin,
+                CONVERT(a.id USING utf8mb4) COLLATE utf8mb4_bin,
+                CONVERT(a.name USING utf8mb4) COLLATE utf8mb4_bin,
+                t.updated_at,NULL,NULL
+                FROM task_runs t JOIN assets a ON a.id=t.asset_id
+                WHERE a.project_id=#{projectId} AND a.deleted=false AND t.project_id=#{projectId}
+                AND t.task_type='REPAIR_MODEL' AND t.status='COMPLETED'
+            UNION ALL
+            SELECT
+                CONVERT(CONCAT('adopt:',d.id) USING utf8mb4) COLLATE utf8mb4_bin,
+                _utf8mb4'ADOPTED' COLLATE utf8mb4_bin,
+                CONVERT(a.id USING utf8mb4) COLLATE utf8mb4_bin,
+                CONVERT(a.name USING utf8mb4) COLLATE utf8mb4_bin,
+                d.created_at,CONVERT(r.id USING utf8mb4) COLLATE utf8mb4_bin,NULL
+                FROM review_decisions d JOIN assets a ON a.id=d.asset_id
+                LEFT JOIN archives r ON r.decision_id=d.id AND r.project_id=a.project_id AND r.asset_id=a.id
+                WHERE a.project_id=#{projectId} AND a.deleted=false AND d.decision_name='ADOPT'
+            UNION ALL
+            SELECT
+                CONVERT(CONCAT('archive:',r.id) USING utf8mb4) COLLATE utf8mb4_bin,
+                _utf8mb4'ARCHIVED' COLLATE utf8mb4_bin,
+                CONVERT(a.id USING utf8mb4) COLLATE utf8mb4_bin,
+                CONVERT(a.name USING utf8mb4) COLLATE utf8mb4_bin,
+                r.created_at,CONVERT(r.id USING utf8mb4) COLLATE utf8mb4_bin,NULL
+                FROM archives r JOIN assets a ON a.id=r.asset_id AND a.project_id=r.project_id
+                WHERE r.project_id=#{projectId} AND a.deleted=false
+            UNION ALL
+            SELECT
+                CONVERT(CONCAT('evidence:',e.archive_id) USING utf8mb4) COLLATE utf8mb4_bin,
+                _utf8mb4'EVIDENCE' COLLATE utf8mb4_bin,
+                CONVERT(a.id USING utf8mb4) COLLATE utf8mb4_bin,
+                CONVERT(a.name USING utf8mb4) COLLATE utf8mb4_bin,
+                e.recorded_at,CONVERT(e.archive_id USING utf8mb4) COLLATE utf8mb4_bin,
+                CONVERT(e.transaction_hash USING utf8mb4) COLLATE utf8mb4_bin
+                FROM archive_blockchain_evidence e JOIN assets a ON a.id=e.asset_id AND a.project_id=e.project_id
+                WHERE e.project_id=#{projectId} AND a.deleted=false AND e.status='CONFIRMED'
+        </when>
+        <otherwise>
+            SELECT CONCAT('import:',a.id) AS id,'IMPORTED' AS kind,a.id AS asset_id,a.name AS asset_name,
+                a.created_at,CAST(NULL AS CHAR(36)) AS archive_id,CAST(NULL AS CHAR(66)) AS transaction_hash
+                FROM assets a WHERE a.project_id=#{projectId} AND a.deleted=false
+            UNION ALL
+            SELECT CONCAT('repair:',t.id),'REPAIRED',a.id,a.name,t.updated_at,NULL,NULL
+                FROM task_runs t JOIN assets a ON a.id=t.asset_id
+                WHERE a.project_id=#{projectId} AND a.deleted=false AND t.project_id=#{projectId}
+                AND t.task_type='REPAIR_MODEL' AND t.status='COMPLETED'
+            UNION ALL
+            SELECT CONCAT('adopt:',d.id),'ADOPTED',a.id,a.name,d.created_at,r.id,NULL
+                FROM review_decisions d JOIN assets a ON a.id=d.asset_id
+                LEFT JOIN archives r ON r.decision_id=d.id AND r.project_id=a.project_id AND r.asset_id=a.id
+                WHERE a.project_id=#{projectId} AND a.deleted=false AND d.decision_name='ADOPT'
+            UNION ALL
+            SELECT CONCAT('archive:',r.id),'ARCHIVED',a.id,a.name,r.created_at,r.id,NULL
+                FROM archives r JOIN assets a ON a.id=r.asset_id AND a.project_id=r.project_id
+                WHERE r.project_id=#{projectId} AND a.deleted=false
+            UNION ALL
+            SELECT CONCAT('evidence:',e.archive_id),'EVIDENCE',a.id,a.name,e.recorded_at,e.archive_id,e.transaction_hash
+                FROM archive_blockchain_evidence e JOIN assets a ON a.id=e.asset_id AND a.project_id=e.project_id
+                WHERE e.project_id=#{projectId} AND a.deleted=false AND e.status='CONFIRMED'
+        </otherwise>
+        </choose>
+        ) events WHERE created_at&gt;=#{start} AND created_at&lt;#{end}
+        ORDER BY created_at DESC,id DESC LIMIT 8
+    </select>
+</mapper>
