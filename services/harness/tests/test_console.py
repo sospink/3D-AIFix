@@ -100,6 +100,7 @@ def test_native_startup_cancellation_reaps_spawned_process_group(tmp_path, monke
 def test_original_web_gateway_reads_assets_rpc_and_revokes_open_websocket(tmp_path, monkeypatch):
     """Real packaged original Web/JS/plugins/mux; only Java auth is a local fixture."""
     monkeypatch.setenv("HARNESS_TRACE_ROOT", str(tmp_path / "traces"))
+    monkeypatch.setenv("HARNESS_PUBLIC_ORIGIN", "http://106.75.139.179:3000")
 
     async def scenario():
         auth = {"allowed": True, "role": "ADMIN", "cookies": []}
@@ -137,13 +138,16 @@ def test_original_web_gateway_reads_assets_rpc_and_revokes_open_websocket(tmp_pa
                 await web.TCPSite(gateway_runner, "127.0.0.1", gateway_port).start()
                 origin = f"http://127.0.0.1:{gateway_port}"
                 entry = origin + "/harness-native/project-1/"
-                headers = {"Host": "localhost:3000", "Cookie": "SESSION=user; private=excluded"}
+                headers = {"Host": "106.75.139.179:3000", "Cookie": "SESSION=user; private=excluded",
+                           "Origin": "http://106.75.139.179:3000"}
                 async with http.get(entry, headers={"Host": "localhost:3000"}) as response:
                     assert response.status == 401
                 auth["role"] = "OPERATOR"
                 async with http.get(entry, headers=headers) as response:
                     assert response.status == 403
                 auth["role"] = "ADMIN"
+                async with http.get(entry, headers=headers | {"Host": "evil.test:3000"}) as response:
+                    assert response.status == 403
                 async with http.get(entry, headers=headers | {"Origin": "https://other.test"}) as response:
                     assert response.status == 403
                 async with http.get(entry + "?token=not-allowed", headers=headers) as response:
@@ -173,7 +177,7 @@ def test_original_web_gateway_reads_assets_rpc_and_revokes_open_websocket(tmp_pa
                                      json=rpc) as response:
                     assert response.status == 200
                     assert (await response.json())["result"] == {"ok": True, "value": {"items": []}}
-                for suffix in ("api/session/prompt", "api/workspace/create", "api/settings/set",
+                for suffix in ("api/session/create", "api/session/prompt", "api/workspace/create", "api/settings/set",
                                "api/pluginManager/install", "upload"):
                     async with http.post(entry + suffix, headers=headers, json={}) as response:
                         assert response.status == 403

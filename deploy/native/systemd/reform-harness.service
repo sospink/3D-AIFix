@@ -1,0 +1,28 @@
+[Unit]
+Description=RE:FORM optional AI planning runner
+After=network-online.target reform-api.service
+Wants=reform-api.service
+
+[Service]
+User=reform-aifix
+Group=reform-aifix
+WorkingDirectory=/opt/reform-aifix/current/source
+EnvironmentFile=/opt/reform-aifix/shared/.env.local
+Environment=AIFIX_SETTINGS_DIR=/opt/reform-aifix/shared/settings
+
+Environment=PYTHONPATH=/opt/reform-aifix/current/source/services/harness/src
+ExecStart=/opt/reform-aifix/runtime/python/bin/python -m aifix_harness
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=130
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/reform-aifix/shared
+MemoryMax=1200M
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

@@ -17,6 +17,7 @@ public record UploadCreateRequest(
         String sha256,
         String units,
         String upAxis,
+        String sourceType,
         String idempotencyKey) {
     private static final Set<String> FIELDS =
             Set.of(
@@ -30,13 +31,19 @@ public record UploadCreateRequest(
                     "idempotencyKey");
 
     public static UploadCreateRequest parse(Map<String, Object> input, long maxBytes) {
-        if (!input.keySet().equals(FIELDS)) throw Values.bad("上传会话字段不完整或存在未知字段");
+        if (!input.keySet().containsAll(FIELDS)
+                || input.keySet().stream()
+                        .anyMatch(key -> !FIELDS.contains(key) && !key.equals("sourceType")))
+            throw Values.bad("上传会话字段不完整或存在未知字段");
         String project = text(input, "projectId", 36).trim();
         String name = text(input, "name", 160).trim();
         String filename = text(input, "filename", 240);
         String units = text(input, "units", 8).trim();
         String upAxis = text(input, "upAxis", 8).trim();
         String key = text(input, "idempotencyKey", 128).trim();
+        String sourceType =
+                input.containsKey("sourceType") ? text(input, "sourceType", 24) : "LOCAL_IMPORT";
+        if (!Set.of("LOCAL_IMPORT", "SCAN").contains(sourceType)) throw Values.bad("模型来源不支持");
         if (!key.matches("[A-Za-z0-9_-]{16,128}")) throw Values.bad("幂等键需为16至128位字母、数字、连字符或下划线");
         if (filename.contains("/")
                 || filename.contains("\\")
@@ -44,8 +51,8 @@ public record UploadCreateRequest(
             throw Values.bad("文件名必须为不含路径的安全文件名");
         int dot = filename.lastIndexOf('.');
         String format = dot < 0 ? "" : filename.substring(dot + 1).toLowerCase(Locale.ROOT);
-        if (!Set.of("obj", "stl", "glb", "ply").contains(format))
-            throw Values.bad("仅支持OBJ、STL、GLB和带面的PLY网格");
+        if (!Set.of("obj", "stl", "glb", "ply", "zip").contains(format))
+            throw Values.bad("仅支持OBJ、STL、GLB、带面的PLY网格或OBJ材质ZIP包");
         if (!Set.of("mm", "cm", "m").contains(units) || !Set.of("Y", "Z").contains(upAxis))
             throw Values.bad("模型单位或向上轴不支持");
         Object size = input.get("sizeBytes");
@@ -68,6 +75,7 @@ public record UploadCreateRequest(
                 hash.toLowerCase(Locale.ROOT),
                 units,
                 upAxis,
+                sourceType,
                 key);
     }
 

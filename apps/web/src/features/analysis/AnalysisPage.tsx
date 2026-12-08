@@ -20,6 +20,7 @@ export interface ProductionAnalysisView {
   onPlan: () => void;
   onRetry?: () => void;
   onBack?: () => void;
+  onOpenFiles?: () => void;
   versionLabel: string;
 }
 
@@ -87,7 +88,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({
           <div className="p-lg border-b border-border-subtle"><h2 className="text-heading">边界与分析摘要</h2></div>
           <div className="flex-1 overflow-y-auto p-lg flex flex-col gap-md">
             {production.loading && <p role="status" className="text-body text-text-secondary">正在运行实际网格分析…</p>}
-            {production.failureCode&&<TaskFailureNotice code={production.failureCode} title="模型分析未完成" />}
+            {production.failureCode&&<TaskFailureNotice code={production.failureCode} title="模型分析未完成" onRecover={production.onOpenFiles} />}
             {production.error && <div role="alert" className="text-body text-error">{production.error}
               {production.onRetry && <button onClick={production.onRetry} className="block mt-sm text-primary underline">重新分析</button>}</div>}
             {!analysis && !production.loading && !production.error && <p className="text-body text-text-muted">当前版本还没有分析结果。</p>}

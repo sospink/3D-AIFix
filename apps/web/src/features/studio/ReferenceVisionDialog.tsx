@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { randomUuid } from '../../shared/runtime/browserCrypto';
 import { Sparkles } from 'lucide-react';
 import { StudioSelect } from '../../components/StudioSelect';
 import { apiMessage, liveApi } from '../production/api';
@@ -81,7 +82,7 @@ export function ReferenceVisionDialog({ binding: b, initialReferenceId = '', onC
   };
   const start = async () => {
     if (requestLock.current || !available || !source?.file || !consent || !permitted || !b.canRequest || running) return;
-    const attempt = pending ?? { referenceId, sourceSha256: source.file.sha256, revision: b.revision, idempotencyKey: crypto.randomUUID(), expectedProvider: capability!.provider, expectedModel: capability!.model };
+    const attempt = pending ?? { referenceId, sourceSha256: source.file.sha256, revision: b.revision, idempotencyKey: randomUuid(), expectedProvider: capability!.provider, expectedModel: capability!.model };
     const recoveringUnknown = !!pending;
     if (attempt.sourceSha256 !== source.file.sha256 || attempt.revision !== b.revision) return setError('上次结果未知的提交绑定了不同的原图或上下文版本。请先刷新历史核对，系统不会自动产生新的模型调用。');
     requestLock.current = true; setBusy(true); setError(''); setPending(attempt);

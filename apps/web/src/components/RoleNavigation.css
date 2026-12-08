@@ -1,0 +1,27 @@
+.role-navigation__track { display: flex; align-items: center; gap: 3px; }
+.role-navigation__trigger { position: relative; isolation: isolate; height: 40px; padding: 0 12px; flex: 1; border: 0; border-radius: 10px; background: transparent; color: var(--kin-secondary); white-space: nowrap; font-size: 13px; cursor: pointer; }
+.role-navigation__trigger:hover, .role-navigation__trigger[aria-expanded="true"], .role-navigation__trigger[aria-current] { color: var(--kin-ink); }
+.role-navigation__trigger:hover { background: var(--kin-fill-1); }
+.role-navigation__trigger:focus-visible { outline: 2px solid var(--kin-cyan); outline-offset: -2px; }
+.role-navigation__label { display: flex; justify-content: center; align-items: center; gap: 6px; }
+.role-navigation__trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
+.role-navigation__label svg { opacity: .7; transition: transform 160ms; flex-shrink: 0; }
+.role-navigation__active { position: absolute; inset: 0; z-index: -1; background: var(--kin-fill-2); border-radius: inherit; pointer-events: none; }
+.role-navigation__menu { position: fixed; z-index: 110; overflow-y: auto; padding: 6px; border: 1px solid var(--kin-rule); border-radius: 15px; background: #242428; box-shadow: 0 20px 60px #0007; color: var(--kin-ink); font-family: var(--font-body); }
+.role-navigation__item { display: flex; flex-direction: column; gap: 5px; padding: 11px 10px; border-radius: 10px; text-decoration: none; outline-offset: -2px; transition: background 160ms; }
+.role-navigation__item strong { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 500; }
+.role-navigation__item > span { color: var(--kin-muted); font-size: 11px; line-height: 1.5; }
+.role-navigation__item strong svg { opacity: 0; transition: opacity 160ms; }
+.role-navigation__item:hover, .role-navigation__item:focus-visible { background: var(--kin-fill-2); }
+.role-navigation__item:focus-visible { outline: 2px solid var(--kin-cyan); }
+.role-navigation__item:hover strong svg, .role-navigation__item:focus-visible strong svg { opacity: 1; }
+.role-navigation__item[aria-current="page"] { background: var(--kin-fill-1); }
+.role-navigation__item[aria-current="page"] strong { color: var(--kin-yellow); }
+.role-navigation__item.is-disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 767px) {
+  .role-navigation__trigger { min-width: 0; padding: 0 6px; font-size: 12px; }
+  .role-navigation__label { gap: 3px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .role-navigation__item, .role-navigation__item strong svg, .role-navigation__label svg { transition: none; }
+}

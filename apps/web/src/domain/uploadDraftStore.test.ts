@@ -34,3 +34,9 @@ test('broken or foreign records are ignored and disabled browser storage does no
   assert.deepEqual(readUploadDrafts(denied, 'alice', 'p1'), []);
   assert.equal(saveUploadDraft(denied, 'alice', 'p1', draft), false);
 });
+test('scan origin survives a refresh and stays isolated from another account', () => {
+  const storage = memory(), draft = { ...fixture(), sourceType: 'SCAN' as const };
+  saveUploadDraft(storage, 'alice', 'p1', draft);
+  assert.equal(readUploadDrafts(storage, 'alice', 'p1')[0].sourceType, 'SCAN');
+  assert.deepEqual(readUploadDrafts(storage, 'bob', 'p1'), []);
+});

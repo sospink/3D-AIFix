@@ -10,20 +10,21 @@ interface Props {
   finish: ExhibitFinish;
   spinning: boolean;
   reset: number;
+  gallery?: boolean;
 }
 
-export function ArchiveExhibitModel({ file, finish, spinning, reset }: Props) {
+export function ArchiveExhibitModel({ file, finish, spinning, reset, gallery=false }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<ReturnType<typeof createArchiveExhibitScene> | null>(null);
   const latest = useRef({ finish, spinning });
   latest.current = { finish, spinning };
-  const [state, setState] = useState('正在装载归档模型');
+  const [state, setState] = useState('正在装载三维模型');
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     let parsedId = '';
-    setFailed(false); setState('正在装载归档模型');
+    setFailed(false); setState('正在装载三维模型');
     (async () => {
       try {
         const blob = await apiModelFile(file.id, controller.signal);
@@ -32,7 +33,7 @@ export function ArchiveExhibitModel({ file, finish, spinning, reset }: Props) {
         if (controller.signal.aborted) { releaseServerModel('', [parsedId]); return; }
         const model = buildLocalModel(parsedId);
         if (!model || !host.current) throw new Error('归档模型无法创建预览。');
-        try { scene.current = createArchiveExhibitScene(host.current, model); }
+        try { scene.current = createArchiveExhibitScene(host.current, model, gallery); }
         catch (error) { model.dispose(); throw error; }
         scene.current.setFinish(latest.current.finish);
         scene.current.setSpinning(latest.current.spinning);
@@ -45,11 +46,11 @@ export function ArchiveExhibitModel({ file, finish, spinning, reset }: Props) {
       controller.abort(); scene.current?.dispose(); scene.current = null;
       if (parsedId) releaseServerModel('', [parsedId]);
     };
-  }, [file.id, retry]);
+  }, [file.id, retry, gallery]);
   useEffect(() => { scene.current?.setFinish(finish); }, [finish]);
   useEffect(() => { scene.current?.setSpinning(spinning); }, [spinning]);
   useEffect(() => { scene.current?.reset(); }, [reset]);
-  return <div className="archive-exhibit__model" aria-label="归档模型三维展示">
+  return <div className="archive-exhibit__model" aria-label={gallery ? "资产模型三维展示" : "归档模型三维展示"}>
     <div ref={host} className="archive-exhibit__canvas" />
     {state && <div className="archive-exhibit__model-state" role={failed ? 'alert' : 'status'}>
       <span>{state}</span>

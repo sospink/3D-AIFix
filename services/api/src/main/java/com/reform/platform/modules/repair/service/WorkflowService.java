@@ -63,6 +63,18 @@ public class WorkflowService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Map<String, Object> upload(
+            String projectId,
+            String name,
+            String units,
+            String upAxis,
+            MultipartFile file,
+            String sourceType,
+            String user) {
+        return assets.upload(projectId, name, units, upAxis, file, sourceType, user);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> uploadVersion(
             String assetId, String units, String upAxis, MultipartFile file, String user) {
         return assets.uploadVersion(assetId, units, upAxis, file, user).toLegacyMap();
@@ -150,8 +162,8 @@ public class WorkflowService {
     }
 
     public Map<String, Object> archives(
-            String projectId, String q, int page, int size, String user) {
-        return archives.archives(projectId, q, page, size, user);
+            String projectId, String q, int page, int size, String status, String user) {
+        return archives.archives(projectId, q, page, size, status, user);
     }
 
     public Map<String, Object> archive(String id, String user) {

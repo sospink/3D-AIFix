@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import { displayName } from '../../domain/displayName';
 import { canEditProjectContent } from '../../domain/projectAccess';
-import type { RepairRun } from '../../types';
+import type { RepairRun, ScreenId } from '../../types';
 import { AppIcon } from '../../components/AppIcon';
 import { StudioSelect } from '../../components/StudioSelect';
 import { liveApi } from '../production/api';
@@ -16,7 +17,7 @@ import { describeTaskFailure } from '../../domain/taskFailures';
 export function workspaceTaskEntry(job: Job): WorkspaceTaskEntry {
   const type = job.type ?? job.taskType ?? job.task_type;
   return {
-    id: job.id, assetId: job.assetId, assetTitle: job.assetName || (job.assetId ? job.assetId.slice(0, 12) : '平台运行任务'),
+    id: job.id, assetId: job.assetId, assetTitle: displayName(job.assetName ?? '') || (job.assetId ? job.assetId.slice(0, 12) : '平台运行任务'),
     planId: job.planId?.slice(0, 8) || label(type), inputVersion: job.inputVersionId?.slice(0, 8) || '—',
     executionLocation: type === 'AGENT_PLAN' ? '修复 Agent 规划服务' : type === 'REFERENCE_VISION' ? 'Agent 图像观察服务' : 'CPU 几何 Worker',
     status: job.status,
@@ -25,7 +26,7 @@ export function workspaceTaskEntry(job: Job): WorkspaceTaskEntry {
 
 /** Only fetches, filters and dispatches. The original workspace table is retained. */
 export function LiveJobsPage({ project, session, onAsset, notify }: {
-  project: Project; session: Session; onAsset: (id: string) => void; notify: (text: string) => void;
+  project: Project; session: Session; onAsset: (id: string, screen?: ScreenId) => void; notify: (text: string) => void;
 }) {
   const [query, setQuery] = useState(''), [search, setSearch] = useState(''), [status, setStatus] = useState('');
   const [page, setPage] = useState(1), [detail, setDetail] = useState(''), [cancel, setCancel] = useState<Job | null>(null);
@@ -62,7 +63,7 @@ function decodedResult(job: Job): Record<string, unknown> | null {
 }
 
 export function ConnectedRunDetail({ jobId, canCancel, onClose, onAsset, onChanged, notify }: {
-  jobId: string; canCancel: boolean; onClose: () => void; onAsset: (id: string) => void;
+  jobId: string; canCancel: boolean; onClose: () => void; onAsset: (id: string, screen?: ScreenId) => void;
   onChanged: () => void; notify: (text: string) => void;
 }) {
   const detail = useRemote(jobId, async () => {
@@ -86,7 +87,7 @@ export function ConnectedRunDetail({ jobId, canCancel, onClose, onAsset, onChang
   const created = new Date(job.createdAt ?? job.created_at ?? '').getTime(), updated = new Date(job.updatedAt ?? job.createdAt ?? '').getTime();
   const elapsed = Number.isFinite(created) ? Math.max(0, Math.floor(((activeJob(job.status) ? Date.now() : updated) - created) / 1000)) : 0;
   const run: RepairRun = {
-    id: job.id, isDemo: false, assetId: asset?.id ?? '', assetTitle: asset?.name ?? label(job.type ?? job.task_type),
+    id: job.id, isDemo: false, assetId: asset?.id ?? '', assetTitle: asset ? displayName(asset.name) : label(job.type ?? job.task_type),
     planId: job.planId?.slice(0, 8) ?? '无独立方案', inputVersion: job.inputVersionId?.slice(0, 8) ?? '—',
     candidateFile: output?.files.find(file => file.role === 'candidate')?.name ?? '无候选产物',
     executionLocation: workspaceTaskEntry(job).executionLocation, elapsedSeconds: elapsed,
@@ -112,7 +113,12 @@ export function ConnectedRunDetail({ jobId, canCancel, onClose, onAsset, onChang
         sourceVersionLabel: input ? `${label(input.kind)} ${input.id.slice(0, 8)}` : '无模型输入',
         resultTitle: job.status === 'COMPLETED' ? `${label(job.type ?? job.task_type)}结果已保存` : `输入版本 ${job.inputVersionId?.slice(0, 8) ?? '—'} · ${label(job.status)}`,
         viewport: ({ resetSignal, onQuaternionChange }) => preview ? <ModelViewport file={preview} category={modelDownloadCategory(output?.files.some(file => file.id === preview.id) ? output : input ?? { kind: 'CANONICAL' }, preview)} viewportId={`job-${job.id}`} resetSignal={resetSignal} onQuaternion={onQuaternionChange} upAxis={input?.kind === 'SOURCE' ? input.sourceUpAxis ?? asset?.upAxis : 'Y'} coordinateScale={input?.kind === 'SOURCE' && preview.format.toLowerCase() !== 'glb' ? ({ mm: 1, cm: 10, m: 1000 }[input.sourceUnits ?? asset?.units ?? 'mm']) : 1} /> : <div className="h-full flex items-center justify-center text-text-muted font-body text-[13px]">当前任务没有可读取的三维文件产物。</div>,
-        result: <>{(job.errorCode || job.error_code) && <TaskFailureNotice code={job.errorCode || job.error_code} />}{result && <details className="rounded-sm bg-background border border-border-subtle p-sm"><summary className="font-label text-caption text-primary cursor-pointer">查看已保存的执行结果</summary><pre className="font-technical text-[11px] text-text-secondary whitespace-pre-wrap break-all mt-sm max-h-[260px] overflow-auto">{JSON.stringify(result, null, 2)}</pre></details>}</>,
+        result: <>{(job.errorCode || job.error_code) && <TaskFailureNotice code={job.errorCode || job.error_code}
+          onRecover={asset ? () => {
+            const recovery = describeTaskFailure(job.errorCode || job.error_code).recovery;
+            onAsset(asset.id, recovery === 'ANALYSIS' ? 's07' : 's08'); onClose();
+          } : undefined}
+          recoveryLabel={asset ? describeTaskFailure(job.errorCode || job.error_code).recovery === 'ANALYSIS' ? '打开输入分析' : '打开工作台 · 版本与方案' : undefined} />}{result && <details className="rounded-sm bg-background border border-border-subtle p-sm"><summary className="font-label text-caption text-primary cursor-pointer">查看已保存的执行结果</summary><pre className="font-technical text-[11px] text-text-secondary whitespace-pre-wrap break-all mt-sm max-h-[260px] overflow-auto">{JSON.stringify(result, null, 2)}</pre></details>}</>,
       }} />
     {cancel && <Confirm title="请求取消任务" description="取消后旧租约不能发布结果。计算终止与状态确认可能需要少量时间。" action="确认取消任务" danger onClose={() => setCancel(false)} onConfirm={async () => { await liveApi.cancel(job.id); detail.reload(); onChanged(); notify('取消请求已保存'); }} />}
   </div>;

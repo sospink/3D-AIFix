@@ -38,11 +38,14 @@ public interface ArchiveMapper extends BaseMapper<ArchiveEntity> {
     }
 
     Long countArchives(
-            @Param("projectId") String projectId, @Param("namePattern") String namePattern);
+            @Param("projectId") String projectId,
+            @Param("namePattern") String namePattern,
+            @Param("status") String status);
 
     List<Map<String, Object>> findArchivesPage(
             @Param("projectId") String projectId,
             @Param("namePattern") String namePattern,
+            @Param("status") String status,
             @Param("limit") Integer limit,
             @Param("offset") Integer offset);
 

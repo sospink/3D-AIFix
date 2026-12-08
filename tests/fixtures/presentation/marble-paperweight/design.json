@@ -1,0 +1,58 @@
+{
+  "id": "marble-paperweight",
+  "name": "云石椭圆桌面镇纸",
+  "description": "扁椭圆云石镇纸，平底可站立；右侧局部曲面缺损，左侧完整。",
+  "damagedInput": "tests/fixtures/presentation/marble-paperweight/damaged.glb",
+  "texture": "tests/fixtures/presentation/textures/ivory-marble-basecolor.png",
+  "inputSha256": "22666eba3fd4529f4cd16e575e85e7cf6f5007e4419bd987d605512e32d4172a",
+  "units": "m",
+  "upAxis": "Y",
+  "strategy": "mirror_patch_v1",
+  "parameters": {
+    "boundaryLoopId": "B001",
+    "symmetryPlane": {
+      "normal": [
+        1,
+        0,
+        0
+      ],
+      "offsetMm": 0,
+      "source": "user_confirmed"
+    }
+  },
+  "goal": "修复云石镇纸正X侧局部曲面缺面B001。该物品为设计生成的左右对称物品，用户明确确认x=0为对称平面、法向[1,0,0]指向缺失侧，采用mirror_patch_v1。只使用残缺输入中完整的负X侧补全正侧，不改动观测几何。保留原有大理石贴图；补片纹理为推断，不是实物纹理复原。",
+  "dimensionsMm": [
+    99.977,
+    48.0,
+    73.983
+  ],
+  "completeDesignFaces": 9984,
+  "damagedFaces": 9536,
+  "removedFaces": 448,
+  "boundaryLoopId": "B001",
+  "provenance": "PROCEDURAL_DESIGN_NOT_PHYSICAL_SCAN",
+  "validation": {
+    "usesOnlyDamagedInput": true,
+    "observedGeometryPreserved": true,
+    "canonicalFormat": "glb",
+    "observedVerticesMaxDeltaMm": 0.0,
+    "patchFaceCount": 448,
+    "watertight": true,
+    "runtimeChecksPassed": true,
+    "shapeAccuracy": "NOT_EVALUATED",
+    "appearance": {
+      "mode": "EMBEDDED_BASE_COLOR",
+      "textureSha256": "3dfca5f45e79ece01885c3e070defda201cf34a4badedaef170bc4251bb2905c",
+      "mimeType": "image/png",
+      "uvCoordinates": "PER_FACE_CORNER",
+      "observedTexturePreserved": true,
+      "texturesPreserved": true,
+      "patchAppearance": "INFERRED_NOT_CAPTURED",
+      "patchUvInference": {
+        "method": "CONFIRMED_SYMMETRY_UV_TRANSFER"
+      },
+      "originalAppearanceAccuracy": "NOT_EVALUATED",
+      "note": "观测面的贴图与UV已保留；补片外观由局部UV或已确认对称先验推断，不代表缺失区域原始纹理。"
+    }
+  }
+}

@@ -32,6 +32,9 @@
     <select id="lockEnabledUser" resultType="string">
         SELECT username FROM app_users WHERE username = #{username} AND enabled = true AND deleted = false FOR UPDATE
     </select>
+    <select id="lockVisibleUser" resultType="string">
+        SELECT username FROM app_users WHERE username = #{username} AND deleted = false FOR UPDATE
+    </select>
     <select id="lockPassword" resultType="string">
         SELECT password_hash FROM app_users WHERE username = #{username} AND enabled = true AND deleted = false FOR UPDATE
     </select>

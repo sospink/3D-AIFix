@@ -5,6 +5,8 @@ spring:
     username: sa
     password:
 app:
+  monitor:
+    enabled: false
   admin-username: admin
   admin-password: test-admin-password-not-for-deployment
   worker-token: test-worker-token-not-for-deployment-1234567890

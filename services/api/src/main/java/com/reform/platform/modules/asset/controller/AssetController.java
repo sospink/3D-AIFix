@@ -6,6 +6,7 @@ import com.reform.platform.modules.asset.dto.AssetRequests.Approve;
 import com.reform.platform.modules.asset.dto.AssetRequests.Decision;
 import com.reform.platform.modules.asset.dto.AssetRequests.Goal;
 import com.reform.platform.modules.asset.dto.AssetRequests.Rename;
+import com.reform.platform.modules.asset.service.AssetCatalogService;
 import com.reform.platform.modules.repair.service.WorkflowService;
 import jakarta.validation.Valid;
 import java.security.Principal;
@@ -30,19 +31,23 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/api/v1")
 public class AssetController {
     private final WorkflowService flow;
+    private final AssetCatalogService catalog;
 
-    public AssetController(WorkflowService flow) {
+    public AssetController(WorkflowService flow, AssetCatalogService catalog) {
         this.flow = flow;
+        this.catalog = catalog;
     }
 
     @GetMapping("/assets")
     public Object list(
             @RequestParam String projectId,
             @RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "ALL") String source,
+            @RequestParam(defaultValue = "ALL") String stage,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size,
             Principal user) {
-        return Api.data(flow.list(projectId, q, page, size, user.getName()));
+        return Api.data(catalog.list(projectId, q, source, stage, page, size, user.getName()));
     }
 
     @PostMapping(value = "/assets", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -52,9 +57,11 @@ public class AssetController {
             @RequestParam String name,
             @RequestParam String units,
             @RequestParam String upAxis,
+            @RequestParam(defaultValue = "LOCAL_IMPORT") String sourceType,
             @RequestParam MultipartFile file,
             Principal user) {
-        return Api.data(flow.upload(projectId, name, units, upAxis, file, user.getName()));
+        return Api.data(
+                flow.upload(projectId, name, units, upAxis, file, sourceType, user.getName()));
     }
 
     @PostMapping(value = "/assets/{id}/versions", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -134,12 +141,13 @@ public class AssetController {
 
     @GetMapping("/archives")
     public Object archives(
+            @RequestParam(defaultValue = "") String status,
             @RequestParam String projectId,
             @RequestParam(defaultValue = "") String q,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size,
             Principal user) {
-        return Api.data(flow.archives(projectId, q, page, size, user.getName()));
+        return Api.data(flow.archives(projectId, q, page, size, status, user.getName()));
     }
 
     @GetMapping("/archives/{id}")

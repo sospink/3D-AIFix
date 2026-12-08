@@ -50,6 +50,8 @@ public class AssetQueryService {
         if (rows.isEmpty()) throw Values.missing();
         var result = Values.camel(rows.getFirst());
         access.view(result.get("projectId").toString(), user);
+        result.put(
+                "sourceType", "SCAN".equals(rows.getFirst().get("source_type")) ? "真实扫描" : "本地导入");
         return result;
     }
 
@@ -64,11 +66,21 @@ public class AssetQueryService {
 
     public Map<String, Object> detail(String assetId, String user) {
         var result = asset(assetId, user);
-        result.put("geometryOnly", true);
-        result.put("texturesPreserved", false);
-        result.put(
-                "versions",
-                assetVersionMapper.findAssetVersions(assetId).stream().map(this::version).toList());
+        var versions =
+                assetVersionMapper.findAssetVersions(assetId).stream().map(this::version).toList();
+        result.put("versions", versions);
+        var current =
+                versions.stream()
+                        .filter(version -> version.get("id").equals(result.get("currentVersionId")))
+                        .findFirst()
+                        .orElse(Map.of());
+        var source = Values.object(Values.object(current.get("analysis")).get("source"));
+        var appearance = Values.object(Values.object(current.get("quality")).get("appearance"));
+        boolean textures =
+                Boolean.TRUE.equals(source.get("texturesPreserved"))
+                        || Boolean.TRUE.equals(appearance.get("texturesPreserved"));
+        result.put("geometryOnly", !textures);
+        result.put("texturesPreserved", textures);
         result.put(
                 "plans",
                 repairPlanMapper.findAssetPlans(assetId).stream().map(this::planRow).toList());
@@ -177,20 +189,21 @@ public class AssetQueryService {
         payload.put("inputFileId", file.get("id"));
         payload.put("inputFormat", file.get("format_name"));
         boolean normalized = version.get("kind").equals("CANONICAL");
+        boolean glb = "glb".equals(file.get("format_name"));
         payload.put(
                 "units",
-                normalized
-                        ? "mm"
-                        : version.get("source_units") == null
-                                ? a.get("units")
-                                : version.get("source_units"));
+                glb
+                        ? "m"
+                        : version.get("source_units") != null
+                                ? version.get("source_units")
+                                : normalized ? "mm" : a.get("units"));
         payload.put(
                 "upAxis",
-                normalized
+                glb
                         ? "Y"
-                        : version.get("source_up_axis") == null
-                                ? a.get("up_axis")
-                                : version.get("source_up_axis"));
+                        : version.get("source_up_axis") != null
+                                ? version.get("source_up_axis")
+                                : normalized ? "Y" : a.get("up_axis"));
         return payload;
     }
 

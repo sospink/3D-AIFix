@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.reform.platform.common.Values;
 import com.reform.platform.infrastructure.storage.ObjectStorageService;
+import com.reform.platform.modules.asset.service.AssetQueryService;
 import com.reform.platform.modules.repair.service.WorkflowService;
 import com.reform.platform.modules.task.service.TaskService;
 import java.net.URI;
@@ -74,6 +75,7 @@ class WorkflowIntegrationTest {
     @Autowired JdbcTemplate db;
     @Autowired WorkflowService flow;
     @Autowired TaskService tasks;
+    @Autowired AssetQueryService assetQueries;
     static final String WORKER = "Bearer test-worker-token-not-for-deployment-1234567890";
     static final byte[] OBJ =
             "v 0 0 0\nv 10 0 0\nv 0 10 0\nf 1 2 3\n".getBytes(StandardCharsets.UTF_8);
@@ -388,6 +390,38 @@ class WorkflowIntegrationTest {
                                                         .get("files"))
                                         .getFirst())
                         .get("sha256"));
+    }
+
+    @Test
+    void texturedCanonicalGlbRetainsItsFormatAndUsesGltfCoordinatesForExecution() {
+        var uploaded = upload();
+        var task = claim();
+        var canonical =
+                flow.artifact(
+                        task.get("id").toString(),
+                        task.get("leaseToken").toString(),
+                        "canonical",
+                        new MockMultipartFile("file", "canonical.glb", "model/gltf-binary", GLB));
+        var output = artifacts(task, "preview", "report");
+        output.put("canonical", canonical.get("fileId"));
+        tasks.complete(
+                task.get("id").toString(),
+                task.get("leaseToken").toString(),
+                Map.of(
+                        "kind",
+                        "MESH_ANALYSIS",
+                        "assetVersionId",
+                        uploaded.get("currentVersionId"),
+                        "analysis",
+                        analysis(),
+                        "artifacts",
+                        output));
+        var detail = flow.detail(uploaded.get("id").toString(), "alice");
+        var payload = assetQueries.inputPayload(detail.get("currentVersionId").toString());
+        assertEquals("glb", payload.get("inputFormat"));
+        assertEquals("m", payload.get("units"));
+        assertEquals("Y", payload.get("upAxis"));
+        assertEquals(canonical.get("fileId"), payload.get("inputFileId"));
     }
 
     @Test

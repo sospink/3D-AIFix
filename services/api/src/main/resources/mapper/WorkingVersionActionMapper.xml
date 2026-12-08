@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.asset.mapper.WorkingVersionActionMapper">
+    <select id="find" resultType="com.reform.platform.modules.asset.entity.WorkingVersionAction">
+        SELECT * FROM asset_working_actions WHERE asset_id=#{assetId} AND request_id=#{requestId}
+    </select>
+    <insert id="insert">
+        INSERT INTO asset_working_actions(asset_id,request_id,actor,request_json,operation,source_version_id,version_id,task_id,created_at)
+        VALUES(#{assetId},#{requestId},#{actor},#{requestJson},#{operation},#{sourceVersionId},#{versionId},#{taskId},#{createdAt})
+    </insert>
+</mapper>

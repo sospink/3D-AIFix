@@ -11,6 +11,7 @@ import sys
 import tempfile
 
 import httpx
+from .console_origin import console_hosts
 
 # IDs from the pinned official 0.2.3a3 web/base/preset composition.
 # Inactive rows cannot be activated by the read-only principal.
@@ -82,6 +83,8 @@ def write_profile(home: Path, traces: Path) -> Path:
         "      name: './console-viewer.mjs'\n"
         "    - id: reform-agent-brand\n"
         "      name: './reform-brand/index.mjs'\n"
+        "      config:\n"
+        f"        metadataRoot: {str(traces / 'metadata')!r}\n"
     )
     path = home / "console.patch.yml"
     path.write_text(rows)
@@ -123,9 +126,10 @@ class NativeConsole:
         executable = Path(sys.executable).parent / "dsh"
         args = [
             str(executable), "web", "--patch", str(profile), "--host", "127.0.0.1",
-            "--port", str(self.port), "--trusted-host", "localhost:3000",
-            "--trusted-host", "127.0.0.1:3000", "--no-open",
+            "--port", str(self.port), "--no-open",
         ]
+        for host in sorted(console_hosts()):
+            args.extend(("--trusted-host", host))
         self.process = await asyncio.create_subprocess_exec(
             *args, cwd=self.traces / "workspace", env=native_environment(home, self.secret),
             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,

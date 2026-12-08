@@ -217,6 +217,19 @@ def boundary_method_eligibility(mesh, loop):
         "eligible": False, "reasonCode": "CONFIRMED_SYMMETRY_PLANE_REQUIRED",
         "requiresUserPrior": True, "requiresHumanConfirmation": True,
     }
+    result["local_symmetry_patch_v1"] = {
+        "eligible": False, "reasonCode": "CONFIRMED_LOCAL_COUNTERPART_RESEARCH_PRIOR_REQUIRED",
+        "requiresUserPrior": True, "requiresHumanConfirmation": True,
+        "scope": "LOCAL_COUNTERPART_RESEARCH_HYPOTHESIS_NOT_PRECISE_ORIGINAL_RESTORATION",
+    }
+    try:
+        from .freeform import freeform_eligibility
+        result["freeform_patch_v1"] = freeform_eligibility(mesh, loop)
+    except ImportError:
+        result["freeform_patch_v1"] = {
+            "eligible": False, "reasonCode": "FREEFORM_DEPENDENCIES_NOT_CONFIGURED",
+            "requiresHumanConfirmation": True,
+        }
     return result
 
 

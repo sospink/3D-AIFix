@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { AlertCircle, Check, ChevronLeft, ChevronRight, LoaderCircle, RotateCcw, X } from 'lucide-react';
+import { AlertCircle, Check, ChevronLeft, ChevronRight, CloudOff, LoaderCircle, RotateCcw, X } from 'lucide-react';
 import { apiMessage } from './api';
+import { isServiceUnavailable } from '../../shared/api/client';
 
 export const labels: Record<string, string> = {
   UPLOADED: '已上传', QUEUED: '排队中', RUNNING: '执行中', COMPLETED: '执行完成', FAILED: '失败',
@@ -13,7 +14,7 @@ export const labels: Record<string, string> = {
   AGENT_PLAN: 'AI 方案规划', REFERENCE_VISION: '参考图AI理解', SYSTEM_PROBE: '运行探针', ADOPT: '采用', REJECT: '驳回',
   GENERATING: '方案生成中', SUCCEEDED: '已完成',
   planar_patch_v1: '平面局部补洞', cylindrical_patch_v1: '圆柱曲面补全',
-  mirror_patch_v1: '对称结构补全', manual_review: '人工复核',
+  mirror_patch_v1: '对称结构补全', radial_shell_patch_v1: '环向内外壳补全', freeform_patch_v1: '局部自由曲面补全', local_symmetry_patch_v1: '局部对应部件补建 · 研究', manual_review: '人工复核',
 };
 export const label = (value: string | undefined) => value ? labels[value] ?? value : '—';
 export const dateLabel = (value: string | undefined) => value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '—';
@@ -33,8 +34,21 @@ export function Empty({ title, children, action }: { title: string; children?: R
 export function Pending({ label: text = '正在读取平台数据' }: { label?: string }) {
   return <div className="live-pending" role="status"><LoaderCircle className="live-spin" size={22} /><span>{text}</span></div>;
 }
-export function ErrorState({ error, retry }: { error: unknown; retry: () => void }) {
-  return <div className="live-error-state"><Notice>{apiMessage(error)}</Notice><button className="live-btn secondary" onClick={retry}><RotateCcw size={15} />重新加载</button></div>;
+export function ErrorState({ error, retry }: { error: unknown; retry: () => void | Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  const [retryError, setRetryError] = useState<unknown>(null);
+  const unavailable = isServiceUnavailable(retryError ?? error);
+  return <section className="live-error-state" aria-label={unavailable ? '服务连接中断' : '内容加载失败'} aria-live="polite">
+    <div className="live-error-state__icon" aria-hidden="true">{unavailable ? <CloudOff size={26} /> : <AlertCircle size={26} />}</div>
+    <h2>{unavailable ? '暂时无法连接服务' : '暂时无法打开此内容'}</h2>
+    <p>{unavailable ? '请稍后重新连接，或联系管理员检查服务运行情况。' : apiMessage(retryError ?? error)}</p>
+    {unavailable && <small>当前页面地址会保留，连接恢复后可继续操作。</small>}
+    <button type="button" className="live-btn secondary" disabled={busy} onClick={async () => {
+      if (busy) return;
+      setBusy(true); setRetryError(null);
+      try { await retry(); } catch (nextError) { setRetryError(nextError); } finally { setBusy(false); }
+    }}>{busy ? <LoaderCircle size={15} className="live-spin" /> : <RotateCcw size={15} />}{busy ? '正在连接…' : unavailable ? '重新连接' : '重试加载'}</button>
+  </section>;
 }
 export function Modal({ title, children, onClose, wide = false }: { title: string; children: ReactNode; onClose: () => void; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);

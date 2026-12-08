@@ -1,6 +1,18 @@
 # API 入口与运行约定
 
-更新：2026-12-06。完整字段和跨端协议以 [CONTRACTS.md](CONTRACTS.md) 为准；本文件只说明入口、认证与能力范围，避免维护两份冲突合同。
+2026-12-07追加：现有规划/批准/执行/采用/归档接口支持受限研究策略
+`local_symmetry_patch_v1`，须有保存的REPAIR范围、人工确认平面及RESEARCH_HYPOTHESIS用途。
+局部/导出检查不通过不可采用；参数边界和精度限制见CONTRACTS。
+登录API协议不变，前端显式登录成功统一进入角色工作概览，已认证深链接正常使用。
+
+更新：2026-12-07。完整字段和跨端协议以 [CONTRACTS.md](CONTRACTS.md) 为准；本文件只说明入口、认证与能力范围，避免维护两份冲突合同。
+
+本机P0–P1新增`freeform_patch_v1`局部薄板样条补全、保边预处理/位移预算/显式旋转，
+以及`POST /assets/{id}/repair-feedback`，由真实终态修复报告产生待批准的新草案（最多两轮）。
+原工作台展示可调约束、接缝角/局部交叉/采样间距和反馈来源；全局自交、壁厚和隐藏原貌仍未评估。
+接口鉴权、输入边界、预算及历史兼容见合同V12部分；云端未部署本轮升级。
+
+本机Worker新增可选CPU环向内外壳方法`radial_shell_patch_v1`，仍经现有规划/批准/任务/候选接口执行。两条实际边界必须均已保存为REPAIR、实测方法适用并明确确认成对范围；依赖缺失时不列为支持方法。GPT生成新程序仅在隔离实验中验证，未新增公开代码执行接口；三个开源参考模型也未标为已启用后端。参数与质量字段见合同的CPU修复部分。
 
 ## Web
 
@@ -10,9 +22,11 @@
 |---|---|
 | /auth | 登录、登出、会话、CSRF、当前账户改密 |
 | /users | 管理员用户搜索分页、创建、部分更新、启停、删除、密码重置 |
+| /personnel、/personnel/{username}/projects | 统一人员与项目角色查询、创建账号并事务分配项目、快照冲突保护的项目授权；OWNER只操作自己项目 |
 | /projects、/projects/{id}/members | 项目搜索与状态过滤、归档/恢复与revision、OWNER/EDITOR/REVIEWER/VIEWER成员授权 |
 | /projects/{id}/repair-templates | 项目文字方案模板CRUD、搜索分页、启停、软删除与不可变修订历史 |
 | /assets、/assets/{id}/versions | 单文件模型上传、不可变源版本、元数据、规范化分析、历史 |
+| /assets/{id}/working-versions | 继续修复、历史输入恢复、显式预处理；派生独立工作版本并重新分析 |
 | /assets/{id}/versions/{versionId}/context、/references | 版本选区说明、文字/尺寸/图片参考、修订校验及授权图片读取 |
 | /files/{id}/content | 通过项目权限读取实际文件，不暴露S3永久凭据 |
 | /assets/{id}/plans、/plans/{id} | 使用真实网格分析生成草案，查看计划，人工批准并提交修复 |
@@ -20,6 +34,7 @@
 | /assets/{id}/decisions、/archives | 候选采用或驳回、不可变归档及清单下载 |
 | /audit | 管理员审计搜索与分页 |
 | /system/status、/system/resources | 实际连接、工作能力与非敏感模型配置状态 |
+| /system/admin/overview?days=7或30 | 仅ADMIN：节点/账号、配置摘要、日聚合与最近分钟监控、服务异常及近期账号审计事项 |
 
 `/system/status`的mode为PILOT，repairAvailable由数据库、S3及在线REPAIR_MODEL Worker能力共同推导；它不代表任意上传物品都能恢复。草案完成、修复完成、检查通过、人员采用是不同状态。
 
@@ -33,13 +48,19 @@ Worker下载绑定输入时用Header `X-Task-Lease`，上传产物时带当前le
 
 ## 模型与数据限制
 
-首期为OBJ/STL/GLB单文件几何，100MiB上传限制；Worker最多50万三角面、100万顶点，复杂输入先预检，不静默降精度。规范化工作数据为mm/Y-Up；GLB源始终按标准m/Y-Up，预览GLB也为m/Y-Up。
+支持OBJ/STL/GLB/有面PLY及单OBJ+MTL+贴图ZIP，100MiB上传限制；Worker最多50万三角面、100万顶点，复杂输入先预检，不静默降精度。规范化工作数据为mm/Y-Up；GLB源始终按标准m/Y-Up，预览GLB也为m/Y-Up。
 
 规划使用MESH_ANALYSIS及每条边界的实算methodEligibility。平面/圆柱需要测量符合前提，镜像只能以conditionalStrategies加具体人工确认平面提出。不能把EXPERIMENTAL目录项直接视为方法已适用。
 
 项目ARCHIVED时保留授权读取、下载与成员管理，拒绝内容写入；存在活动任务不能归档，恢复不改变历史产物。应用模板仅提供目标文字起点，生成方案可携带准确templateId/templateRevision，由Java冻结templateSnapshot到方案、任务和归档；不套用几何/边界或人工批准。完整合同见CONTRACTS。
 
-原始材质/贴图未保留，未执行全局自交/壁厚及真实扫描精度验收。报告必须区分NOT_EVALUATED和无真值，不显示未经计算的原貌误差。
+静态GLB支持活动场景节点层级、TRS/矩阵、多mesh实例和多材质，保留逐面材质、逐面角TEXCOORD_0与基本PBR参数；负行列式变换同步调整绕序与UV。最多32个材质/图像，图像总量32MiB、单张8MiB、单边4096px。PNG/JPEG需内嵌bufferView，不支持外链、骨骼动画、复杂通道或任意UV重建。OBJ ZIP只接受一个OBJ、关联MTL及相对路径PNG/JPEG，不解压执行或获取外链，路径、资源、压缩膨胀和复杂度不支持时明确拒绝。
+
+有外观信息时canonical角色为GLB，执行输入仍按glTF标准m/Y-Up；几何计算报告为mm/Y-Up。候选OBJ是几何，PREVIEW GLB保留外观。补片UV仍受局部材质与图块前提约束，quality.appearance记录保留情况及INFERRED_NOT_CAPTURED，不代表恢复实物原纹理。
+
+列表`source/stage`对完整项目集合筛选，并返回预览/尺寸/当前阶段摘要，前端无需逐条读取详情。来源SCAN为采集声明，不代表已核验设备或扫描精度。版本操作字段、CAS/幂等及预处理参数见[合同V11](CONTRACTS.md#工作输入与资产目录v11)。
+
+未执行全局自交/壁厚及真实扫描精度验收。报告必须区分NOT_EVALUATED和无真值，不显示未经计算的原貌或纹理恢复误差。
 
 原 `/agent/plans` 用户摘要探针仍保留兼容，但正式工作台使用资产绑定的真实分析规划，不能把旧摘要路径算作已分析真实网格。
 

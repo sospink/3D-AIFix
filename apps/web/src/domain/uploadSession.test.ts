@@ -1,10 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sha256Blob, uploadResumable, UPLOAD_CHUNK_BYTES, type UploadDraft, type UploadSession, type UploadTransport } from '../features/import/uploadSession';
+import { sha256Blob, sameUploadMetadata, uploadResumable, UPLOAD_CHUNK_BYTES, type UploadDraft, type UploadSession, type UploadTransport } from '../features/import/uploadSession';
 import type { AssetRecord } from '../features/production/types';
 
 const metadata = { projectId: 'project-a', name: '残缺模型', units: 'mm' as const, upAxis: 'Z' as const };
 const asset = { id: 'created-once' } as AssetRecord;
+test('source declaration is part of resumable upload identity, with legacy local default', () => {
+  const value = { ...metadata, filename: 'model.obj', sizeBytes: 20, sha256: 'hash' };
+  assert.equal(sameUploadMetadata(value, { ...value, sourceType: 'LOCAL_IMPORT' }), true);
+  assert.equal(sameUploadMetadata(value, { ...value, sourceType: 'SCAN' }), false);
+});
 function fixture(file: File) {
   let session: UploadSession;
   const counts = { create: 0, get: 0, chunks: [] as number[], complete: 0, createKeys: [] as string[] };

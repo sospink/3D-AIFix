@@ -17,3 +17,6 @@ coverage/
 *.log
 **/.idea/
 *.iml
+
+# Local Blender installer for the Tripo experiment
+/demo/tripo-repair/models/*.dmg

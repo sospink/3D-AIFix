@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { displayName } from '../../domain/displayName';
 import type { ScreenId } from '../../types';
 import { apiMessage, liveApi } from '../production/api';
 import type { Project, Session } from '../production/types';
@@ -67,7 +68,7 @@ export function LiveOverviewPage({ project, session, onAsset, onImport, onPage }
       overview: {
         data: overview.data, mode: overview.data?.viewMode ?? initialOverviewMode(session.role, project.currentRole),
         loading: overview.loading, error: overview.error, days, onDaysChange: setDays, onRefresh: overview.reload,
-        projectName: project.name, readOnly: project.status === 'ARCHIVED' || currentRole === 'VIEWER',
+        projectName: displayName(project.name), readOnly: project.status === 'ARCHIVED' || currentRole === 'VIEWER',
         canImport, onImport, selectedId, onSelect: setSelection, focus, focusLoading: !!selectedId && !focus && !focusError,
         focusError, onRetryFocus: () => setRetry(value => value + 1),
         thumbnails: thumbnails?.key === thumbnailKey ? thumbnails.records : new Map(),

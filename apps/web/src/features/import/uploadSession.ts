@@ -1,10 +1,13 @@
 import type { AssetRecord } from '../production/types';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { randomUuid } from '../../shared/runtime/browserCrypto';
 
 export const UPLOAD_CHUNK_BYTES = 8 * 1024 * 1024;
 export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 export interface UploadMetadata {
   projectId: string; name: string; filename: string; sizeBytes: number; sha256: string;
   units: 'mm' | 'cm' | 'm'; upAxis: 'Y' | 'Z';
+  sourceType?: 'SCAN' | 'LOCAL_IMPORT';
 }
 export interface UploadSession extends UploadMetadata {
   id: string; status: 'OPEN' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED';
@@ -29,15 +32,23 @@ export class UploadStateError extends Error {}
 function checkAbort(signal: AbortSignal) { if (signal.aborted) throw new DOMException('上传已暂停', 'AbortError'); }
 export async function sha256Blob(blob: Blob, signal: AbortSignal): Promise<string> {
   checkAbort(signal);
-  const bytes = await blob.arrayBuffer();
-  checkAbort(signal);
-  const result = await crypto.subtle.digest('SHA-256', bytes);
-  checkAbort(signal);
-  return Array.from(new Uint8Array(result), byte => byte.toString(16).padStart(2, '0')).join('');
+  const hash = sha256.create();
+  try {
+    for (let offset = 0; offset < blob.size; offset += 1024 * 1024) {
+      checkAbort(signal);
+      const bytes = await blob.slice(offset, offset + 1024 * 1024).arrayBuffer();
+      checkAbort(signal);
+      hash.update(new Uint8Array(bytes));
+    }
+    checkAbort(signal);
+    return Array.from(hash.digest(), byte => byte.toString(16).padStart(2, '0')).join('');
+  } finally {
+    hash.destroy();
+  }
 }
 export function sameUploadMetadata(a: UploadMetadata, b: UploadMetadata): boolean {
   return (['projectId', 'name', 'filename', 'sizeBytes', 'sha256', 'units', 'upAxis'] as const)
-    .every(key => a[key] === b[key]);
+    .every(key => a[key] === b[key]) && (a.sourceType ?? 'LOCAL_IMPORT') === (b.sourceType ?? 'LOCAL_IMPORT');
 }
 export function assertUploadSession(session: UploadSession, metadata: UploadMetadata) {
   if (!sameUploadMetadata(session, metadata)) throw new UploadStateError('服务端会话与当前文件、单位或资产名称不一致。请取消此会话后重新开始。');
@@ -77,7 +88,7 @@ export async function uploadResumable(options: {
   const metadata: UploadMetadata = { ...options.metadata, filename: file.name, sizeBytes: file.size, sha256: await sha256Blob(file, signal) };
   const old = options.draft ?? options.findDraft?.(metadata);
   if (old && !sameUploadMetadata(old, metadata)) throw new UploadStateError('所选文件内容或导入设置与待恢复会话不一致。请重新选择原文件，或取消原会话后重新开始。');
-  const draft: UploadDraft = old ?? { ...metadata, idempotencyKey: crypto.randomUUID(), createdAt: new Date().toISOString() };
+  const draft: UploadDraft = old ?? { ...metadata, idempotencyKey: randomUuid(), createdAt: new Date().toISOString() };
   // Save before POST: a lost create response must never generate a different key.
   onDraft(draft);
   onProgress({ stage: 'CHECKING', uploadedBytes: 0, totalBytes: file.size, completedChunks: 0, chunkCount });

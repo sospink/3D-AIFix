@@ -29,7 +29,7 @@ class JdbcSessionPasswordIntegrationTest {
     @Autowired JdbcTemplate db;
     @Autowired PasswordEncoder passwords;
     static final String BEFORE = "Current-test-password-123";
-    static final String AFTER = "Changed-test-password-123";
+    static final String AFTER = "123456";
 
     @BeforeEach
     void setup() {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { randomUuid } from '../shared/runtime/browserCrypto';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
@@ -72,7 +73,7 @@ export async function parseModelFile(file: File): Promise<Metadata> {
   if (!faceCount || ![size.x, size.y, size.z].every(Number.isFinite) ||
       Math.max(size.x, size.y, size.z) <= 0) throw new Error('文件中没有可显示的三角网格。');
   if (faceCount > MAX_TRIANGLES) throw new Error('当前预览上限为 100 万三角面，请先简化模型。');
-  const id = `local-${crypto.randomUUID()}`;
+  const id = `local-${randomUuid()}`;
   const metadata: Metadata = { id, fileName: file.name, format, faceCount: Math.floor(faceCount),
     vertexCount, bounds: { x: size.x, y: size.y, z: size.z } };
   models.set(id, { object, metadata, axis: 'Y-Up' });

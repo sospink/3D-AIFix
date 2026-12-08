@@ -30,9 +30,9 @@ public class BootstrapAdmin implements ApplicationRunner {
         if (users.selectCount(
                         Wrappers.<UserAccount>lambdaQuery().eq(UserAccount::getUsername, username))
                 > 0) return;
-        if (password.length() < 16)
+        if (!PasswordPolicy.validLength(password))
             throw new IllegalStateException(
-                    "APP_ADMIN_PASSWORD must contain at least 16 characters");
+                    "APP_ADMIN_PASSWORD must contain at least 6 characters and at most 72 UTF-8 bytes");
         var account = new UserAccount();
         account.setUsername(username);
         account.setPasswordHash(encoder.encode(password));

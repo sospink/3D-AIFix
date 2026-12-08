@@ -11,7 +11,14 @@ public final class PlanResultValidator {
     private PlanResultValidator() {}
 
     private static final Set<String> METHODS =
-            Set.of("planar_patch_v1", "cylindrical_patch_v1", "mirror_patch_v1", "manual_review");
+            Set.of(
+                    "planar_patch_v1",
+                    "cylindrical_patch_v1",
+                    "mirror_patch_v1",
+                    "radial_shell_patch_v1",
+                    "freeform_patch_v1",
+                    "local_symmetry_patch_v1",
+                    "manual_review");
 
     public static void validate(Map<String, Object> result, String assetVersionId) {
         validate(result, assetVersionId, "USER_PROVIDED_SUMMARY");

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RE:FORM · Tripo 模型修复实验室</title>
+<script>if(location.protocol==='file:')location.replace('http://localhost:5206/');</script>
+<script type="importmap">{"imports":{"three":"/vendor/build/three.module.js","three/addons/":"/vendor/examples/jsm/"}}</script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#141617;color:#f4f4f2;font:14px/1.65 system-ui,"PingFang SC",sans-serif}main{max-width:1480px;margin:auto;padding:28px}header{display:flex;align-items:center;justify-content:space-between;gap:16px}h1{font-size:25px;font-weight:550;margin:0}p{margin:4px 0;color:#a9adb0}.badge{color:#e2e626;font-size:12px;white-space:nowrap}button,.download{font:inherit;border:1px solid #ffffff22;border-radius:10px;padding:10px 16px;background:#ffffff0a;color:inherit;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}button:hover,.download:hover{background:#ffffff15}button:disabled{opacity:.4;cursor:default}.primary{background:#e2e626;color:#171918;border-color:transparent;font-weight:600}.primary:hover{background:#eff248}.upload{margin:22px 0 16px;padding:20px;border:1px dashed #ffffff38;border-radius:16px;background:#ffffff04;display:flex;align-items:center;gap:22px}.upload.drag{border-color:#e2e626;background:#e2e62610}.upload div:first-child{flex:1;min-width:0}.upload strong{font-size:16px;overflow-wrap:anywhere}.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}select{background:#242729;color:inherit;padding:10px;border:1px solid #ffffff25;border-radius:9px;font:inherit}.consent{display:flex;align-items:flex-start;gap:8px;color:#c4c7c8;font-size:12px}.consent input{accent-color:#e2e626;margin-top:4px}.hint{font-size:12px;color:#969c9f;margin:7px 0 14px}.status{padding:13px 16px;background:#ffffff08;border:1px solid #ffffff12;border-radius:12px;margin:16px 0;overflow-wrap:anywhere}.status.error{color:#ffb6a6;border-color:#ffb6a644}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.panel{min-width:0;border:1px solid #ffffff18;border-radius:18px;overflow:hidden;background:#1b1e20}.panel h2{font-size:14px;font-weight:500;margin:0;padding:12px 16px;border-bottom:1px solid #ffffff12;display:flex;justify-content:space-between;gap:10px}.panel h2 span{font-size:11px;color:#8e9799}.stage{height:clamp(260px,39vh,470px);position:relative}.stage canvas{display:block}.empty{position:absolute;inset:0;display:grid;place-items:center;padding:25px;text-align:center;color:#818b8f}.info{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}.info section{padding:18px;border:1px solid #ffffff18;border-radius:15px;min-width:0}.info h2{font-size:15px;margin:0 0 10px}.line{display:flex;justify-content:space-between;gap:18px;padding:5px 0}.line span{color:#909a9d}.line strong{font-size:12px;font-weight:450;max-width:68%;overflow-wrap:anywhere;text-align:right}.parts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.part{font-size:12px;background:#ffffff08;padding:6px 10px;border-radius:8px;overflow-wrap:anywhere}.part input{accent-color:#e2e626}.download{padding:4px 10px;font-size:11px}.truth{margin-top:16px}.truth .stage{height:280px}footer{font-size:12px;color:#7f888c;margin-top:18px}button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid #e2e626;outline-offset:3px}[hidden]{display:none!important}
+.grid.has-experiment{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grid.has-gpt{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:900px){.grid.has-experiment,.grid.has-gpt{grid-template-columns:1fr}}
+@media(max-width:700px){main{padding:16px}header{align-items:flex-start;flex-direction:column}.upload{flex-direction:column;align-items:stretch;gap:12px}.grid,.info{grid-template-columns:1fr}h1{font-size:21px}.actions button{flex:1}.stage{height:290px}.consent{font-size:12px}}
+</style>
+<main>
+<header><div><h1>RE:FORM <span style="color:#7c8588;font-weight:400">/ Tripo 修复实验室</span></h1><p>上传残缺模型，调用云端补全，在这里查看真实结果。</p></div><span class="badge">独立验证 · 不写入正式项目</span></header>
+<section class="upload" id="drop">
+<div><strong id="filename">拖入残缺模型，或选择本地文件</strong><p>GLB / OBJ / STL / PLY · 最多 150 MB · 不支持纯点云</p></div>
+<div class="actions"><select id="units" aria-label="OBJ STL PLY输入单位"><option value="mm">非 GLB 单位：毫米</option><option value="m">非 GLB 单位：米</option></select><button id="choose">选择模型</button><button id="sample">使用残缺花瓶示例</button></div>
+<input id="file" type="file" accept=".glb,.obj,.stl,.ply" hidden>
+</section>
+<label class="consent" id="tunnelConsent"><input type="checkbox" id="public"><span>允许通过 Cloudflare 为本次残缺输入建立临时公开 HTTPS 下载链接，供百炼 / Tripo 读取（任何持有该链接的人均可下载，任务结束后关闭）。</span></label>
+<p class="hint" id="storageHint">选择模型后检查云端文件存储。后端先分割，再将成功任务 ID 传给 AI 补全。完整对照模型始终只留本地。</p>
+<div class="actions"><button id="start" class="primary" disabled>开始云端修复</button><button id="refresh" disabled>刷新状态</button><span class="hint">点击后将提交可能计费的云端任务；上传本地文件本身不会调用云端。</span></div>
+<div id="status" class="status" role="status" aria-live="polite">等待上传残缺模型。</div>
+<div class="grid" id="modelGrid">
+<section class="panel"><h2>残缺输入 <span>拖动旋转 · 滚轮缩放</span></h2><div class="stage" data-file="input.glb"><div class="empty">选择文件后在这里预览</div></div></section>
+<section class="panel"><h2>Tripo 云端补全结果 <a id="download" class="download" hidden download="tripo-completed.glb">下载结果</a></h2><div class="stage" data-file="completed.glb"><div class="empty">等待实际云端补全产物</div></div></section>
+<section class="panel" id="experiment" hidden><h2>本地实验补全 <a id="localDownload" class="download" download="experimental-local.glb">下载模型</a></h2><div class="stage" data-file="experimental-local.glb"><div class="empty">正在加载本地实际重建网格</div></div></section>
+<section class="panel" id="gptExperiment" hidden><h2>GPT＋算法 · 隔离实验 <a id="gptDownload" class="download" download="experimental-gpt.glb">下载模型</a></h2><div class="stage" data-file="experimental-gpt.glb"><div class="empty">正在读取GPT生成程序的实际输出</div></div></section>
+</div>
+<div class="info"><section><h2>云端任务与部件</h2><div id="tasks"><p>尚未提交</p></div><div id="parts" class="parts"></div><p class="hint" id="partHint"></p></section><section><h2>几何对比</h2><div id="quality"><p>结果返回后计算；没有完整真值的输入需人工检查修复合理性。</p></div></section></div>
+<section class="status" id="localMetrics" hidden><strong>固定算法基线 · 从保留表面推断环向规律</strong><p>这里保留原独立实验产物；受控环向方法现已接入本机正式 Worker。只读取残缺输入生成补片，完整真值仅在产物冻结后独立评估。浅绿色为新增补片，灰色为原有表面。</p><div id="localQuality"></div></section>
+<section class="status" id="gptMetrics" hidden><strong>GPT＋算法 · 实际生成代码并在隔离CPU容器执行</strong><p>使用现有 gpt-6.1-sol 接口；GPT读取残缺几何与已有算法，生成改进程序。候选不是GPT直接输出的二进制网格，由无网络容器执行程序生成。完整真值仅在产物冻结后独立评估。</p><div id="gptQuality"></div></section>
+<section class="panel truth" id="truth" hidden><h2>合成示例完整真值 · 仅本地对照，不参与云端推理</h2><div class="stage" data-file="ground-truth.glb"></div></section>
+<footer>此页面使用后端私有配置调用百炼 Tripo，浏览器不接触 API Key。云端返回成功与物品原貌恢复、尺寸精度达标是不同结论。</footer>
+</main>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const $=s=>document.querySelector(s);
+let run=new URLSearchParams(location.search).get('run'), report=null, configured=false, uploading=false, submitting=false, revision=0;
+const views=new Map(), loading=new Set();
+function status(text,error=false){$('#status').textContent=text;$('#status').classList.toggle('error',error)}
+function line(key,value){const e=document.createElement('div');e.className='line';const a=document.createElement('span'),b=document.createElement('strong');a.textContent=key;b.textContent=value;e.append(a,b);return e}
+function dispose(){revision++;for(const v of views.values()){v.renderer.setAnimationLoop(null);v.control.dispose();v.resize.disconnect();v.scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of [].concat(o.material)){m.dispose()}}});v.renderer.dispose();v.renderer.domElement.remove()}views.clear();loading.clear();for(const el of document.querySelectorAll('.stage')){el.querySelector('.empty')?.remove();const e=document.createElement('div');e.className='empty';e.textContent=el.dataset.file==='input.glb'?'正在读取输入模型…':'等待实际云端产物';el.append(e)}}
+function buttons(){const busy=uploading||submitting||report?.ui?.status==='RUNNING';$('#choose').disabled=busy;$('#sample').disabled=busy;$('#units').disabled=busy;$('#public').disabled=busy;$('#start').disabled=!run||!configured||busy||report?.ui?.status==='DONE';$('#refresh').disabled=!run;$('#start').textContent=report?.ui?.status==='AWAITING_PARTS'?'修复选中部件':report?.ui?.status==='ERROR'?'重试 / 继续原任务':'开始云端修复'}
+async function api(path,options){const r=await fetch(path,options);const data=await r.json();if(!r.ok)throw Error(data.error||'请求失败');return data}
+function asset(file){return '/assets/'+file+'?run='+encodeURIComponent(run)}
+async function showModel(el){
+  const file=el.dataset.file,key=run+file;
+  if(views.has(key)||loading.has(key))return;
+  const version=revision;loading.add(key);
+  try{
+    const response=await fetch(asset(file));if(!response.ok)return;
+    const gltf=await new GLTFLoader().parseAsync(await response.arrayBuffer(),'/assets/');
+    if(version!==revision)return;
+    const scene=new THREE.Scene();scene.background=new THREE.Color('#1b1e20');scene.add(gltf.scene);
+    scene.add(new THREE.HemisphereLight(0xffffff,0x4e5961,2.8));
+    const light=new THREE.DirectionalLight(0xffffff,3);light.position.set(3,5,4);scene.add(light);
+    gltf.scene.traverse(o=>{
+      if(o.isMesh){
+        const isPatch=[].concat(o.material).some(material=>material.name==='algorithm_patch');
+        for(const material of [].concat(o.material))material.dispose();
+        o.material=new THREE.MeshStandardMaterial({
+          color:file==='completed.glb'?0xe2e626:file.startsWith('experimental-')&&isPatch?0x9cdda2:0xc5d0d2,
+          roughness:.6,metalness:.12,side:THREE.DoubleSide
+        });
+      }
+    });
+    const box=new THREE.Box3().setFromObject(gltf.scene),center=box.getCenter(new THREE.Vector3());
+    const radius=Math.max(...box.getSize(new THREE.Vector3()).toArray())||1;
+    const camera=new THREE.PerspectiveCamera(40,1,radius/1000,radius*100);
+    camera.position.copy(center).add(new THREE.Vector3(1.2,.8,1.4).multiplyScalar(radius));
+    const renderer=new THREE.WebGLRenderer({antialias:true});
+    renderer.setPixelRatio(Math.min(devicePixelRatio,2));el.querySelector('.empty')?.remove();el.append(renderer.domElement);
+    const control=new OrbitControls(camera,renderer.domElement);control.target.copy(center);control.enableDamping=true;control.update();
+    const resize=new ResizeObserver(()=>{renderer.setSize(el.clientWidth,el.clientHeight);camera.aspect=el.clientWidth/el.clientHeight;camera.updateProjectionMatrix()});
+    resize.observe(el);renderer.setAnimationLoop(()=>{control.update();renderer.render(scene,camera)});
+    views.set(key,{renderer,control,resize,scene});
+    if(file==='completed.glb'){$('#download').href=asset(file);$('#download').hidden=false}
+  }catch(error){const empty=el.querySelector('.empty');if(empty)empty.textContent='预览失败：'+error.message}
+  finally{loading.delete(key)}
+}
+function renderExperiment(experiment,gpt){
+  $('#experiment').hidden=!experiment;$('#localMetrics').hidden=!experiment;
+  $('#modelGrid').classList.toggle('has-experiment',!!experiment);
+  $('#gptExperiment').hidden=!gpt;$('#gptMetrics').hidden=!gpt;
+  $('#modelGrid').classList.toggle('has-gpt',!!gpt);
+  $('#gptQuality').replaceChildren();
+  if(gpt){
+    $('#gptDownload').href=asset('experimental-gpt.glb');
+    $('#gptQuality').append(line('独立合成评价',gpt.verdict),
+      line('缺失区表面 P95',gpt.missingSurface.p95Mm.toFixed(4)+' mm'),
+      line('原顶点最大位移',gpt.observedVertexNearestMaxMm.toFixed(9)+' mm'));
+  }
+  const q=$('#localQuality');q.replaceChildren();
+  if(!experiment)return;
+  $('#localDownload').href=asset('experimental-local.glb');
+  const e=experiment.evaluation,r=experiment.report;
+  q.append(line('内外壳实算模式',r.fits.outer.inferredModes.join(' / ')),
+    line('原顶点与面',r.checks.observedVerticesExactlyPreserved&&r.checks.observedFacesExactlyPreserved?'完全保留':'未通过'),
+    line('缺损边界',r.checks.allDefectBoundariesClosed?'已闭合':'未闭合'));
+  if(e)q.append(line('独立合成基线',e.verdict),line('缺失区表面 P95',e.missingSurface.p95Mm.toFixed(4)+' mm'),
+    line('原顶点最大位移',e.observedVertexNearestMaxMm.toFixed(9)+' mm'),
+    line('输出 / 输入轴向尺寸',e.outputToInputExtentRatio.map(x=>x.toFixed(5)).join(' / ')));
+  else q.append(line('完整真值独立评价','尚未完成'));
+}
+function render(){if(!report)return;$('#filename').textContent=report.label;status(report.ui?.message||'模型已就绪',report.ui?.status==='ERROR');$('#truth').hidden=!report.hasTruth;$('#tasks').replaceChildren();for(const [key,title] of [['segment','分割'],['completion','补全']]){const t=report.stages?.[key];$('#tasks').append(line(title,t?.status||'未提交'));if(t?.taskId)$('#tasks').append(line('云端任务 ID',t.taskId));if(t?.error)$('#tasks').append(line('服务返回',t.error))}
+const parts=report.stages?.segment?.parts||[],fingerprint=JSON.stringify(parts);if($('#parts').dataset.fingerprint!==fingerprint){$('#parts').dataset.fingerprint=fingerprint;$('#parts').replaceChildren();for(const name of parts){const label=document.createElement('label');label.className='part';const check=document.createElement('input');check.type='checkbox';check.value=name;check.checked=parts.length===1;label.append(check,document.createTextNode(' '+name));$('#parts').append(label)}}$('#partHint').textContent=report.ui?.status==='AWAITING_PARTS'?'请选择缺损所在部件，再点击“修复选中部件”；部件名来自真实分割产物。':parts.length?'部件名来自云端分割模型。':'分割完成后显示实际部件；单部件会自动继续补全。';
+const q=$('#quality');q.replaceChildren();const e=report.evaluation;if(e){q.append(line('结论',e.verdict));if(e.missingSurface)q.append(line('缺失区表面 P95',e.missingSurface.p95Mm.toFixed(4)+' mm'));else q.append(line('形状准确度','无完整真值，需人工检查'));q.append(line('保留区表面 P95',e.observedSurface.p95Mm.toFixed(4)+' mm'),line('闭合网格',e.after.watertight?'是':'否'),line('输出/输入轴向尺寸',e.outputToInputExtentRatio.map(x=>x.toFixed(3)).join(' / ')))}else q.append(line('验收状态','尚未完成几何评估'));buttons();for(const el of document.querySelectorAll('.stage'))if(!el.closest('[hidden]'))showModel(el)}
+async function refresh(){if(!run)return;try{const data=await api('/api/state?run='+encodeURIComponent(run));report=data.report;configured=data.configured;const minio=data.inputStorage==='PROJECT_MINIO';$('#tunnelConsent').hidden=minio;$('#storageHint').textContent=minio?'文件通道：云服务器项目 MinIO · 私有对象 · 2 小时签名读取链接。点击修复后自动上传残缺输入，无需 Cloudflare；完整对照不上传。':'Tripo 分割需要公网模型 URL；请勾选临时 HTTPS 读取授权。完整对照仅留本地。';renderExperiment(data.localExperiment,data.gptExperiment);render();if(!configured)status('本机云端凭据配置不可用，请检查私有配置文件。',true)}catch(error){status(error.message,true)}}
+async function upload(file){if(!file||uploading||submitting||report?.ui?.status==='RUNNING')return;uploading=true;buttons();status('正在上传至本地并解析模型，不会调用云端…');try{const data=await api('/api/uploads',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-File-Name':encodeURIComponent(file.name),'X-Model-Units':$('#units').value},body:file});dispose();run=data.runId;report=data.report;$('#download').hidden=true;history.replaceState(null,'','?run='+encodeURIComponent(run));await refresh()}catch(error){status(error.message,true)}finally{uploading=false;buttons();$('#file').value=''}}
+$('#choose').onclick=()=>$('#file').click();$('#file').onchange=()=>upload($('#file').files[0]);$('#sample').onclick=async()=>{try{const response=await fetch('/sample.glb');if(!response.ok)throw Error('示例文件不可用');await upload(new File([await response.blob()],'complex-vase-damaged.glb'))}catch(error){status(error.message,true)}};
+$('#drop').ondragover=e=>{e.preventDefault();$('#drop').classList.add('drag')};$('#drop').ondragleave=()=>$('#drop').classList.remove('drag');$('#drop').ondrop=e=>{e.preventDefault();$('#drop').classList.remove('drag');upload(e.dataTransfer.files[0])};
+$('#start').onclick=async()=>{if(submitting)return;const parts=[...document.querySelectorAll('#parts input:checked')].map(x=>x.value);if(report?.ui?.status==='AWAITING_PARTS'&&!parts.length){status('请至少选择一个缺损所在部件。',true);return}submitting=true;buttons();try{await api('/api/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:run,publicInput:$('#public').checked,...(parts.length?{parts}:{})})});await refresh()}catch(error){status(error.message,true)}finally{submitting=false;buttons()}};
+$('#refresh').onclick=refresh;window.addEventListener('pagehide',dispose);if(run)await refresh();setInterval(()=>{if(run&&!uploading)refresh()},4000);
+</script>
+</html>

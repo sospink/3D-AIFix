@@ -1,0 +1,167 @@
+{
+  "name": "案上 · 日用物品数字修复",
+  "provenance": "PROCEDURAL_DESIGN",
+  "materialScope": "embedded single-baseColor PNG; inferred patch appearance",
+  "models": [
+    {
+      "id": "walnut-tray",
+      "name": "胡桃木桌面收纳托盘",
+      "description": "圆角长方形胡桃木托盘；内底板局部缺面，围边与背面完整。",
+      "damagedInput": "tests/fixtures/presentation/walnut-tray/damaged.glb",
+      "texture": "tests/fixtures/presentation/textures/walnut-basecolor.png",
+      "inputSha256": "532c489845ba236fcdf971d273f273dcbf7acd82422e942be7c612af0611d2fb",
+      "units": "m",
+      "upAxis": "Y",
+      "strategy": "planar_patch_v1",
+      "parameters": {
+        "boundaryLoopId": "B001"
+      },
+      "goal": "修复胡桃木收纳托盘内底板局部缺面。已标记的B001是设计生成的损坏区域，不是功能开口。请采用planar_patch_v1，依据边界平面测量补面，保留全部观测几何。保留现有木纹贴图；补片贴图仅作连续外观推断，不宣称真实原貌还原。",
+      "dimensionsMm": [
+        200.0,
+        24.0,
+        120.0
+      ],
+      "completeDesignFaces": 7936,
+      "damagedFaces": 7796,
+      "removedFaces": 140,
+      "boundaryLoopId": "B001",
+      "provenance": "PROCEDURAL_DESIGN_NOT_PHYSICAL_SCAN",
+      "validation": {
+        "usesOnlyDamagedInput": true,
+        "observedGeometryPreserved": true,
+        "canonicalFormat": "glb",
+        "observedVerticesMaxDeltaMm": 0.0,
+        "patchFaceCount": 654,
+        "watertight": true,
+        "runtimeChecksPassed": true,
+        "shapeAccuracy": "NOT_EVALUATED",
+        "appearance": {
+          "mode": "EMBEDDED_BASE_COLOR",
+          "textureSha256": "d5e11c7800cd743a84b8f7cc9b0b22a0bbf30fb8fb7ba89f7216aaa175cd2cd8",
+          "mimeType": "image/png",
+          "uvCoordinates": "PER_FACE_CORNER",
+          "observedTexturePreserved": true,
+          "texturesPreserved": true,
+          "patchAppearance": "INFERRED_NOT_CAPTURED",
+          "patchUvInference": {
+            "method": "LOCAL_SURFACE_AFFINE_UV",
+            "maxObservedChartResidualUv": 4.5805303740825577e-08,
+            "supportFaceCount": 82
+          },
+          "originalAppearanceAccuracy": "NOT_EVALUATED",
+          "note": "观测面的贴图与UV已保留；补片外观由局部UV或已确认对称先验推断，不代表缺失区域原始纹理。"
+        }
+      }
+    },
+    {
+      "id": "celadon-holder",
+      "name": "青釉陶瓷桌面笔筒",
+      "description": "厚壁青釉陶瓷笔筒；外壁中段局部缺面，上方容器开口与内壁保留。",
+      "damagedInput": "tests/fixtures/presentation/celadon-holder/damaged.glb",
+      "texture": "tests/fixtures/presentation/textures/celadon-basecolor.png",
+      "inputSha256": "8d30254a44fa4fc5c594494b03be295b241e4565369aeedf49e4e1c905a06471",
+      "units": "m",
+      "upAxis": "Y",
+      "strategy": "cylindrical_patch_v1",
+      "parameters": {
+        "boundaryLoopId": "B001"
+      },
+      "goal": "修复青釉笔筒外壁的局部缺面B001，保留顶部的容器开口及所有内壁。仅在实际圆柱邻域拟合通过时采用cylindrical_patch_v1，不得用平面盖板抹平曲面。保持全部观测顶点和面、保留青釉贴图，补片纹理只视为邻域推断。",
+      "dimensionsMm": [
+        76.0,
+        114.0,
+        76.0
+      ],
+      "completeDesignFaces": 13056,
+      "damagedFaces": 12552,
+      "removedFaces": 504,
+      "boundaryLoopId": "B001",
+      "provenance": "PROCEDURAL_DESIGN_NOT_PHYSICAL_SCAN",
+      "validation": {
+        "usesOnlyDamagedInput": true,
+        "observedGeometryPreserved": true,
+        "canonicalFormat": "glb",
+        "observedVerticesMaxDeltaMm": 0.0,
+        "patchFaceCount": 6544,
+        "watertight": true,
+        "runtimeChecksPassed": true,
+        "shapeAccuracy": "NOT_EVALUATED",
+        "appearance": {
+          "mode": "EMBEDDED_BASE_COLOR",
+          "textureSha256": "592eb9b331c3f524c3e5a61e197900d42f66504a22361952f46d01528fa9f067",
+          "mimeType": "image/png",
+          "uvCoordinates": "PER_FACE_CORNER",
+          "observedTexturePreserved": true,
+          "texturesPreserved": true,
+          "patchAppearance": "INFERRED_NOT_CAPTURED",
+          "patchUvInference": {
+            "method": "LOCAL_SURFACE_AFFINE_UV",
+            "maxObservedChartResidualUv": 3.064993451066092e-08,
+            "supportFaceCount": 138
+          },
+          "originalAppearanceAccuracy": "NOT_EVALUATED",
+          "note": "观测面的贴图与UV已保留；补片外观由局部UV或已确认对称先验推断，不代表缺失区域原始纹理。"
+        }
+      }
+    },
+    {
+      "id": "marble-paperweight",
+      "name": "云石椭圆桌面镇纸",
+      "description": "扁椭圆云石镇纸，平底可站立；右侧局部曲面缺损，左侧完整。",
+      "damagedInput": "tests/fixtures/presentation/marble-paperweight/damaged.glb",
+      "texture": "tests/fixtures/presentation/textures/ivory-marble-basecolor.png",
+      "inputSha256": "22666eba3fd4529f4cd16e575e85e7cf6f5007e4419bd987d605512e32d4172a",
+      "units": "m",
+      "upAxis": "Y",
+      "strategy": "mirror_patch_v1",
+      "parameters": {
+        "boundaryLoopId": "B001",
+        "symmetryPlane": {
+          "normal": [
+            1,
+            0,
+            0
+          ],
+          "offsetMm": 0,
+          "source": "user_confirmed"
+        }
+      },
+      "goal": "修复云石镇纸正X侧局部曲面缺面B001。该物品为设计生成的左右对称物品，用户明确确认x=0为对称平面、法向[1,0,0]指向缺失侧，采用mirror_patch_v1。只使用残缺输入中完整的负X侧补全正侧，不改动观测几何。保留原有大理石贴图；补片纹理为推断，不是实物纹理复原。",
+      "dimensionsMm": [
+        99.977,
+        48.0,
+        73.983
+      ],
+      "completeDesignFaces": 9984,
+      "damagedFaces": 9536,
+      "removedFaces": 448,
+      "boundaryLoopId": "B001",
+      "provenance": "PROCEDURAL_DESIGN_NOT_PHYSICAL_SCAN",
+      "validation": {
+        "usesOnlyDamagedInput": true,
+        "observedGeometryPreserved": true,
+        "canonicalFormat": "glb",
+        "observedVerticesMaxDeltaMm": 0.0,
+        "patchFaceCount": 448,
+        "watertight": true,
+        "runtimeChecksPassed": true,
+        "shapeAccuracy": "NOT_EVALUATED",
+        "appearance": {
+          "mode": "EMBEDDED_BASE_COLOR",
+          "textureSha256": "3dfca5f45e79ece01885c3e070defda201cf34a4badedaef170bc4251bb2905c",
+          "mimeType": "image/png",
+          "uvCoordinates": "PER_FACE_CORNER",
+          "observedTexturePreserved": true,
+          "texturesPreserved": true,
+          "patchAppearance": "INFERRED_NOT_CAPTURED",
+          "patchUvInference": {
+            "method": "CONFIRMED_SYMMETRY_UV_TRANSFER"
+          },
+          "originalAppearanceAccuracy": "NOT_EVALUATED",
+          "note": "观测面的贴图与UV已保留；补片外观由局部UV或已确认对称先验推断，不代表缺失区域原始纹理。"
+        }
+      }
+    }
+  ]
+}

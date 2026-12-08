@@ -4,6 +4,15 @@
 
 当前接口流程：Java从持久化版本装配真实网格分析与目标 → MySQL `AGENT_PLAN` → 独立 Runner领取 → 官方Harness原生工具调用与模型规划 → Python与Java双重校验 → 保存待人工评审草案。后续由Java校验人员批准并提交CPU修复任务，Harness不自行执行或采用结果。
 
+已新增`radial_shell_patch_v1`方法契约：两条边界必须实测eligible=true、引用同一对真实ID、均保存为REPAIR，且人员明确要求成对内外壳修复；参数仅用`boundaryLoopIds`。未就绪或条件不足仍转人工复核。模型源码生成能力另经Demo独立实验验证，尚未开放为本服务的自动代码执行工具。
+
+`freeform_patch_v1`登记为第五种CPU策略：目标必须实测局部单值曲面适用并保存为REPAIR，
+可选薄板样条平滑、观测留出容差、目标边长。V12的`repairFeedback`只来自Java冻结的终态修复报告，
+绑定输入/上下文且最多两轮，每次仍生成待批准草案。反馈不会自动执行新代码，也不保证质量提升。
+第六种受限策略`local_symmetry_patch_v1`已登记：只允许已保存REPAIR目标、
+人员确认对应平面及`RESEARCH_HYPOTHESIS`用途；参数有界并经Python/Java/Worker分别复核。
+正式雕像链路已归档，缺失原貌精度仍未认证；不允许模型输出任意执行代码。
+
 正式规划输入为 `MESH_ANALYSIS`，要求分析类型及assetVersionId与本次任务一致。`USER_PROVIDED_SUMMARY`仅保留旧联通探针兼容，不能冒充实算分析。发给模型前删除边界完整点数组和顶点索引，仅传测量摘要、方法前提和边界编号；不接收原始模型二进制。
 
 版本可保存 `selectionContext` 与 `references`，任务领取时使用Java冻结的快照。选区绑定真实分析边界与revision，只区分REPAIR和OPENING；保护说明针对全部已观测几何，不代表已实现自由画笔。非空选区只允许REPAIR边界作为目标，OPENING不可封补。Harness对子进程输入和输出再次校验；Worker执行前独立复核版本、revision、边界角色。
@@ -64,6 +73,7 @@ HARNESS_TRACE_ROOT=.local/harness-traces
 - Java 每个HTTP请求、WebSocket握手、每个上行帧以及连接中每5秒复核有效ADMIN和项目访问权限；退出、停用或降权会关闭已连接流。
 - 网关只把SESSION Cookie转交Java；不存任何上游Cookie，不向原生服务转发浏览器Cookie或Authorization，不返回原生Set-Cookie、跳转或内部凭据。
 - 原生请求使用服务器内部随机凭据，并映射为非owner的只读Peer。原生RemoteAccess拒绝prompt、create、cancel、配置、插件、文件、终端等操作；规划与修复仍通过Java业务接口。
+- 产品客户端通过官方Slot扩展将空白首页替换为已有规划记录选择器，将原生消息输入区替换为只读说明；选择记录调用原生openSession读取真实对话和工具轨迹，不通过选择工作区新建会话。运行台就绪需同时检测原生应用框架与已加载的只读记录界面，无记录时明确显示空态。
 - 保留原版页面所需的configForms、locale、theme、fileDrag、inputTriggers及directoryPicker基础服务，仅允许脱敏的`settings/describe`和读取流；保留服务不授予设置或目录操作权限。禁止禁用基础插件后把静态资源可访问当成原生页面已激活。
 - Viewer使用独立临时HOME及白名单环境，禁用shell工具、文件工具、原厂owner token、模型路由、日志上传和遥测，模型流另有拒绝执行钩子。
 - 仅保留此版本上线后真实SDK任务生成的 `session.v3.jsonl` / `session.v4.jsonl`，保持原始字节，唯一sessionId包含taskId；上下文绑定assetVersionId。没有记录的历史任务不补造。独立临时Viewer元数据在检测到新历史后重建，原始记录保留。
@@ -111,6 +121,10 @@ docker compose --env-file .env.local -f deploy/compose.yml --profile agent up --
 容器访问MySQL仍需单独受限账号，不能直接沿用localhost账号。
 
 ## 验证
+
+P1规划通过受控工具读取实算上下文，初始消息不再重复完整分析与摘要；工具仍绑定版本、上下文revision、选区和参考资料。业务结果保持严格schema，诊断用量不混入Java方案结果。真实原生轨迹旁的私有metadata保存资产/项目/方案/任务标签、初始提示字节基线及服务商实际token，无用量时保留null，不推算费用。
+
+工作台“查看本次规划轨迹”携带规划任务ID定位已有会话；运行台可展开“查找其他规划记录”按资产、项目、方案或任务搜索。历史日志不改写，旧记录只补可追溯业务标签；无记录不自动创建会话或重发模型，仍为全局管理员只读诊断。
 
 ```sh
 services/harness/.venv/bin/python -m pytest services/harness/tests

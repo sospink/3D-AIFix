@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.system.mapper.PlatformMonitorMapper">
+    <select id="storage" resultType="com.reform.platform.modules.system.mapper.PlatformMonitorMapper$Storage">
+        SELECT COALESCE(SUM(byte_size),0) AS bytes, COUNT(*) AS files
+        FROM asset_files WHERE published = true
+    </select>
+    <select id="accounts" resultType="com.reform.platform.modules.system.mapper.PlatformMonitorMapper$Counts">
+        SELECT COUNT(*) AS enabled_accounts,
+        COALESCE(SUM(CASE WHEN role_name='ADMIN' THEN 1 ELSE 0 END),0) AS administrators
+        FROM app_users WHERE enabled=true AND deleted=false
+    </select>
+    <select id="days" resultType="com.reform.platform.modules.system.mapper.PlatformMonitorMapper$Day">
+        SELECT FLOOR((sampled_at_ms + 28800000)/86400000) AS `day`,
+        AVG(cpu_percent) AS cpu_percent, AVG(memory_percent) AS memory_percent,
+        MAX(storage_bytes) AS storage_bytes, MAX(file_count) AS file_count,
+        SUM(api_requests) AS api_requests, SUM(api_errors) AS api_errors, COUNT(*) AS samples
+        FROM platform_monitor_samples WHERE sampled_at_ms &gt;= #{start} AND sampled_at_ms &lt; #{end}
+        GROUP BY FLOOR((sampled_at_ms + 28800000)/86400000)
+        ORDER BY `day`
+    </select>
+    <select id="firstSample" resultType="long">SELECT MIN(sampled_at_ms) FROM platform_monitor_samples</select>
+    <select id="recent" resultType="com.reform.platform.modules.system.mapper.PlatformMonitorMapper$Recent">
+        SELECT sampled_at_ms, cpu_percent, memory_percent, storage_bytes, file_count, api_requests, api_errors
+        FROM (
+          SELECT sampled_at_ms, cpu_percent, memory_percent, storage_bytes, file_count, api_requests, api_errors
+          FROM platform_monitor_samples WHERE sampled_at_ms &gt;= #{since} AND sampled_at_ms &lt;= #{until}
+          ORDER BY sampled_at_ms DESC LIMIT 60
+        ) recent_samples ORDER BY sampled_at_ms ASC
+    </select>
+    <select id="lastSample" resultType="long">SELECT MAX(sampled_at_ms) FROM platform_monitor_samples</select>
+    <select id="nodes" resultType="com.reform.platform.modules.system.mapper.PlatformMonitorMapper$Node">
+        SELECT worker_id AS id, capabilities, last_seen FROM worker_nodes
+        WHERE last_seen &gt; #{since} ORDER BY worker_id LIMIT 100
+    </select>
+    <select id="activeNodes" resultType="long">
+        SELECT COUNT(*) FROM worker_nodes WHERE last_seen &gt; #{since}
+    </select>
+    <select id="accountEvents" resultType="com.reform.platform.modules.system.mapper.PlatformMonitorMapper$Event">
+        SELECT id, actor, action_name AS action, resource_id AS resource, created_at,
+        <choose><when test="mysql">UNIX_TIMESTAMP(created_at)</when><otherwise>NULL</otherwise></choose> AS epoch
+        FROM audit_events
+        WHERE action_name IN ('USER_UPDATED','USER_DELETED','USER_PASSWORD_RESET')
+          AND created_at &gt;= #{since}
+        ORDER BY created_at DESC, id DESC LIMIT 20
+    </select>
+    <delete id="deleteBefore">DELETE FROM platform_monitor_samples WHERE sampled_at_ms &lt; #{before}</delete>
+</mapper>

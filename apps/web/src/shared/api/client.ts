@@ -3,6 +3,10 @@ const BASE = import.meta.env?.VITE_API_BASE_URL ?? '/api/v1';
 export class ApiClientError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
 }
+export function isServiceUnavailable(error: unknown): boolean {
+  return error instanceof ApiClientError && (error.status === 0 || error.status >= 500)
+    || error instanceof TypeError && /fetch|network|load failed/i.test(error.message);
+}
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   const method = (init.method ?? 'GET').toUpperCase();
@@ -11,7 +15,13 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     headers.set(csrf.headerName, csrf.token);
   }
   if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-  const response = await fetch(BASE + path, { ...init, headers, credentials: 'same-origin' });
+  let response: Response;
+  try {
+    response = await fetch(BASE + path, { ...init, headers, credentials: 'same-origin' });
+  } catch (error) {
+    if (init.signal?.aborted || error instanceof DOMException && error.name === 'AbortError') throw error;
+    throw new ApiClientError(0, 'SERVICE_UNAVAILABLE', '暂时无法连接服务，请稍后重试。');
+  }
   if (response.status === 204) return undefined as T;
   const body = await response.json().catch(() => null);
   if (!response.ok) throw new ApiClientError(response.status, body?.error?.code ?? 'REQUEST_FAILED', body?.error?.message ?? '服务暂时不可用');

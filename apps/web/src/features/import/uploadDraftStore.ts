@@ -14,13 +14,14 @@ function valid(value: unknown, projectId: string): value is UploadDraft {
     typeof draft.filename === 'string' && draft.filename.length <= 512 && /^[a-f0-9]{64}$/i.test(draft.sha256) &&
     Number.isSafeInteger(draft.sizeBytes) && draft.sizeBytes > 0 && draft.sizeBytes <= 100 * 1024 * 1024 &&
     ['mm', 'cm', 'm'].includes(draft.units) && ['Y', 'Z'].includes(draft.upAxis) &&
+    (draft.sourceType === undefined || ['SCAN', 'LOCAL_IMPORT'].includes(draft.sourceType)) &&
     typeof draft.idempotencyKey === 'string' && /^[a-zA-Z0-9_-]{8,80}$/.test(draft.idempotencyKey) &&
     (draft.sessionId === undefined || typeof draft.sessionId === 'string' && /^[a-zA-Z0-9_-]{8,80}$/.test(draft.sessionId)) &&
     typeof draft.createdAt === 'string' && Number.isFinite(Date.parse(draft.createdAt));
 }
 function clean(draft: UploadDraft): UploadDraft {
   return { projectId: draft.projectId, name: draft.name, filename: draft.filename, sizeBytes: draft.sizeBytes,
-    sha256: draft.sha256, units: draft.units, upAxis: draft.upAxis, idempotencyKey: draft.idempotencyKey,
+    sha256: draft.sha256, units: draft.units, upAxis: draft.upAxis, ...(draft.sourceType ? { sourceType: draft.sourceType } : {}), idempotencyKey: draft.idempotencyKey,
     ...(draft.sessionId ? { sessionId: draft.sessionId } : {}), createdAt: draft.createdAt };
 }
 export function readUploadDrafts(store: Store, username: string, projectId: string): UploadDraft[] {

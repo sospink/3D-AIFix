@@ -80,3 +80,46 @@ def test_optional_evidence_check_skips_tables_absent_from_older_backups(database
     state = {table: {} for table in ("archive_blockchain_evidence", "archives") if table != missing}
     connection = SimpleNamespace(cursor=lambda: closing(database.cursor()))
     assert relations(connection, state) == {}
+
+
+@pytest.mark.parametrize("relation,mutation", [
+    ("working_action_asset", "UPDATE asset_working_actions SET asset_id='other'"),
+    ("working_action_versions", "UPDATE asset_working_actions SET source_version_id='missing'"),
+    ("working_action_versions", "UPDATE asset_working_actions SET version_id='missing'"),
+    ("working_action_versions", "UPDATE asset_versions SET asset_id='other'"),
+    ("working_action_task", "UPDATE task_runs SET task_type='REPAIR_MODEL'"),
+    ("working_action_task", "UPDATE task_runs SET input_version_id=NULL"),
+    ("working_action_task", "UPDATE task_runs SET owner_username='other'"),
+])
+def test_v11_working_actions_keep_source_input_and_task_lineage(database, relation, mutation):
+    database.executescript("""
+        CREATE TABLE asset_working_actions(asset_id TEXT, source_version_id TEXT,
+            version_id TEXT, task_id TEXT, actor TEXT);
+        UPDATE task_runs SET task_type='ANALYZE_MODEL';
+        INSERT INTO asset_working_actions VALUES('asset','version','version','task','actor');
+    """)
+    query = RELATIONS[relation][2]
+    assert database.execute(query).fetchone()[0] == 0
+    database.execute(mutation)
+    assert database.execute(query).fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("mutation", [
+    "UPDATE repair_feedback_actions SET parent_task_id='missing'",
+    "UPDATE repair_feedback_actions SET asset_id='other'",
+    "UPDATE repair_feedback_actions SET round_number=3",
+    "UPDATE task_runs SET input_version_id='other' WHERE id='parent'",
+    "UPDATE task_runs SET task_type='SYSTEM_PROBE' WHERE id='task'",
+])
+def test_feedback_recovery_checks_terminal_evidence_lineage(database, mutation):
+    database.executescript("""
+        CREATE TABLE repair_feedback_actions(asset_id TEXT, parent_task_id TEXT,
+            root_task_id TEXT, task_id TEXT, actor TEXT, round_number INTEGER);
+        UPDATE task_runs SET task_type='AGENT_PLAN';
+        INSERT INTO task_runs VALUES('parent','REPAIR_MODEL','asset','version','project','actor');
+        INSERT INTO repair_feedback_actions VALUES('asset','parent','parent','task','actor',1);
+    """)
+    query = RELATIONS["feedback_task"][2]
+    assert database.execute(query).fetchone()[0] == 0
+    database.execute(mutation)
+    assert database.execute(query).fetchone()[0] == 1

@@ -6,17 +6,20 @@
         WHERE asset_id=#{assetId}
     </select>
 
+    <sql id="archiveScope">
+        FROM archives r JOIN assets a ON a.id=r.asset_id LEFT JOIN archive_blockchain_evidence e ON e.archive_id=r.id
+        WHERE r.project_id=#{projectId} AND (a.name LIKE #{namePattern} ESCAPE '!' OR r.id LIKE #{namePattern} ESCAPE '!')
+        <if test="status != ''">AND COALESCE(e.status,'NOT_REQUESTED')=#{status}</if>
+    </sql>
     <select id="countArchives" resultType="java.lang.Long">
-        SELECT COUNT(*) FROM archives r JOIN assets a ON a.id=r.asset_id
-        WHERE r.project_id=#{projectId} AND a.name LIKE #{namePattern} ESCAPE '!'
+        SELECT COUNT(*) <include refid="archiveScope"/>
     </select>
-
     <select id="findArchivesPage" resultType="java.util.LinkedHashMap">
-        SELECT r.id,r.asset_id,r.project_id,r.version_id,r.created_by,r.created_at,a.name AS asset_name,COALESCE(e.status,'NOT_REQUESTED') AS evidence_status FROM archives r JOIN assets a ON a.id=r.asset_id LEFT JOIN archive_blockchain_evidence e ON e.archive_id=r.id
-        WHERE r.project_id=#{projectId} AND a.name LIKE #{namePattern} ESCAPE '!'
-        ORDER BY r.created_at DESC LIMIT #{limit} OFFSET #{offset}
+        SELECT r.id,r.asset_id,r.project_id,r.version_id,r.created_by,r.created_at,a.name AS asset_name,
+               COALESCE(e.status,'NOT_REQUESTED') AS evidence_status,
+               (SELECT MIN(f.id) FROM asset_files f WHERE f.version_id=r.version_id AND f.asset_id=r.asset_id AND f.file_role='preview' AND f.published=true) AS preview_file_id
+        <include refid="archiveScope"/> ORDER BY r.created_at DESC,r.id DESC LIMIT #{limit} OFFSET #{offset}
     </select>
-
     <select id="findArchive" resultType="java.util.LinkedHashMap">
         SELECT * FROM archives
         WHERE id=#{id}

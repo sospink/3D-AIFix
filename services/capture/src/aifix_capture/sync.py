@@ -67,6 +67,7 @@ class Sync:
             "projectId": self.project, "name": Path(file.filename).stem[:160].strip(),
             "filename": file.filename, "sizeBytes": file.size, "sha256": file.sha256,
             "units": "m" if glb else self.units, "upAxis": "Y" if glb else self.up_axis,
+            "sourceType": "SCAN",
         }
 
     def run_once(self) -> dict[str, int]:

@@ -10,6 +10,16 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 class BootstrapAdminTest {
     @Test
+    void aNewAdministratorAcceptsSixDigitPassword() {
+        var db = mock(UserAccountMapper.class);
+        var encoder = mock(PasswordEncoder.class);
+        when(db.selectCount(any())).thenReturn(0L);
+        when(encoder.encode("123456")).thenReturn("encoded-six-digit");
+        assertDoesNotThrow(() -> new BootstrapAdmin(db, encoder, "admin", "123456").run(null));
+        verify(encoder).encode("123456");
+    }
+
+    @Test
     void anExistingAccountDoesNotRevalidateOrReplaceItsBootstrapSecret() {
         var db = mock(UserAccountMapper.class);
         var encoder = mock(PasswordEncoder.class);

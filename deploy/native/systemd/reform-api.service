@@ -1,0 +1,27 @@
+[Unit]
+Description=RE:FORM Java API
+After=network-online.target mysql.service minio.service
+Wants=network-online.target
+
+[Service]
+User=reform-aifix
+Group=reform-aifix
+WorkingDirectory=/opt/reform-aifix/current/source
+EnvironmentFile=/opt/reform-aifix/shared/.env.local
+Environment=AIFIX_SETTINGS_DIR=/opt/reform-aifix/shared/settings
+
+ExecStart=/opt/reform-aifix/runtime/java/usr/lib/jvm/java-21-openjdk-amd64/bin/java -Xms128m -Xmx512m -XX:MaxMetaspaceSize=256m -XX:+ExitOnOutOfMemoryError -jar /opt/reform-aifix/current/api.jar
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/reform-aifix/shared
+MemoryMax=1200M
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

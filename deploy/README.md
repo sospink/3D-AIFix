@@ -1,5 +1,9 @@
 # 部署模板
 
+## 当前云端直接部署（2026-12-07）
+
+按用户要求使用[systemd轻量部署](native/README.md)，入口`http://106.75.139.179:3000/`。本项目未部署容器，复用服务器既有MySQL、MinIO和Nginx；Java21为项目私有运行时，不改其他应用的Java8。首次数据恢复、真实CPU任务、原归档及链/文件核验、浏览器上传/三维显示和增量更新已实测。新AI模型按用户安排暂不配置。下方Compose及容器恢复保留为既往可选路径，不代表本次采用。
+
 ## FISCO BCOS归档存证（V9）
 
 本机已连接用户既有FISCO BCOS2.9.1/WeBASE-Front，chainId/groupId均1。私有`.env.local`配置`BLOCKCHAIN_ENABLED`、`BLOCKCHAIN_FRONT_URL`、`BLOCKCHAIN_CHAIN_ID`、`BLOCKCHAIN_GROUP_ID`、`BLOCKCHAIN_CONTRACT_ADDRESS`及`BLOCKCHAIN_SIGNER_ADDRESS`。签名地址为WeBASE已有账户的公开地址，项目不保存或导出链私钥。

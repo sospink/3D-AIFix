@@ -6,10 +6,15 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class PasswordPolicy {
+    public static boolean validLength(String password) {
+        return password != null
+                && password.length() >= 6
+                && password.getBytes(StandardCharsets.UTF_8).length <= 72;
+    }
+
     public void validate(String password) {
-        int bytes = password.getBytes(StandardCharsets.UTF_8).length;
-        if (password.length() < 12 || bytes > 72) {
-            throw Values.bad("密码至少12位且UTF-8不超过72字节");
+        if (!validLength(password)) {
+            throw Values.bad("密码至少6位，可使用纯数字，UTF-8不超过72字节");
         }
     }
 }

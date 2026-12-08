@@ -23,6 +23,8 @@ def environment():
             elif value.startswith("'") and value.endswith("'"):
                 value = value[1:-1]
             result.setdefault(name.strip(), value)
+    result.setdefault("AIFIX_SETTINGS_DIR", str(ROOT / ".local" / "service-settings"))
+
     result["AIFIX_ENV_FILE"] = str(private)
     return result
 

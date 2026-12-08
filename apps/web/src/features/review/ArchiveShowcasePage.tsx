@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUpRight, Download, Maximize, Pause, Play, RotateCcw } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
-import { archivedExhibitName } from '../../domain/archiveShowcase';
+import { archivedAppearanceLabel, archivedExhibitName } from '../../domain/archiveShowcase';
 import type { ArchiveRecord, ModelFile } from '../production/types';
 import type { ExhibitFinish } from '../../three/archiveExhibitScene';
 import { dateLabel } from '../production/ui';
@@ -26,7 +26,7 @@ const FINISHES: { id: ExhibitFinish; name: string }[] = [
 
 export function ArchiveShowcasePage({ archive, file, canPreview, previewReason, onBack, onAsset, onReload }: Props) {
   const reduced = useReducedMotion();
-  const [finish, setFinish] = useState<ExhibitFinish>('pearl');
+  const [finish, setFinish] = useState<ExhibitFinish>('original');
   const [spinning, setSpinning] = useState(!reduced);
   const [reset, setReset] = useState(0);
   const [exporting, setExporting] = useState(false);
@@ -63,7 +63,7 @@ export function ArchiveShowcasePage({ archive, file, canPreview, previewReason, 
         </fieldset>
       </div>
       <footer className="archive-exhibit__footer">
-        <span>✳ {dateLabel(archive.createdAt)}</span><span>展示材质 · 非扫描贴图</span><span><Maximize size={13} />{archive.id.slice(0, 8).toUpperCase()}</span>
+        <span>✳ {dateLabel(archive.createdAt)}</span><span>{finish === 'original' ? archivedAppearanceLabel(archive) : '展示材质 · 仅改变当前外观'}</span><span><Maximize size={13} />{archive.id.slice(0, 8).toUpperCase()}</span>
       </footer>
     </section>
     <section id="archive-exhibit-record" className="archive-exhibit__record" aria-labelledby="archive-record-title">

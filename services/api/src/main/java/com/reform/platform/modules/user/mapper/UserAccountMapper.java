@@ -27,6 +27,8 @@ public interface UserAccountMapper extends BaseMapper<UserAccount> {
 
     String lockEnabledUser(@Param("username") String username);
 
+    String lockVisibleUser(@Param("username") String username);
+
     String lockPassword(@Param("username") String username);
 
     long countOwnedProjects(@Param("username") String username);

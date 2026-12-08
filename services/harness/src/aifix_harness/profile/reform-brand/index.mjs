@@ -1,5 +1,33 @@
 /** Presentation-only extension; it owns no tools, credentials or session data. */
+import { readdirSync, lstatSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 export const inject = ['webServer'];
+
+export function historyLabels(root) {
+  const labels = {};
+  if (typeof root !== 'string') return labels;
+  let names;
+  try { names = readdirSync(root).filter(name => /^[A-Za-z0-9_-]{1,180}\.json$/.test(name)).slice(0, 500); }
+  catch { return labels; }
+  for (const name of names) {
+    try {
+      const path = join(root, name), stat = lstatSync(path);
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 8192) continue;
+      const row = JSON.parse(readFileSync(path, 'utf8'));
+      if (row.sessionId !== name.slice(0, -5)) continue;
+      const label = {};
+      for (const [field, limit] of Object.entries({
+        assetName: 160, projectName: 120, projectId: 64, assetVersionId: 100,
+        taskId: 64, planId: 64,
+      })) {
+        if (typeof row[field] === 'string') label[field] = row[field].slice(0, limit);
+      }
+      labels[row.sessionId] = label;
+    } catch { /* Invalid diagnostic metadata cannot replace real runtime history. */ }
+  }
+  return labels;
+}
 
 const BOOT_BRAND = String.raw`
 (() => {
@@ -28,12 +56,14 @@ const BOOT_BRAND = String.raw`
 })();
 `;
 
-export function apply(ctx) {
+export function apply(ctx, config = {}) {
   ctx.effect(() => ctx.webServer.tapIndex(html => html
     .replace(/<title>[^<]*<\/title>/i, '<title>RE:FORM Agent 运行台</title>')
     .replace(/<link\b[^>]*\brel=["'](?:shortcut )?icon["'][^>]*>/gi, '')
     .replace('</head>', '<link rel="icon" type="image/svg+xml" href="/brand/favicon.svg"></head>')));
   ctx.on('webserver/index-inject', rows => {
-    rows.push({ kind: 'script', placement: 'head', text: BOOT_BRAND });
+    const labels = JSON.stringify(historyLabels(config.metadataRoot)).replace(/</g, '\\u003c');
+    rows.push({ kind: 'script', placement: 'head',
+      text: `globalThis.__REFORM_HISTORY_LABELS__ = ${labels};\n` + BOOT_BRAND });
   });
 }

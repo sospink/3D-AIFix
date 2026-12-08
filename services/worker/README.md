@@ -1,8 +1,46 @@
 # RE:FORM CPU Geometry Worker
 
+## 受限局部对应部件重建（1.6.1）
+
+第六种策略`local_symmetry_patch_v1`只用于有明确对应先验的研究重建：
+已保存REPAIR边界、人员确认平面、`reconstructionMode:RESEARCH_HYPOTHESIS`均必需。
+支持无贴图且仅实际使用一个材质的模型，保留原顶点/面和观测面材质/UV；
+局部及导出交叉检查必须PASS。参数与门禁见主项目`docs/CONTRACTS.md`。
+GLB按原顶点和UV建立索引，避免逐面展开虚增顶点；50万面/100万顶点限制不变。
+已完成雕像正式归档，不代表真实缺失形状精度通过。
+
+## 局部曲面与保边处理（1.5）
+
+`freeform_patch_v1`从目标缺口周围的实际观测拟合薄板样条，验证单值局部图表、
+四折观测留出、折叠/投影重叠/规模，再保边约束三角化。允许调整平滑、
+观测留出容差和补片目标边长；原顶点/面保持不变。运行依赖与1.4环向方法共用
+`--extra radial`（SciPy/Triangle），缺失时分析明确不可用。
+这不是雕像断肢或任意语义部件生成器；完整范围和参数见`docs/CONTRACTS.md`。
+
+预处理增加保边双边法向平滑、累计位移上限与手动X/Y/Z旋转，始终派生新输入。
+候选和重新读取的GLB均有接缝二面角、受预算限制的新增面局部交叉、
+有限采样间距检查；共享顶点面对及原面之间的交叉不在检测范围，
+采样距离不等于真实壁厚。正式质量报告不宣称缺失原貌或扫描精度。
+
 Python 3.12独立环境：在主项目根执行 `uv sync --project services/worker --python 3.12 --extra dev --locked`。运行 `pnpm dev:worker`，单次领取执行 `python3 scripts/dev.py worker --once`。
 
 支持 `SYSTEM_PROBE`、`ANALYZE_MODEL`、`REPAIR_MODEL`。Java负责权限、业务状态和持久化；Worker只通过受租约限制的HTTP网关获取本任务输入、上传产物、续租和回传，不直连数据库，不持有永久S3凭据。
+
+## 环向内外壳方法（1.4）
+
+`radial_shell_patch_v1`已登记为受控CPU方法。本机Mac启用可选依赖：
+
+```sh
+uv sync --project services/worker --python 3.12 --extra dev --extra radial --locked
+```
+
+没有可选依赖时，原三种方法继续可用；双边界分析明确返回`RADIAL_DEPENDENCIES_NOT_CONFIGURED`，不会把该方法标为适用。Linux/aarch64缺Triangle对应PyPI wheel，需另从固定官方源码构建再配置；本次未更新云端运行环境或镜像。隔离实验的构建证据见Demo sandbox，不默认将实验镜像作为生产Worker。
+
+方法仅适用于Y轴规则截面、径向单值、能从观测区识别稳定周期的一对内外壳。最多10万顶点/20万输入面、256个合格截面、每边界2000顶点；三角化前面积预算、条件数、四方向观测遮挡验证、壳归属和采样壁间距检查均须通过。不读取完整真值，不使用预训练权重。
+
+参数只能为`{"boundaryLoopIds":["B001","B002"]}`，不得混用单边界/镜像参数。两条边界必须都已保存为REPAIR，经Java批准冻结；OPENING、未保存、重复或未知范围由Java/Harness/Worker分别拒绝。全局自交、制造壁厚和隐藏非周期细节仍未验收，采样壁间距不等于完整壁厚证明。
+
+1.4也为所有修复方法增加GLB导出后重新解析的拓扑/重复面检查；失败不发布候选。生产质量报告新增`exportRoundtrip`，原历史报告和归档不改写。GPT生成代码实验在独立无网络容器中进行，正式Worker只执行已登记代码，不直接运行模型返回的任意Python。
 
 ## 实际处理链路
 

@@ -93,6 +93,8 @@ public class UploadSessionService {
         metadata.put("sha256", hash);
         metadata.put("units", units);
         metadata.put("upAxis", upAxis);
+        if (!request.sourceType().equals("LOCAL_IMPORT"))
+            metadata.put("sourceType", request.sourceType());
         String fingerprint =
                 digest(Values.encode(metadata).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         var previous = mapper.lockIdempotent(project, user, key);
@@ -122,6 +124,7 @@ public class UploadSessionService {
         session.sha256 = hash;
         session.units = units;
         session.upAxis = upAxis;
+        session.sourceType = request.sourceType();
         session.chunkSizeBytes = CHUNK_BYTES;
         session.chunkCount = count;
         session.status = UploadStatus.OPEN.name();
@@ -245,6 +248,9 @@ public class UploadSessionService {
                         row.get("units").toString(),
                         row.get("up_axis").toString(),
                         new MemoryFile(row.get("filename").toString(), bytes),
+                        row.get("source_type") == null
+                                ? "LOCAL_IMPORT"
+                                : row.get("source_type").toString(),
                         user);
         mapper.markCompleted(asset.get("id").toString(), asset.get("taskId").toString(), now(), id);
         access.audit(user, "UPLOAD_SESSION_COMPLETED", id);
@@ -309,6 +315,9 @@ public class UploadSessionService {
         result.put("sha256", row.get("sha256"));
         result.put("units", row.get("units"));
         result.put("upAxis", row.get("up_axis"));
+        result.put(
+                "sourceType",
+                row.get("source_type") == null ? "LOCAL_IMPORT" : row.get("source_type"));
         result.put("status", status(row));
         result.put("chunkSizeBytes", row.get("chunk_size_bytes"));
         result.put("chunkCount", row.get("chunk_count"));

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.user.mapper.PersonnelMapper">
+    <sql id="grants">
+        SELECT p.owner_username AS username, p.id AS project_id, p.name AS project_name, 'OWNER' AS role
+        FROM projects p WHERE p.deleted = false
+        UNION ALL
+        SELECT m.username, p.id AS project_id, p.name AS project_name, m.member_role AS role
+        FROM project_members m JOIN projects p ON p.id = m.project_id
+        WHERE p.deleted = false AND m.username &lt;&gt; p.owner_username
+    </sql>
+    <sql id="filter">
+        u.deleted = false
+        AND (u.username LIKE #{search} ESCAPE '!' OR u.display_name LIKE #{search} ESCAPE '!')
+        <if test="enabled != null">AND u.enabled = #{enabled}</if>
+        <if test="role == 'ADMIN'">AND u.role_name = 'ADMIN'</if>
+        <if test="project != null or (role != null and role != 'ADMIN')">
+            AND EXISTS (
+                SELECT 1 FROM (<include refid="grants"/>) g WHERE g.username = u.username
+                <if test="project != null">AND g.project_id = #{project}</if>
+                <if test="role != null and role != 'ADMIN'">AND g.role = #{role}</if>
+            )
+        </if>
+    </sql>
+    <select id="search" resultType="com.reform.platform.modules.user.entity.UserAccount">
+        SELECT u.username, u.display_name, u.role_name, u.enabled
+        FROM app_users u WHERE <include refid="filter"/>
+        ORDER BY u.username LIMIT #{size} OFFSET #{offset}
+    </select>
+    <select id="count" resultType="long">
+        SELECT COUNT(*) FROM app_users u WHERE <include refid="filter"/>
+    </select>
+    <select id="grants" resultType="com.reform.platform.modules.user.mapper.PersonnelMapper$GrantRow">
+        SELECT g.username, g.project_id, g.project_name, g.role
+        FROM (<include refid="grants"/>) g
+        WHERE g.username IN
+        <foreach collection="usernames" item="username" open="(" separator="," close=")">#{username}</foreach>
+        <if test="project != null">AND g.project_id = #{project}</if>
+        ORDER BY g.project_id, g.username
+    </select>
+</mapper>

@@ -400,7 +400,7 @@ class UploadSessionIntegrationTest {
         for (var change :
                 List.of(
                         Map.of("filename", "../../secret.obj"),
-                        Map.of("filename", "scan.zip"),
+                        Map.of("filename", "scan.exe"),
                         Map.of("sha256", "no"),
                         Map.of("units", "inch"),
                         Map.of("upAxis", "X"),

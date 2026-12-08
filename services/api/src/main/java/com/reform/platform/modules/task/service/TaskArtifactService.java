@@ -93,13 +93,14 @@ public class TaskArtifactService {
                 && !FileRole.repairArtifacts().contains(role)) throw Values.bad("修复任务不能替换规范化输入");
         if (assetFileMapper.countLeaseArtifacts(taskId, lease, role) > 0)
             throw Values.conflict("该任务尝试已上传此产物");
-        var data =
-                ModelFiles.read(
-                        file,
-                        Set.of(
-                                role.equals("preview")
-                                        ? "glb"
-                                        : role.equals("report") ? "json" : "obj"));
+        Set<String> formats =
+                switch (role) {
+                    case "preview" -> Set.of("glb");
+                    case "canonical" -> Set.of("obj", "glb");
+                    case "report" -> Set.of("json");
+                    default -> Set.of("obj");
+                };
+        var data = ModelFiles.read(file, formats);
         String fileId =
                 files.saveFile(
                         task.get("asset_id").toString(), null, taskId, lease, role, data, false);

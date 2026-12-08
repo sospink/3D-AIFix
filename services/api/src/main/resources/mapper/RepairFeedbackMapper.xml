@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.repair.mapper.RepairFeedbackMapper">
+    <select id="findRequest" resultType="com.reform.platform.modules.repair.entity.RepairFeedbackAction">
+        SELECT * FROM repair_feedback_actions WHERE asset_id=#{assetId} AND request_id=#{requestId}
+    </select>
+    <select id="findParent" resultType="com.reform.platform.modules.repair.entity.RepairFeedbackAction">
+        SELECT * FROM repair_feedback_actions WHERE parent_task_id=#{parentTaskId}
+    </select>
+    <select id="findPlan" resultType="com.reform.platform.modules.repair.entity.RepairFeedbackAction">
+        SELECT * FROM repair_feedback_actions WHERE plan_id=#{planId}
+    </select>
+    <insert id="insert">
+        INSERT INTO repair_feedback_actions(asset_id,request_id,actor,request_json,parent_task_id,root_task_id,round_number,plan_id,task_id,evidence_json,created_at)
+        VALUES(#{assetId},#{requestId},#{actor},#{requestJson},#{parentTaskId},#{rootTaskId},#{roundNumber},#{planId},#{taskId},#{evidenceJson},#{createdAt})
+    </insert>
+</mapper>

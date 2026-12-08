@@ -7,6 +7,7 @@ from deepseek_harness import DeepSeekHarness
 from .contracts import (
     HARNESS_VERSION, METHODS, PlanInput, compact_context, enforce_context_constraints, parse_draft,
 )
+from .planning_context import admission_prompt, planning_metrics
 
 SYSTEM_PROMPT = """你是 RE:FORM 三维数字修复方案规划助手。
 仅为当前输入版本生成草案。MESH_ANALYSIS来自已运行的网格分析，但不证明隐藏形状真值。
@@ -27,8 +28,19 @@ references均为USER_PROVIDED_REFERENCE：ID、assetVersionId、文件sha256、�
 assetVersionId, strategy, assumptions（1至10条每条最多500字）,
 requiresHumanConfirmation（必须true）, usesGPU（必须false）,
 candidateCount（1至3）, rationale（1至1500字）, parameters（对象）。
-strategy只能为 planar_patch_v1/cylindrical_patch_v1/mirror_patch_v1/manual_review。
-parameters只允许boundaryLoopId和symmetryPlane。单边界选择其id；多边界必须让用户确认目标，
+strategy只能为 planar_patch_v1/cylindrical_patch_v1/mirror_patch_v1/radial_shell_patch_v1/freeform_patch_v1/local_symmetry_patch_v1/manual_review。
+local_symmetry_patch_v1仅用于conditionalStrategies已登记、已保存REPAIR目标且用户明确声明
+局部对应部件/确认平面和RESEARCH_HYPOTHESIS研究用途的草案，不等于整体对称或原貌还原。
+parameters必须包含boundaryLoopId、从用户先验原样复制的symmetryPlane及
+reconstructionMode:"RESEARCH_HYPOTHESIS"；可选localSymmetry:{seamGapMm,transitionMm,collarTension}，
+范围分别0.05–2mm/0.5–20mm/0–1，默认0.5/6/1。不得将其他方法的拟合失败当作此已登记条件方法不适用；
+对应部件/平面未明确、无REPAIR或未声明研究用途则manual_review。执行时Worker量测、检查可能拒绝。
+明确这是推测补建，缺失原貌未知，已有独立实验误差仅可作为来源声明，不可虚称本次已达精细精度。
+freeform_patch_v1仅可用于实算eligible=true且保存为REPAIR的明确boundaryLoopId。
+freeform参数可选smoothing(0–0.1)、maxDeviationMm(0.01–2)、targetEdgeMm(0.2–10)。
+默认0.001/0.2/2；保持既有观测不动。薄板样条是局部单值曲面假设，不可当作隐藏真值。
+如有repairFeedback，必须参考真实前次检查与失败原因；只提出新草案，不能声称已执行改进。
+parameters按对应策略仅允许上述登记字段，不得混用其他策略参数。单边界选择其id；多边界必须让用户确认目标，
 不得封闭所有开口。近似平面且用户目标为补该孔可用planar_patch_v1；圆柱局部侧壁缺损可选择
 cylindrical_patch_v1，但说明拟合假设。对称方案必须由人确认symmetryPlane，不得编造已确认参数。
 参数缺乏时可返回{}等待人工确认。不要只因方法标记EXPERIMENTAL就一律返回manual_review；
@@ -47,6 +59,11 @@ symmetryPlane并设source=user_confirmed，生成仍待批准的镜像草案。�
 确实对称，更不能宣称真值正确；不能仅因supportedStrategies只列局部测量方法而拒绝
 已经登记conditional且有具体已确认用户先验的镜像方案。
 没有充分量化证据或用户先验时返回manual_review，不强行给可执行策略。
+radial_shell_patch_v1是CPU环向内外壳方法，不是通用生成式模型。仅当两个边界均有同一
+radial_shell_patch_v1.eligible=true、相同boundaryLoopIds、已保存为REPAIR，且人员明确
+要求同时修复这对内外侧壁缺损时可提出；parameters必须且只能包含这两个真实ID组成的
+boundaryLoopIds数组。不能把OPENING或未标记的边界自动并入，不可仅因环向名称猜测适用。
+引用实测遮挡验证、模式及壁间距，说明仍不能证明隐藏真值；原单边界策略规则保持不变。
 """
 
 
@@ -72,6 +89,7 @@ def main():
     workspace = Path(os.environ.get("AIFIX_TRACE_WORKSPACE", str(home))).resolve()
     workspace.mkdir(parents=True, exist_ok=True, mode=0o700)
     tool_events = []
+    prompt = admission_prompt(payload, context)
 
     def observe(notification):
         # Only retain bounded tool names/outcomes, never raw prompts or runtime diagnostics.
@@ -88,9 +106,7 @@ def main():
         initialize_timeout_seconds=30, request_timeout_seconds=30,
     ) as harness:
         result = harness.run(
-            "RE:FORM 修复方案规划 · " + os.environ.get("AIFIX_SESSION_ID", "plan") +
-            "\n为以下绑定版本规划修复草案；先检查evidenceSource与真实分析边界：\n" +
-            json.dumps(context, ensure_ascii=False),
+            prompt,
             session_id=os.environ.get("AIFIX_SESSION_ID", "plan"),
             time_zone="Asia/Shanghai", on_notification=observe,
         )
@@ -106,6 +122,8 @@ def main():
         "draft": draft, "evidenceSource": payload.evidenceSource,
         "model": model, "harnessVersion": HARNESS_VERSION,
         "observedToolNames": sorted(set(tool_events)),
+        # Runner retains these diagnostics separately, outside the business result.
+        "planningMetrics": planning_metrics(payload, context, prompt, result.events),
     }, ensure_ascii=False))
 
 

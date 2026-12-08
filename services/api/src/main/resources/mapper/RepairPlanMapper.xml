@@ -7,14 +7,16 @@
     </update>
 
     <select id="findAssetPlans" resultType="java.util.LinkedHashMap">
-        SELECT * FROM repair_plans
-        WHERE asset_id=#{assetId}
-        ORDER BY created_at DESC
+        SELECT p.*, f.parent_task_id AS feedback_parent_task_id, f.round_number AS feedback_round
+        FROM repair_plans p LEFT JOIN repair_feedback_actions f ON f.plan_id=p.id
+        WHERE p.asset_id=#{assetId}
+        ORDER BY p.created_at DESC
     </select>
 
     <select id="findPlan" resultType="java.util.LinkedHashMap">
-        SELECT * FROM repair_plans
-        WHERE id=#{id}
+        SELECT p.*, f.parent_task_id AS feedback_parent_task_id, f.round_number AS feedback_round
+        FROM repair_plans p LEFT JOIN repair_feedback_actions f ON f.plan_id=p.id
+        WHERE p.id=#{id}
     </select>
 
     <select id="findPlanAsset" resultType="java.util.LinkedHashMap">

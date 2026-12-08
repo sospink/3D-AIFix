@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RE:FORM · 复杂雕像重建实验</title>
+<script type="importmap">{"imports":{"three":"/vendor/build/three.module.js","three/addons/":"/vendor/examples/jsm/"}}</script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#141617;color:#fcfcfc;font:14px/1.6 system-ui,"PingFang SC",sans-serif}
+main{max-width:1560px;margin:auto;padding:24px}header{display:flex;justify-content:space-between;gap:24px;align-items:center}
+h1{font-size:24px;margin:0;font-weight:550}p{color:#a7afb4;margin:5px 0}.tag{color:#e2e626;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:18px}
+section{min-width:0;border:1px solid #ffffff20;border-radius:18px;overflow:hidden;background:#1b1e20}
+h2{margin:0;padding:12px 16px;font-size:14px;font-weight:500;border-bottom:1px solid #ffffff18;display:flex;justify-content:space-between;gap:12px}
+a{color:#dbe57f;font-size:12px;text-decoration:none}.stage{height:clamp(320px,calc(100dvh - 300px),620px);position:relative}.stage canvas{display:block}
+.meta{display:flex;flex-wrap:wrap;gap:10px 24px;padding:14px 0;color:#b4b4ba;font-size:12px}.meta strong{font-weight:500;color:#fcfcfc}
+.note{padding:14px 16px;border:1px solid #ffffff18;border-radius:12px;font-size:12px;color:#bdc1c4;margin-top:12px}
+.warn{color:#f3c677}footer{color:#94949a;font-size:11px;margin-top:16px}button{background:#ffffff0c;border:1px solid #ffffff28;color:#fcfcfc;padding:8px 12px;border-radius:10px;cursor:pointer}
+:focus-visible{outline:2px solid #e2e626;outline-offset:3px}[hidden]{display:none!important}
+@media(max-width:680px){main{padding:14px}header{align-items:flex-start;gap:10px}h1{font-size:19px}.grid{grid-template-columns:1fr}.stage{height:360px}}
+</style>
+<main>
+  <header><div><div class="tag">RE:FORM / GEOMETRY RESEARCH</div><h1>复杂雕像 · 对应部件重建</h1><p>相同坐标、相同比例、相机联动。灰色为扫描保留区，绿色为新增几何。</p></div><button id="reset">复位视角</button></header>
+  <div class="grid">
+    <section><h2>残缺扫描输入 <a id="inputDownload" download="sculpture-damaged.glb">下载模型</a></h2><div class="stage" id="inputView"></div></section>
+    <section><h2 id="candidateTitle">局部对应部件重建 <a id="candidateDownload" download="sculpture-reconstructed.glb">下载模型</a></h2><div class="stage" id="candidateView"></div></section>
+  </div>
+  <div id="metrics" class="meta" role="status">正在读取实际实验产物…</div>
+  <div id="review" class="note"></div>
+  <div id="gpt" class="note"></div>
+  <footer>研究数据：Stanford Computer Graphics Laboratory · Armadillo。公开扫描模型被人为移除局部部件；完整模型未提供给重建程序。此数据仅限研究，未经许可不用于商业产品。实验结果尚未登记正式修复策略。</footer>
+</main>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const run=new URLSearchParams(location.search).get('run');
+const url=file=>'/assets/'+file+'?run='+encodeURIComponent(run??'');
+const views=[];let syncing=false;
+function metric(label,value){const item=document.createElement('span');item.textContent=label+'：';const strong=document.createElement('strong');strong.textContent=value;item.append(strong);document.querySelector('#metrics').append(item)}
+try{
+  const response=await fetch(url('sculpture-report.json'));if(!response.ok)throw Error('未找到已冻结实验报告');
+  const report=await response.json();
+  const input=await new GLTFLoader().loadAsync(url('input.glb'));
+  const box=new THREE.Box3().setFromObject(input.scene),center=box.getCenter(new THREE.Vector3());
+  const radius=Math.max(...box.getSize(new THREE.Vector3()).toArray());
+  const initial=center.clone().add(new THREE.Vector3(1.25,.35,2).multiplyScalar(radius));
+  const candidate=await new GLTFLoader().loadAsync(url('experimental-local.glb'));
+  for(const [element,model] of [[document.querySelector('#inputView'),input],[document.querySelector('#candidateView'),candidate]]){
+    const scene=new THREE.Scene();scene.background=new THREE.Color('#1b1e20');scene.add(model.scene);
+    scene.add(new THREE.HemisphereLight(0xffffff,0x3f484e,3));
+    const light=new THREE.DirectionalLight(0xffffff,3);light.position.set(1,3,5);scene.add(light);
+    model.scene.traverse(node=>{if(node.isMesh){const patch=[].concat(node.material).some(m=>m.name==='algorithm_patch');for(const m of [].concat(node.material))m.dispose();node.material=new THREE.MeshStandardMaterial({color:patch?0x9cdda2:0xc8cdd0,roughness:.68,side:THREE.DoubleSide})}});
+    const camera=new THREE.PerspectiveCamera(38,1,radius/1000,radius*50);camera.position.copy(initial);
+    const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));element.append(renderer.domElement);
+    const controls=new OrbitControls(camera,renderer.domElement);controls.target.copy(center);controls.update();
+    const resize=new ResizeObserver(()=>{renderer.setSize(element.clientWidth,element.clientHeight);camera.aspect=element.clientWidth/element.clientHeight;camera.updateProjectionMatrix()});resize.observe(element);
+    controls.addEventListener('change',()=>{if(syncing)return;syncing=true;for(const view of views){if(view.controls!==controls){view.camera.position.copy(camera.position);view.camera.quaternion.copy(camera.quaternion);view.controls.target.copy(controls.target);view.controls.update()}}syncing=false});
+    renderer.setAnimationLoop(()=>renderer.render(scene,camera));views.push({renderer,scene,camera,controls,resize});
+  }
+  document.querySelector('#reset').onclick=()=>{for(const view of views){view.camera.position.copy(initial);view.controls.target.copy(center);view.controls.update()}};
+  document.querySelector('#inputDownload').href=url('input.glb');document.querySelector('#candidateDownload').href=url('experimental-local.glb');
+  document.querySelector('#metrics').replaceChildren();
+  metric('新增三角面',(report.after.faces-report.before.faces).toLocaleString());
+  metric('开放边',report.before.boundary_edges+' → '+report.after.boundary_edges);
+  metric('原顶点/面',report.checks.observedVerticesExactlyPreserved&&report.checks.observedFacesExactlyPreserved?'完整保留':'未通过');
+  metric('接缝夹角P95',report.localPatchQuality.seam.normalAngleDegrees.p95.toFixed(2)+'°');
+  metric('局部交叉',report.localPatchQuality.localIntersection.status);
+  const e=report.independentEvaluation;if(e)metric('缺失区事后误差P95',e.missingSurface.p95Mm.toFixed(3)+' mm');
+  document.querySelector('#review').textContent='仅根据残缺输入中的完好对应部件重建，复制部件可调整，保留扫描不动。'+
+    (report.localPatchQuality.seam.reviewRecommended?'接缝仍需优化与人工复核。':'接缝数值见上方，仍需人工复核。')+
+    '局部交叉检查排除共享顶点的面对，不是全局制造性验收；闭合不代表恢复了真实原貌。';
+  document.querySelector('#review').classList.toggle('warn',report.localPatchQuality.seam.reviewRecommended);
+  document.querySelector('#gpt').textContent=report.gptSummary??'GPT实验状态尚未写入本次冻结报告。';
+  window.addEventListener('pagehide',()=>{for(const v of views){v.renderer.setAnimationLoop(null);v.controls.dispose();v.resize.disconnect();v.scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of [].concat(o.material))m.dispose()}});v.renderer.dispose()}});
+}catch(error){document.querySelector('#metrics').textContent='实验文件未就绪：'+error.message}
+</script>
+</html>

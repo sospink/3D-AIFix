@@ -23,6 +23,17 @@ export interface MeshDiagnostic { code: string; severity: 'INFO' | 'WARNING' | '
 export interface BoundaryLoop { id: string; vertexIndices: number[]; points: number[][]; center: number[]; perimeterMm: number; edgeCount: number; planarityResidualMm: number;
   sampling?: { edgeCount: number; edgeLengthMm: MeasuredDistribution; }; }
 export interface MeshAnalysis {
+  preprocessing?: {
+    requested: true; applied: boolean; geometryChanged: boolean;
+    before: { topology: { vertices: number; faces: number } };
+    after: { topology: { vertices: number; faces: number } };
+    removedFaceCount: number; removedVertexCount: number;
+    maxRetainedVertexDisplacementMm: number; rmsRetainedVertexDisplacementMm: number;
+    operations: { operation: string; requestedTargetFaces?: number; targetReached?: boolean; removedFaceCount?: number; restriction?: string;
+      actualMaxDisplacementMm?: number; maxDisplacementMm?: number; rotationDegrees?: number[] }[];
+    measurementScope: 'DERIVED_MESH_CHANGE_NOT_SCAN_ACCURACY'; sourceFileModified: false;
+    scanAccuracyEvaluated: false; noiseRemovalVerified: false;
+  };
   kind: 'MESH_ANALYSIS'; schemaVersion: number; assetVersionId: string; units: 'mm'; upAxis: 'Y';
   bounds: { min: number[]; max: number[]; center: number[]; dimensions: number[] };
   vertexCount: number; faceCount: number; boundaryEdgeCount: number; nonManifoldEdgeCount: number;
@@ -38,11 +49,23 @@ export interface MeshAnalysis {
     texturesPreserved?: boolean; geometryOnly?: boolean; };
 }
 export interface QualityReport {
+  reconstructionMode?: 'RESEARCH_HYPOTHESIS';
   kind: 'MESH_QUALITY'; before: Partial<MeshAnalysis>; after: Partial<MeshAnalysis>;
   observedVerticesMaxDeltaMm: number; observedFacesPreserved: boolean; patchFaceCount: number;
   checks: { id: string; status: 'PASS' | 'FAIL' | 'NOT_EVALUATED'; value?: number | string | boolean; message: string }[];
   hasGroundTruth: false; shapeAccuracy: 'NOT_EVALUATED'; requiresHumanReview: true;
   checksPassed?: boolean;
+  localPatchQuality?: {
+    seam: { status: string; normalAngleDegrees: MeasuredDistribution; reviewRecommended: boolean };
+    localIntersection: { status: 'PASS' | 'FAIL' | 'INCOMPLETE' | 'NOT_EVALUATED'; testedPairCount: number; intersectionCount: number };
+    sampledClearance: { status: string; distanceMm?: MeasuredDistribution; sampleCount?: number };
+  };
+  appearance?: {
+    texturesPreserved: boolean;
+    patchAppearance: 'INFERRED_NOT_CAPTURED' | 'GEOMETRY_HIGHLIGHT_ONLY';
+    originalAppearanceAccuracy?: 'NOT_EVALUATED';
+    note?: string;
+  };
 }
 export interface AssetVersion {
   id: string; kind: 'SOURCE' | 'CANONICAL' | 'CANDIDATE'; sourceVersionId?: string;
@@ -60,8 +83,10 @@ export interface RepairPlan {
   id: string; assetId: string; assetVersionId: string; status: string; goal?: string;
   draft?: PlanDraft | null; taskId?: string; createdAt?: string; model?: string;
   parameters?: Record<string, unknown>;
+  approvedParameters?: Record<string, unknown> | null;
   repairTaskId?: string; taskStatus?: string; errorCode?: string;
   contextRevision?: number; contextSnapshot?: RepairContextSnapshot;
+  feedbackParentTaskId?: string; feedbackRound?: number;
   templateSnapshot?: RepairTemplateSnapshot | null;
 }
 export interface Job {
@@ -77,8 +102,17 @@ export interface AssetRecord {
   id: string; projectId: string; name: string; status: string; units: 'mm' | 'cm' | 'm';
   upAxis: 'Y' | 'Z'; currentVersionId: string; sourceType?: string; createdAt?: string;
   versions?: AssetVersion[]; plans?: RepairPlan[]; tasks?: Job[]; decisions?: Decision[];
+  summary?: {
+    stage: import('../../types').AssetStatus;
+    dimensionsMm: number[] | null;
+    analysisVersionId: string | null;
+    previewVersionId: string | null;
+    previewVersionKind: AssetVersion['kind'] | null;
+    previewFile: ModelFile | null;
+    latestPlan: { id: string; status: string; strategy: string | null } | null;
+  };
 }
-export interface ArchiveRecord { id: string; projectId: string; assetId: string; assetName?: string; candidateVersionId?: string; versionId?: string; createdAt: string; adoptedBy?: string; createdBy?: string; manifest?: Record<string, unknown>; evidenceStatus?: import('../../domain/archiveEvidence').EvidenceStatus; }
+export interface ArchiveRecord { previewFileId?: string; id: string; projectId: string; assetId: string; assetName?: string; candidateVersionId?: string; versionId?: string; createdAt: string; adoptedBy?: string; createdBy?: string; manifest?: Record<string, unknown>; evidenceStatus?: import('../../domain/archiveEvidence').EvidenceStatus; }
 export interface ArchiveEvidence {
   archiveId: string; status: import('../../domain/archiveEvidence').EvidenceStatus; enabled: boolean; canRetry: boolean;
   evidenceHash?: string; sourceHash?: string; resultHash?: string; archiveKey?: string; assetKey?: string;
@@ -93,4 +127,4 @@ export interface ArchiveEvidenceVerification {
 }
 export interface ArchiveExportInfo { archiveId: string; fileCount: number; totalBytes: number; maxBytes: number; maxFiles: number; includesReferenceImages: boolean; snapshotOnly: true; format: 'zip'; requiredCategories?: import('../../domain/downloadPolicy').DownloadCategory[]; }
 export interface AuditRecord { id: string; actor: string; actionName: string; resourceId: string; createdAt: string; projectId?: string; }
-export interface Route { page: PageName; projectId: string; assetId: string; studioView?: 'compare'; archiveId?: string; }
+export interface Route { page: PageName; projectId: string; assetId: string; studioView?: 'compare'; archiveId?: string; taskId?: string; adminPanel?: import('../admin/adminTypes').AdminPanel; }

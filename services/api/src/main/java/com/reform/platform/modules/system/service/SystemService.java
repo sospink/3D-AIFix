@@ -76,7 +76,7 @@ public class SystemService {
         return new SystemResources(
                 harnessEnabled,
                 "CPU",
-                List.of("obj", "stl", "glb", "ply"),
+                List.of("obj", "stl", "glb", "ply", "zip"),
                 100L * 1024 * 1024,
                 Map.of(
                         "deepseek",

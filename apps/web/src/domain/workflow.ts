@@ -57,7 +57,9 @@ export function normalizedBounds(
 }
 
 export function canCreateAsset(wizard: ImportWizardState): boolean {
-  return Boolean(wizard.parsedModel && wizard.unitConfirmed &&
+  const packageReady = wizard.packageInput?.kind === 'OBJ_ZIP' && wizard.files.some(file =>
+    file.file?.name === wizard.packageInput?.fileName && file.file?.size === wizard.packageInput?.sizeBytes);
+  return Boolean((wizard.parsedModel || packageReady) && wizard.unitConfirmed &&
     wizard.assetName.trim() &&
     wizard.files.some((f) => f.role === '主模型' && f.file?.size && f.status === 'ready'));
 }

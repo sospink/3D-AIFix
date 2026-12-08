@@ -40,7 +40,7 @@ test('project copy preserves original home structure, animation data and CTA des
       '<span class="mark" aria-hidden="true">' + '<i></i>'.repeat(9) + '</span>')
     .replace('<img class="hero__brand" src="/brand/reform-logo.svg" width="148" height="29" alt="RE:FORM · 物品三维数字修复">',
       '<span>RE:FORM · 物品三维数字修复</span>');
-  assert.equal(sha(homeStructure(originalBrandSlots)), '141877346f87809fe40b8f0f27c5266a1d78f866188b7dada7aa993904fae160');
+  assert.equal(sha(homeStructure(originalBrandSlots)), 'd884a38176fb3b59d7fc3200090965d8ba37fb02bef7e41483a7629259ff5be7');
   assert.match(adapted, /href="\/\?page=workspace" target="_top" data-sq>进入工作区/);
   assert.match(adapted, /href="\/\?page=import" target="_top" data-sq>导入模型/);
   assert.match(adapted, /RE:FORM · AI 三维数字修复/);

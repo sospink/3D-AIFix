@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 import hashlib
 import io
+from importlib.util import find_spec
 import json
 from pathlib import Path
 import struct
@@ -13,12 +14,18 @@ from .repair import boundary_method_eligibility, mirror_surface, patch_surface
 from .context import validate_repair_selection
 from .ply import load_ply
 from .quality import boundary_sampling, mesh_input_quality
+from .appearance import load_textured_glb
+from .appearance_repair import transfer_appearance
+from .obj_bundle import load_obj_bundle
+from .preprocessing import preprocess
+from .patch_quality import local_patch_quality
 
 MAX_INPUT_BYTES = 100 * 1024 * 1024
 MAX_FACES = 500_000
 MAX_VERTICES = 1_000_000
-ALGORITHM_VERSION = "reform-cpu-geometry-1.2"
-STRATEGIES = ("planar_patch_v1", "cylindrical_patch_v1", "mirror_patch_v1")
+ALGORITHM_VERSION = "reform-cpu-geometry-1.6.1"
+STRATEGIES = ("planar_patch_v1", "cylindrical_patch_v1", "mirror_patch_v1",
+              "radial_shell_patch_v1", "freeform_patch_v1", "local_symmetry_patch_v1")
 
 
 @dataclass
@@ -118,7 +125,7 @@ def _preflight_stl(raw):
 
 def load_mesh(raw: bytes, input_format: str, units: str, up_axis: str):
     fmt = input_format.lower().removeprefix(".")
-    if fmt not in ("obj", "stl", "glb", "ply") or units not in ("mm", "cm", "m") or up_axis not in ("Y", "Z"):
+    if fmt not in ("obj", "stl", "glb", "ply", "zip") or units not in ("mm", "cm", "m") or up_axis not in ("Y", "Z"):
         raise ValueError("UNSUPPORTED_FORMAT_OR_COORDINATES")
     if not raw or len(raw) > MAX_INPUT_BYTES:
         raise ValueError("EMPTY_OR_OVERSIZED_MODEL")
@@ -151,7 +158,12 @@ def load_mesh(raw: bytes, input_format: str, units: str, up_axis: str):
     else:
         raw_for_parser = raw
     format_metadata = {}
-    if fmt == "ply":
+    appearance = None
+    textured = (load_textured_glb(raw) if fmt == "glb"
+                else load_obj_bundle(raw) if fmt == "zip" else None)
+    if textured is not None:
+        vertices, faces, appearance = textured
+    elif fmt == "ply":
         vertices, faces, format_metadata = load_ply(raw, MAX_VERTICES, MAX_FACES)
     else:
         loaded = trimesh.load_scene(
@@ -163,6 +175,10 @@ def load_mesh(raw: bytes, input_format: str, units: str, up_axis: str):
             raise ValueError("TRIANGLE_MESH_REQUIRED")
         vertices = np.asarray(model.vertices, dtype=np.float64)
         faces = np.asarray(model.faces, dtype=np.int64)
+    # All format adapters enter the same float64 geometry pipeline. In particular,
+    # glTF's float32 storage must not make fitting/refinement run in float32.
+    vertices = np.asarray(vertices, dtype=np.float64)
+    faces = np.asarray(faces, dtype=np.int64)
     if vertices.ndim != 2 or vertices.shape[1] != 3 or faces.ndim != 2 or faces.shape[1] != 3:
         raise ValueError("TRIANGLE_MESH_REQUIRED")
     if not len(faces) or not len(vertices):
@@ -187,12 +203,15 @@ def load_mesh(raw: bytes, input_format: str, units: str, up_axis: str):
     remap = np.empty(len(order), dtype=np.int64)
     remap[order] = np.arange(len(order))
     count_before = len(vertices)
-    mesh = Mesh(vertices[first[order]], remap[inverse][faces])
+    mesh = Mesh(vertices[first[order]], remap[inverse][faces], appearance)
     metadata = {
         "format": fmt, "sha256": hashlib.sha256(raw).hexdigest(),
         "units": source_units, "upAxis": source_axis, "scaleToMm": factor,
         "exactDuplicateVerticesMerged": count_before - len(mesh.vertices),
-        "geometryOnly": True, "texturesPreserved": False,
+        "geometryOnly": appearance is None,
+        "texturesPreserved": bool(appearance and appearance.has_textures),
+        **({"appearance": appearance.summary()} if appearance else {}),
+        **(appearance.source_metadata or {} if appearance else {}),
         **format_metadata,
     }
     return mesh, metadata
@@ -247,7 +266,7 @@ def analyze(mesh: Mesh, asset_version_id: str, source: dict | None = None):
         warnings.append("OPEN_BOUNDARY_IS_NOT_AUTOMATICALLY_A_DEFECT_CONFIRM_FUNCTIONAL_OPENINGS")
     if len(loops) > 1:
         warnings.append("EXPLICIT_BOUNDARY_SELECTION_REQUIRED")
-    if source and not source.get("texturesPreserved"):
+    if source and source.get("geometryOnly", not source.get("texturesPreserved")):
         warnings.append("GEOMETRY_ONLY_PREVIEW_MATERIALS_NOT_PRESERVED")
     if input_quality["duplicateFaceCount"]:
         warnings.append("DUPLICATE_TRIANGLES_REQUIRE_MANUAL_REVIEW")
@@ -296,6 +315,16 @@ def analyze(mesh: Mesh, asset_version_id: str, source: dict | None = None):
                     "automaticRepairBlockers": blockers,
                 })
     repairable = bool(loops) and not blockers
+    radial = None
+    if repairable and len(loops) == 2:
+        try:
+            from .radial import radial_eligibility
+            radial = radial_eligibility(mesh)
+        except ImportError:
+            radial = {"eligible": False, "reasonCode": "RADIAL_DEPENDENCIES_NOT_CONFIGURED",
+                      "requiresHumanConfirmation": True}
+        for loop in loops:
+            loop["methodEligibility"]["radial_shell_patch_v1"] = radial
     return {
         "kind": "MESH_ANALYSIS", "schemaVersion": 1, "assetVersionId": asset_version_id,
         "units": "mm", "upAxis": "Y",
@@ -308,7 +337,15 @@ def analyze(mesh: Mesh, asset_version_id: str, source: dict | None = None):
             method for loop in loops for method, eligibility in loop["methodEligibility"].items()
             if repairable and eligibility["eligible"]
         }),
-        "conditionalStrategies": ["mirror_patch_v1"] if repairable and len(loops) == 1 else [],
+        "conditionalStrategies": (
+            (["mirror_patch_v1"] if repairable and len(loops) == 1 else []) +
+            (["local_symmetry_patch_v1"] if repairable
+             and len(mesh.faces) <= 500_000 and len(mesh.vertices) <= 250_000
+             and any(6 <= len(item["vertexIndices"]) <= 1500 for item in loops)
+             and (mesh.appearance is None or (not mesh.appearance.has_textures
+                  and len(np.unique(mesh.appearance.material_ids)) == 1))
+             and find_spec("scipy") is not None
+             else [])),
         "warnings": warnings, "hasGroundTruth": False,
         "source": source or {}, "algorithmVersion": ALGORITHM_VERSION,
     }
@@ -316,11 +353,19 @@ def analyze(mesh: Mesh, asset_version_id: str, source: dict | None = None):
 
 def analyze_file(raw: bytes, payload: dict, output_dir: Path) -> Output:
     mesh, source = load_mesh(raw, payload["inputFormat"], payload["units"], payload["upAxis"])
+    preparation = None
+    if payload.get("preprocessing") is not None:
+        mesh, preparation = preprocess(mesh, payload["preprocessing"])
     output_dir.mkdir(parents=True, exist_ok=True)
     analysis = analyze(mesh, payload["assetVersionId"], source)
+    if preparation is not None:
+        analysis["preprocessing"] = preparation
     canonical, preview, report = (output_dir / name for name in (
-        "canonical.obj", "preview.glb", "analysis.json"))
-    mesh.write_obj(canonical)
+        "canonical.glb" if mesh.appearance else "canonical.obj", "preview.glb", "analysis.json"))
+    if mesh.appearance:
+        mesh.write_glb(canonical)
+    else:
+        mesh.write_obj(canonical)
     mesh.write_glb(preview)
     report.write_text(json.dumps(analysis, ensure_ascii=False, indent=2))
     return Output({"kind": "MESH_ANALYSIS", "assetVersionId": payload["assetVersionId"],
@@ -340,7 +385,27 @@ def repair_file(raw: bytes, payload: dict, output_dir: Path) -> Output:
     strategy = payload["strategy"]
     if strategy not in STRATEGIES:
         raise ValueError("UNSUPPORTED_REPAIR_STRATEGY")
-    if strategy == "mirror_patch_v1":
+    if strategy == "local_symmetry_patch_v1":
+        try:
+            from .local_symmetry import registered_local_symmetry
+        except ImportError:
+            raise ValueError("LOCAL_SYMMETRY_DEPENDENCIES_NOT_CONFIGURED") from None
+        candidate, fit = registered_local_symmetry(mesh, params)
+    elif strategy == "freeform_patch_v1":
+        try:
+            from .freeform import repair_freeform
+        except ImportError:
+            raise ValueError("FREEFORM_DEPENDENCIES_NOT_CONFIGURED") from None
+        if set(params) - {"boundaryLoopId", "freeform"}:
+            raise ValueError("INVALID_FREEFORM_PARAMETERS")
+        candidate, fit = repair_freeform(mesh, params.get("boundaryLoopId"), params.get("freeform"))
+    elif strategy == "radial_shell_patch_v1":
+        try:
+            from .radial import repair_radial
+        except ImportError:
+            raise ValueError("RADIAL_DEPENDENCIES_NOT_CONFIGURED") from None
+        candidate, fit = repair_radial(mesh, params.get("boundaryLoopIds"))
+    elif strategy == "mirror_patch_v1":
         if len(before["boundaryLoops"]) != 1:
             raise ValueError("MIRROR_REQUIRES_ONE_BOUNDARY")
         candidate, fit = mirror_surface(mesh, params.get("symmetryPlane"))
@@ -364,12 +429,19 @@ def repair_file(raw: bytes, payload: dict, output_dir: Path) -> Output:
     )
     if not passed:
         raise ValueError("CANDIDATE_FAILED_INDEPENDENT_TOPOLOGY_CHECK")
+    patch_quality = local_patch_quality(mesh, candidate)
+    if patch_quality["localIntersection"]["status"] == "FAIL":
+        raise ValueError("CANDIDATE_LOCAL_PATCH_INTERSECTION")
+    if strategy in ("freeform_patch_v1", "local_symmetry_patch_v1") and patch_quality["localIntersection"]["status"] != "PASS":
+        raise ValueError("FREEFORM_INTERSECTION_CHECK_INCOMPLETE")
+    appearance = transfer_appearance(mesh, candidate, strategy, fit, params.get("boundaryLoopId"))
     quality = {
         "kind": "MESH_QUALITY", "schemaVersion": 1, "assetVersionId": payload["assetVersionId"],
         "algorithmVersion": ALGORITHM_VERSION, "strategy": strategy,
         "before": {key: before[key] for key in after}, "after": after,
         "observedVerticesMaxDeltaMm": preserved_delta, "observedFacesPreserved": preserved_faces,
         "patchFaceCount": patch_faces, "fit": fit,
+        "localPatchQuality": patch_quality,
         "inputQuality": before["inputQuality"], "outputQuality": output_quality,
         "hasGroundTruth": False, "shapeAccuracy": "NOT_EVALUATED", "requiresHumanReview": True,
         "usesGPU": False, "usesGroundTruth": False, "checksPassed": passed,
@@ -388,12 +460,35 @@ def repair_file(raw: bytes, payload: dict, output_dir: Path) -> Output:
              "message": "未执行全局自交与壁厚检查，不作为可制造性验收"},
         ],
         "elapsedSeconds": time.monotonic() - start,
+        "appearance": appearance,
+        **({"reconstructionMode": "RESEARCH_HYPOTHESIS",
+            "intendedUse": "INTERNAL_RESEARCH_NOT_PRECISE_ORIGINAL_RESTORATION"}
+           if strategy == "local_symmetry_patch_v1" else {}),
     }
     output_dir.mkdir(parents=True, exist_ok=True)
     candidate_file, patch_file, preview_file, report_file = (output_dir / name for name in (
         "candidate.obj", "patch.obj", "candidate.glb", "quality.json"))
     candidate.write_obj(candidate_file)
     candidate.write_glb(preview_file, len(mesh.faces))
+    exported, _ = load_mesh(preview_file.read_bytes(), "glb", "m", "Y")
+    exported_stats = _topology_summary(exported)
+    exported_quality = mesh_input_quality(exported)
+    if (exported_stats["nonManifoldEdgeCount"] > before["nonManifoldEdgeCount"]
+            or exported_stats["degenerateFaceCount"] > before["degenerateFaceCount"]
+            or not exported_stats["consistentWinding"]
+            or exported_stats["boundaryEdgeCount"] >= before["boundaryEdgeCount"]
+            or exported_quality["duplicateFaceCount"]):
+        raise ValueError("CANDIDATE_EXPORT_ROUNDTRIP_CHECK_FAILED")
+    quality["exportRoundtrip"] = {
+        "checksPassed": True, "topology": exported_stats,
+        "scope": "EXPORTED_GLB_RELOADED_WITH_EXACT_POSITION_WELDING",
+    }
+    exported_patch_quality = local_patch_quality(mesh, exported)
+    if (exported_patch_quality["localIntersection"]["status"] == "FAIL"
+            or strategy in ("freeform_patch_v1", "local_symmetry_patch_v1")
+            and exported_patch_quality["localIntersection"]["status"] != "PASS"):
+        raise ValueError("CANDIDATE_EXPORT_LOCAL_INTERSECTION_CHECK_FAILED")
+    quality["exportRoundtrip"]["localPatchQuality"] = exported_patch_quality
     patch = Mesh(candidate.vertices, candidate.faces[len(mesh.faces):]).subset(
         np.ones(patch_faces, dtype=bool))
     patch.write_obj(patch_file)

@@ -11,18 +11,21 @@ const finishes = {
 };
 
 /** Presentation lighting only: never modifies the stored archive or its geometry. */
-export function createArchiveExhibitScene(host: HTMLElement, model: BuiltRepairModel) {
+export function createArchiveExhibitScene(host: HTMLElement, model: BuiltRepairModel, gallery = false) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setClearColor(0, 0);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = gallery ? .85 : 1.15;
+  renderer.shadowMap.enabled = gallery;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   host.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   const environment = new RoomEnvironment();
   const pmrem = new THREE.PMREMGenerator(renderer);
   const target = pmrem.fromScene(environment, .04);
   scene.environment = target.texture;
+  scene.environmentIntensity = gallery ? .55 : 1;
   environment.dispose(); pmrem.dispose();
   const camera = new THREE.PerspectiveCamera(38, 1, .1, 100);
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -39,6 +42,7 @@ export function createArchiveExhibitScene(host: HTMLElement, model: BuiltRepairM
   const reset = () => {
     const narrow = host.clientWidth < 600;
     camera.position.set(narrow ? 7 : 5.6, 2.7, narrow ? 11.8 : 8.4);
+    if (gallery) camera.position.set(1.1, 3.5, 8.9);
     controls.target.set(0, .05, 0); controls.update();
   };
   reset();
@@ -55,8 +59,11 @@ export function createArchiveExhibitScene(host: HTMLElement, model: BuiltRepairM
   model.root.updateMatrixWorld(true);
   const normalized = new THREE.Box3().setFromObject(model.observedGroup);
   model.root.position.sub(normalized.getCenter(new THREE.Vector3()));
-  scene.add(new THREE.HemisphereLight('#ede9ff', '#313544', 2));
-  const lights = [
+  scene.add(new THREE.HemisphereLight('#ede9ff', '#313544', gallery ? .8 : 2));
+  const lights = gallery ? [
+    { color: '#ffd6a1', position: [-4, 4, 2], power: 88 },
+    { color: '#fff3e0', position: [2, 4, -2], power: 40 },
+  ] : [
     { color: '#95eaff', position: [-4, 2, 3], power: 60 },
     { color: '#bc8bff', position: [4, 3, -2], power: 80 },
     { color: '#e2e626', position: [-4, -1, -2], power: 30 },
@@ -64,6 +71,20 @@ export function createArchiveExhibitScene(host: HTMLElement, model: BuiltRepairM
   for (const light of lights) {
     const lamp = new THREE.PointLight(light.color, light.power, 18, 2);
     lamp.position.set(...light.position as [number, number, number]); scene.add(lamp);
+  }
+  const floor = gallery ? new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: .3 })) : null;
+  if (floor) {
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -size.y / 2 - .012;
+    floor.receiveShadow = true;
+    scene.add(floor);
+    const sun = new THREE.DirectionalLight('#ffdbb2', 2);
+    sun.position.set(-5, 6, 3);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.normalBias = .025;
+    scene.add(sun);
+    model.observedGroup.traverse(child => { if (child instanceof THREE.Mesh) child.castShadow = true; });
   }
   const meshes: { mesh: THREE.Mesh; original: THREE.Material | THREE.Material[] }[] = [];
   model.observedGroup.traverse(child => {
@@ -89,7 +110,7 @@ export function createArchiveExhibitScene(host: HTMLElement, model: BuiltRepairM
     frame = requestAnimationFrame(render);
     if (document.hidden) return;
     const seconds = clock.getElapsedTime();
-    pivot.position.y = reduced.matches ? 0 : Math.sin(seconds * .8) * .065;
+    pivot.position.y = gallery || reduced.matches ? 0 : Math.sin(seconds * .8) * .065;
     controls.update(); renderer.render(scene, camera);
   };
   render();
@@ -102,6 +123,8 @@ export function createArchiveExhibitScene(host: HTMLElement, model: BuiltRepairM
       controls.dispose();
       setFinish('original');
       model.dispose();
+      floor?.geometry.dispose(); floor?.material.dispose();
+      scene.traverse(child => { if (child instanceof THREE.DirectionalLight) child.shadow.dispose(); });
       target.dispose();
       renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove();
     },

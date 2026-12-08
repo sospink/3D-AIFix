@@ -261,6 +261,33 @@ RELATIONS = {
         "SELECT COUNT(*) FROM vision_requests r LEFT JOIN asset_references f ON f.id=r.applied_reference_id "
         "WHERE r.applied_reference_id IS NOT NULL AND (f.id IS NULL OR f.reference_kind<>'NOTE' "
         "OR f.asset_id<>r.asset_id OR f.asset_version_id<>r.asset_version_id)"),
+    "working_action_asset": ("asset_working_actions", "assets",
+        "SELECT COUNT(*) FROM asset_working_actions w LEFT JOIN assets a ON a.id=w.asset_id "
+        "WHERE a.id IS NULL"),
+    "working_action_versions": ("asset_working_actions", "asset_versions",
+        "SELECT COUNT(*) FROM asset_working_actions w "
+        "LEFT JOIN asset_versions s ON s.id=w.source_version_id "
+        "LEFT JOIN asset_versions v ON v.id=w.version_id "
+        "WHERE s.id IS NULL OR v.id IS NULL OR s.asset_id<>w.asset_id OR v.asset_id<>w.asset_id"),
+    "working_action_task": ("asset_working_actions", "task_runs",
+        "SELECT COUNT(*) FROM asset_working_actions w LEFT JOIN task_runs t ON t.id=w.task_id "
+        "WHERE t.id IS NULL OR t.task_type<>'ANALYZE_MODEL' OR t.asset_id IS NULL "
+        "OR t.asset_id<>w.asset_id OR t.input_version_id IS NULL "
+        "OR t.input_version_id<>w.version_id OR t.owner_username<>w.actor"),
+    "feedback_task": ("repair_feedback_actions", "task_runs",
+        "SELECT COUNT(*) FROM repair_feedback_actions f "
+        "LEFT JOIN task_runs t ON t.id=f.task_id LEFT JOIN task_runs p ON p.id=f.parent_task_id "
+        "LEFT JOIN task_runs r ON r.id=f.root_task_id "
+        "WHERE t.id IS NULL OR p.id IS NULL OR r.id IS NULL "
+        "OR t.task_type<>'AGENT_PLAN' OR p.task_type<>'REPAIR_MODEL' OR r.task_type<>'REPAIR_MODEL' "
+        "OR t.asset_id IS NULL OR p.asset_id IS NULL OR r.asset_id IS NULL "
+        "OR t.asset_id<>f.asset_id OR p.asset_id<>f.asset_id OR r.asset_id<>f.asset_id "
+        "OR t.input_version_id IS NULL OR p.input_version_id IS NULL OR r.input_version_id IS NULL "
+        "OR t.input_version_id<>p.input_version_id OR t.input_version_id<>r.input_version_id "
+        "OR t.owner_username<>f.actor OR f.round_number<1 OR f.round_number>2"),
+    "feedback_plan": ("repair_feedback_actions", "repair_plans",
+        "SELECT COUNT(*) FROM repair_feedback_actions f LEFT JOIN repair_plans p ON p.id=f.plan_id "
+        "WHERE p.id IS NULL OR p.asset_id<>f.asset_id OR p.task_id<>f.task_id"),
 }
 
 

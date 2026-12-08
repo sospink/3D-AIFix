@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "retrievedDate": "2026-12-07",
+  "weightsIncluded": false,
+  "dependenciesInstalled": false,
+  "pretrainedInferenceVerified": false,
+  "sources": [
+    {
+      "directory": "PoinTr",
+      "repository": "https://github.com/yuxumin/PoinTr",
+      "commit": "4603257ed3db9e7dad349b712e1b2fe0da207015",
+      "license": "MIT"
+    },
+    {
+      "directory": "MeshXL",
+      "repository": "https://github.com/OpenMeshLab/MeshXL",
+      "commit": "1bfbf568ee188291f7d0bf021506b90d6f282c21",
+      "license": "MIT"
+    },
+    {
+      "directory": "DiffComplete",
+      "repository": "https://github.com/JIA-Lab-research/DiffComplete",
+      "commit": "73563f0e14d67c9201bdec468f9d1ee73ca259a4",
+      "license": "Apache-2.0"
+    }
+  ]
+}

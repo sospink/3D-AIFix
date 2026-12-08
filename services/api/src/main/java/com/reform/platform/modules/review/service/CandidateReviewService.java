@@ -2,6 +2,7 @@ package com.reform.platform.modules.review.service;
 
 import com.reform.platform.common.Values;
 import com.reform.platform.modules.archive.service.ArchiveService;
+import com.reform.platform.modules.asset.domain.CandidateQuality;
 import com.reform.platform.modules.asset.mapper.AssetMapper;
 import com.reform.platform.modules.asset.mapper.AssetVersionMapper;
 import com.reform.platform.modules.asset.service.AssetQueryService;
@@ -10,7 +11,6 @@ import com.reform.platform.modules.auth.service.Access;
 import com.reform.platform.modules.review.mapper.ReviewDecisionMapper;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -75,39 +75,7 @@ public class CandidateReviewService {
     }
 
     private static void requireAdoptableQuality(Map<String, Object> quality) {
-        if (!Boolean.TRUE.equals(quality.get("requiresHumanReview"))
-                || !Boolean.FALSE.equals(quality.get("hasGroundTruth"))
-                || !Boolean.TRUE.equals(quality.get("checksPassed"))
-                || !Boolean.TRUE.equals(quality.get("observedFacesPreserved"))
-                || !(quality.get("observedVerticesMaxDeltaMm") instanceof Number delta)
-                || delta.doubleValue() != 0
-                || !(quality.get("patchFaceCount") instanceof Number faces)
-                || faces.intValue() < 1) {
-            throw Values.conflict("候选未通过保留区域和补片基本检查");
-        }
-        if (!(quality.get("checks") instanceof List<?> checks)) {
-            throw Values.conflict("候选关键质量检查未通过");
-        }
-        for (String required :
-                Set.of(
-                        "observed_geometry_preserved",
-                        "boundary_reduced",
-                        "nonmanifold_and_winding")) {
-            if (!hasPassedCheck(checks, required)) {
-                throw Values.conflict("候选关键质量检查未通过");
-            }
-        }
-    }
-
-    private static boolean hasPassedCheck(List<?> checks, String required) {
-        for (Object check : checks) {
-            if (check instanceof Map<?, ?> entry
-                    && required.equals(entry.get("id"))
-                    && "PASS".equals(entry.get("status"))) {
-                return true;
-            }
-        }
-        return false;
+        CandidateQuality.requireUsable(quality);
     }
 
     private static String id() {

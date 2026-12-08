@@ -59,18 +59,31 @@ public class AssetMutationService {
             String upAxis,
             MultipartFile file,
             String user) {
+        return upload(projectId, name, units, upAxis, file, "LOCAL_IMPORT", user);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Map<String, Object> upload(
+            String projectId,
+            String name,
+            String units,
+            String upAxis,
+            MultipartFile file,
+            String sourceType,
+            String user) {
         access.lockProject(projectId);
         access.edit(projectId, user);
         validateUnits(units, upAxis);
+        if (!Set.of("SCAN", "LOCAL_IMPORT").contains(sourceType)) throw Values.bad("模型来源不支持");
         if (name == null || name.isBlank() || name.length() > 160)
             throw Values.bad("资产名称不能为空且最多160字");
-        ModelFiles.FileData data = ModelFiles.read(file, Set.of("obj", "stl", "glb", "ply"));
+        ModelFiles.FileData data = ModelFiles.read(file, Set.of("obj", "stl", "glb", "ply", "zip"));
         if (data.format().equals("glb")) {
             units = "m";
             upAxis = "Y";
         }
         String assetId = id(), versionId = id();
-        assetMapper.insert(
+        var asset =
                 AssetEntity.source(
                         assetId,
                         projectId,
@@ -80,7 +93,9 @@ public class AssetMutationService {
                         versionId,
                         user,
                         now(),
-                        now()));
+                        now());
+        asset.setSourceType(sourceType);
+        assetMapper.insert(asset);
         assetVersionMapper.insertSourceVersion(versionId, assetId, units, upAxis, now());
         files.saveFile(assetId, versionId, null, null, "source", data, true);
         String taskId =
@@ -105,7 +120,7 @@ public class AssetMutationService {
         access.edit(asset.get("projectId").toString(), user);
         validateUnits(units, upAxis);
         if (queries.activeTask(assetId)) throw Values.conflict("资产仍有运行中的任务");
-        ModelFiles.FileData data = ModelFiles.read(file, Set.of("obj", "stl", "glb", "ply"));
+        ModelFiles.FileData data = ModelFiles.read(file, Set.of("obj", "stl", "glb", "ply", "zip"));
         String version = id();
         if (data.format().equals("glb")) {
             units = "m";

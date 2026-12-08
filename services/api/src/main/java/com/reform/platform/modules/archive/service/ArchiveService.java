@@ -127,13 +127,16 @@ public class ArchiveService {
     }
 
     public Map<String, Object> archives(
-            String projectId, String q, int page, int size, String user) {
+            String projectId, String q, int page, int size, String status, String user) {
         access.view(projectId, user);
         Values.page(page);
         Values.size(size);
-        Long total = archiveMapper.countArchives(projectId, Values.like(q));
+        if (!java.util.Set.of("", "NOT_REQUESTED", "PENDING", "PROCESSING", "FAILED", "CONFIRMED")
+                .contains(status)) throw Values.bad("未知存证状态");
+        Long total = archiveMapper.countArchives(projectId, Values.like(q), status);
         var rows =
-                archiveMapper.findArchivesPage(projectId, Values.like(q), size, (page - 1) * size);
+                archiveMapper.findArchivesPage(
+                        projectId, Values.like(q), status, size, (page - 1) * size);
         return Values.page(Values.camelList(rows), total, page, size);
     }
 

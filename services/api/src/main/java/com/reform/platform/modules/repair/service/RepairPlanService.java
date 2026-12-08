@@ -7,6 +7,7 @@ import com.reform.platform.modules.asset.service.WorkflowQueueService;
 import com.reform.platform.modules.asset.vo.WorkflowResults.PlanRequested;
 import com.reform.platform.modules.asset.vo.WorkflowResults.TaskReference;
 import com.reform.platform.modules.auth.service.Access;
+import com.reform.platform.modules.project.service.ProjectService;
 import com.reform.platform.modules.reference.service.VersionContextService;
 import com.reform.platform.modules.repair.mapper.RepairPlanMapper;
 import com.reform.platform.modules.task.domain.TaskStatus;
@@ -38,6 +39,7 @@ public class RepairPlanService {
     private final boolean harnessEnabled;
     private final AssetQueryService queries;
     private final WorkflowQueueService queueService;
+    private final ProjectService projects;
 
     public RepairPlanService(
             AssetMapper assetMapper,
@@ -48,7 +50,8 @@ public class RepairPlanService {
             RepairTemplateService templates,
             @Value("${app.harness-enabled:false}") boolean harnessEnabled,
             AssetQueryService queries,
-            WorkflowQueueService queueService) {
+            WorkflowQueueService queueService,
+            ProjectService projects) {
         this.assetMapper = assetMapper;
         this.repairPlanMapper = repairPlanMapper;
         this.taskRunMapper = taskRunMapper;
@@ -58,6 +61,7 @@ public class RepairPlanService {
         this.harnessEnabled = harnessEnabled;
         this.queries = queries;
         this.queueService = queueService;
+        this.projects = projects;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -68,6 +72,22 @@ public class RepairPlanService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public PlanRequested createPlan(
             String assetId, String goal, String templateId, Object templateRevision, String user) {
+        return queuePlan(assetId, goal, templateId, templateRevision, null, user);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public PlanRequested createFeedbackPlan(
+            String assetId, String goal, Map<String, Object> feedback, String user) {
+        return queuePlan(assetId, goal, null, null, feedback, user);
+    }
+
+    private PlanRequested queuePlan(
+            String assetId,
+            String goal,
+            String templateId,
+            Object templateRevision,
+            Map<String, Object> feedback,
+            String user) {
         if (!harnessEnabled)
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Harness尚未启用");
         var asset = queries.lockAsset(assetId, user);
@@ -85,8 +105,13 @@ public class RepairPlanService {
         var templateSnapshot =
                 templates.snapshotForPlan(
                         asset.get("projectId").toString(), templateId, templateRevision, user);
+        if (feedback != null && feedback.get("templateSnapshot") != null)
+            templateSnapshot = Values.object(feedback.get("templateSnapshot"));
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("projectId", asset.get("projectId"));
+        payload.put("assetName", asset.get("name"));
+        payload.put("projectName", projects.get(asset.get("projectId").toString(), user).name());
+        payload.put("planId", planId);
         payload.put("assetVersionId", version);
         payload.put("goal", goal);
         payload.put("analysis", compactAnalysis(analysis));
@@ -95,6 +120,7 @@ public class RepairPlanService {
         payload.put("contextRevision", contextSnapshot.get("revision"));
         payload.put("selectionContext", contextSnapshot.get("selectionContext"));
         payload.put("references", contextSnapshot.get("references"));
+        if (feedback != null) payload.put("repairFeedback", feedback);
         if (templateSnapshot != null) payload.put("templateSnapshot", templateSnapshot);
         String task =
                 queueService.queue(
@@ -210,18 +236,43 @@ public class RepairPlanService {
                                                         item.get("blocksAutomaticRepair"))))
             throw Values.conflict("当前网格未通过自动修复输入检查，请先处理分析诊断");
         String strategy = String.valueOf(draft.get("strategy"));
-        if (!Set.of("planar_patch_v1", "cylindrical_patch_v1", "mirror_patch_v1")
+        if (!Set.of(
+                        "planar_patch_v1",
+                        "cylindrical_patch_v1",
+                        "mirror_patch_v1",
+                        "radial_shell_patch_v1",
+                        "freeform_patch_v1",
+                        "local_symmetry_patch_v1")
                 .contains(strategy)) throw Values.conflict("该方案需人工评审，不能自动执行");
-        boolean mirror = strategy.equals("mirror_patch_v1");
+        boolean localSymmetry = strategy.equals("local_symmetry_patch_v1");
+        boolean mirror = strategy.equals("mirror_patch_v1") || localSymmetry;
         Object eligibleStrategies =
                 analysis.get(mirror ? "conditionalStrategies" : "supportedStrategies");
         if (!(eligibleStrategies instanceof List<?> supported) || !supported.contains(strategy))
             throw Values.conflict(mirror ? "当前分析不满足镜像条件候选的拓扑前提" : "当前实算分析不支持此方法");
         if (!Boolean.TRUE.equals(draft.get("requiresHumanConfirmation"))
                 || Boolean.TRUE.equals(draft.get("usesGPU"))) throw Values.bad("方案不满足受控执行约束");
-        if (parameters.keySet().stream()
-                .anyMatch(key -> !Set.of("boundaryLoopId", "symmetryPlane").contains(key)))
-            throw Values.bad("存在不支持的算法参数");
+        if (strategy.equals("radial_shell_patch_v1")) {
+            validateRadialPair(parameters, analysis);
+            return;
+        }
+        Set<String> allowed =
+                localSymmetry
+                        ? Set.of(
+                                "boundaryLoopId",
+                                "symmetryPlane",
+                                "reconstructionMode",
+                                "localSymmetry")
+                        : strategy.equals("freeform_patch_v1")
+                                ? Set.of("boundaryLoopId", "freeform")
+                                : Set.of("boundaryLoopId", "symmetryPlane");
+        if (!allowed.containsAll(parameters.keySet())) throw Values.bad("存在不支持的算法参数");
+        if (localSymmetry) validateLocalSymmetry(parameters);
+        if (strategy.equals("freeform_patch_v1")) {
+            if (!(parameters.get("boundaryLoopId") instanceof String))
+                throw Values.bad("自由曲面方法必须明确实际边界");
+            if (parameters.containsKey("freeform")) validateFreeform(parameters.get("freeform"));
+        }
         List<?> loops = analysis.get("boundaryLoops") instanceof List<?> list ? list : List.of();
         Map<String, Object> selectedLoop = null;
         if (parameters.containsKey("boundaryLoopId")) {
@@ -242,7 +293,8 @@ public class RepairPlanService {
                 throw Values.conflict("所选边界未通过该方法的实算拟合前提");
         }
         if (mirror) {
-            if (loops.size() != 1) throw Values.bad("镜像条件候选必须来自单个简单边界，不能自动封闭其他开口");
+            if (!localSymmetry && loops.size() != 1)
+                throw Values.bad("镜像条件候选必须来自单个简单边界，不能自动封闭其他开口");
             Map<String, Object> plane = Values.object(parameters.get("symmetryPlane"));
             if (!"user_confirmed".equals(plane.get("source"))
                     || !(plane.get("normal") instanceof List<?> normal)
@@ -260,6 +312,81 @@ public class RepairPlanService {
                                     .mapToDouble(n -> Math.pow(((Number) n).doubleValue(), 2))
                                     .sum();
             if (length < 1e-12) throw Values.bad("对称面法向量不能为零");
+            if (localSymmetry && Math.abs(length - 1) > 1e-6) throw Values.bad("局部对应部件法向必须为单位向量");
+        }
+    }
+
+    private static void validateLocalSymmetry(Map<String, Object> parameters) {
+        if (!"RESEARCH_HYPOTHESIS".equals(parameters.get("reconstructionMode"))
+                || !(parameters.get("boundaryLoopId") instanceof String text)
+                || text.isBlank()) throw Values.bad("局部对应部件补建必须明确研究用途与目标边界");
+        if (!(parameters.get("symmetryPlane") instanceof Map<?, ?> plane)
+                || !plane.keySet().equals(Set.of("normal", "offsetMm", "source")))
+            throw Values.bad("必须明确确认完整局部对应平面");
+        if (!parameters.containsKey("localSymmetry")) return;
+        if (!(parameters.get("localSymmetry") instanceof Map<?, ?> options)
+                || !Set.of("seamGapMm", "transitionMm", "collarTension")
+                        .containsAll(options.keySet())) throw Values.bad("局部对应部件参数不支持");
+        Map<String, double[]> ranges =
+                Map.of(
+                        "seamGapMm",
+                        new double[] {.05, 2},
+                        "transitionMm",
+                        new double[] {.5, 20},
+                        "collarTension",
+                        new double[] {0, 1});
+        for (var item : ((Map<?, ?>) parameters.get("localSymmetry")).entrySet()) {
+            var range = ranges.get(item.getKey());
+            if (!(item.getValue() instanceof Number number)
+                    || !Double.isFinite(number.doubleValue())
+                    || number.doubleValue() < range[0]
+                    || number.doubleValue() > range[1]) throw Values.bad("局部对应部件参数超出范围");
+        }
+    }
+
+    private static void validateFreeform(Object raw) {
+        if (!(raw instanceof Map<?, ?> settings)
+                || !Set.of("smoothing", "maxDeviationMm", "targetEdgeMm")
+                        .containsAll(settings.keySet())) throw Values.bad("自由曲面参数不支持");
+        Map<String, double[]> bounds =
+                Map.of(
+                        "smoothing",
+                        new double[] {0, .1},
+                        "maxDeviationMm",
+                        new double[] {.01, 2},
+                        "targetEdgeMm",
+                        new double[] {.2, 10});
+        for (var entry : ((Map<?, ?>) raw).entrySet()) {
+            double[] range = bounds.get(entry.getKey());
+            if (!(entry.getValue() instanceof Number number)
+                    || !Double.isFinite(number.doubleValue())
+                    || number.doubleValue() < range[0]
+                    || number.doubleValue() > range[1]) throw Values.bad("自由曲面参数超出允许范围");
+        }
+    }
+
+    private static void validateRadialPair(
+            Map<String, Object> parameters, Map<String, Object> analysis) {
+        if (!parameters.keySet().equals(Set.of("boundaryLoopIds"))
+                || !(parameters.get("boundaryLoopIds") instanceof List<?> ids)
+                || ids.size() != 2
+                || ids.stream().anyMatch(value -> !(value instanceof String text) || text.isBlank())
+                || ids.stream().distinct().count() != 2) throw Values.bad("环向内外壳修复必须明确选择两个不同的实际边界");
+        List<?> loops = analysis.get("boundaryLoops") instanceof List<?> list ? list : List.of();
+        if (loops.size() != 2) throw Values.conflict("当前环向方法仅支持一组成对内外壳缺损");
+        for (Object id : ids) {
+            Map<String, Object> selected =
+                    loops.stream()
+                            .filter(raw -> raw instanceof Map<?, ?> row && id.equals(row.get("id")))
+                            .map(Values::object)
+                            .findFirst()
+                            .orElseThrow(() -> Values.bad("成对边界不属于当前分析"));
+            Map<String, Object> methods = Values.object(selected.get("methodEligibility"));
+            Map<String, Object> checked = Values.object(methods.get("radial_shell_patch_v1"));
+            if (!Boolean.TRUE.equals(checked.get("eligible"))
+                    || !(checked.get("boundaryLoopIds") instanceof List<?> measured)
+                    || measured.size() != 2
+                    || !measured.containsAll(ids)) throw Values.conflict("当前边界未通过环向内外壳的实算配对与拟合检查");
         }
     }
 

@@ -1,5 +1,6 @@
 import json
 import math
+import re
 import unicodedata
 from datetime import datetime
 from typing import Literal
@@ -13,6 +14,12 @@ METHODS = [
      "requires": "目标边界methodEligibility.cylindrical_patch_v1.eligible=true；读取真实轴/半径、邻域径向残差≤0.2mm和缺损弧<180°；人员确认圆柱先验"},
     {"id": "mirror_patch_v1", "state": "EXPERIMENTAL",
      "requires": "conditionalStrategies登记且只有单边界；明确用户对称先验，执行前必须由人核实平面；分析不能证明对称真值"},
+    {"id": "radial_shell_patch_v1", "state": "EXPERIMENTAL",
+     "requires": "两条边界均有radial_shell_patch_v1.eligible=true及相同boundaryLoopIds；两条都已保存为REPAIR；用户明确要求成对内外壳修复；仅规则环向采样且CPU依赖就绪时可用"},
+    {"id": "freeform_patch_v1", "state": "EXPERIMENTAL",
+     "requires": "目标边界freeform_patch_v1.eligible=true且已保存为REPAIR；只适用单值局部曲面，依据邻域薄板样条和四折观测留出；不是任意大缺失生成器"},
+    {"id": "local_symmetry_patch_v1", "state": "EXPERIMENTAL",
+     "requires": "conditionalStrategies登记；明确的局部对应部件与平面先验、REPAIR边界、RESEARCH_HYPOTHESIS研究用途；仅无贴图单材质；执行再量测并检查，不证明精细原貌"},
     {"id": "manual_review", "state": "AVAILABLE", "requires": "证据不足或不满足方法前提"},
 ]
 
@@ -142,6 +149,21 @@ class UserReference(StrictModel):
         return self
 
 
+class RepairFeedback(StrictModel):
+    parentTaskId: str = Field(min_length=1, max_length=100)
+    rootTaskId: str = Field(min_length=1, max_length=100)
+    round: int = Field(ge=1, le=2)
+    assetVersionId: str = Field(min_length=1, max_length=100)
+    contextRevision: int = Field(ge=0)
+    status: Literal["COMPLETED", "FAILED"]
+    strategy: str = Field(min_length=1, max_length=100)
+    parameters: dict
+    errorCode: str | None = Field(default=None, max_length=160)
+    quality: dict | None = None
+    source: Literal["PERSISTED_REPAIR_TASK_RESULT"]
+    templateSnapshot: dict | None = None
+
+
 class PlanInput(StrictModel):
     projectId: str = Field(min_length=1, max_length=64)
     assetVersionId: str = Field(min_length=1, max_length=100)
@@ -152,6 +174,10 @@ class PlanInput(StrictModel):
     contextRevision: int | None = Field(default=None, ge=0, le=2**53 - 1)
     selectionContext: SelectionContext | None = None
     references: list[UserReference] = Field(default_factory=list, max_length=12)
+    assetName: str | None = Field(default=None, max_length=160)
+    projectName: str | None = Field(default=None, max_length=120)
+    planId: str | None = Field(default=None, min_length=1, max_length=64)
+    repairFeedback: RepairFeedback | None = None
 
     @field_validator("selectionContext", mode="before")
     @classmethod
@@ -160,6 +186,11 @@ class PlanInput(StrictModel):
 
     @model_validator(mode="after")
     def verify_analysis(self):
+        if self.repairFeedback and (
+                self.repairFeedback.assetVersionId != self.assetVersionId
+                or self.repairFeedback.contextRevision != self.contextRevision
+                or self.evidenceSource != "MESH_ANALYSIS"):
+            raise ValueError("REPAIR_FEEDBACK_CONTEXT_MISMATCH")
         if self.evidenceSource == "MESH_ANALYSIS":
             if not self.analysis or self.analysis.get("kind") != "MESH_ANALYSIS":
                 raise ValueError("REAL_MESH_ANALYSIS_REQUIRED")
@@ -203,20 +234,69 @@ class SymmetryPlane(StrictModel):
         return self
 
 
+class FreeformOptions(StrictModel):
+    smoothing: float = Field(default=.001, ge=0, le=.1, allow_inf_nan=False)
+    maxDeviationMm: float = Field(default=.2, ge=.01, le=2, allow_inf_nan=False)
+    targetEdgeMm: float = Field(default=2.0, ge=.2, le=10, allow_inf_nan=False)
+
+
+class LocalSymmetryOptions(StrictModel):
+    seamGapMm: float = Field(default=.5, ge=.05, le=2, allow_inf_nan=False)
+    transitionMm: float = Field(default=6.0, ge=.5, le=20, allow_inf_nan=False)
+    collarTension: float = Field(default=1.0, ge=0, le=1, allow_inf_nan=False)
+
+
 class Parameters(StrictModel):
     boundaryLoopId: str | None = Field(default=None, pattern=r"^B[0-9]{3,6}$")
     symmetryPlane: SymmetryPlane | None = None
+    boundaryLoopIds: list[str] | None = Field(default=None, min_length=2, max_length=2)
+    freeform: FreeformOptions | None = None
+    reconstructionMode: Literal["RESEARCH_HYPOTHESIS"] | None = None
+    localSymmetry: LocalSymmetryOptions | None = None
+
+    @model_validator(mode="after")
+    def valid_pair(self):
+        if self.boundaryLoopIds is not None:
+            if (len(set(self.boundaryLoopIds)) != 2
+                    or any(not re.fullmatch(r"B[0-9]{3,6}", item) for item in self.boundaryLoopIds)
+                    or self.boundaryLoopId is not None or self.symmetryPlane is not None
+                    or self.freeform is not None or self.reconstructionMode is not None
+                    or self.localSymmetry is not None):
+                raise ValueError("EXPLICIT_DISTINCT_BOUNDARY_PAIR_REQUIRED")
+        return self
 
 
 class Draft(StrictModel):
     assetVersionId: str = Field(min_length=1, max_length=100)
-    strategy: Literal["planar_patch_v1", "cylindrical_patch_v1", "mirror_patch_v1", "manual_review"]
+    strategy: Literal["planar_patch_v1", "cylindrical_patch_v1", "mirror_patch_v1",
+                      "radial_shell_patch_v1", "freeform_patch_v1", "local_symmetry_patch_v1", "manual_review"]
     assumptions: list[str] = Field(min_length=1, max_length=10)
     requiresHumanConfirmation: Literal[True]
     usesGPU: Literal[False]
     candidateCount: int = Field(ge=1, le=3)
     rationale: str = Field(min_length=1, max_length=1500)
     parameters: Parameters = Field(default_factory=Parameters)
+
+    @model_validator(mode="after")
+    def strategy_scope(self):
+        pair = self.parameters.boundaryLoopIds
+        if self.strategy == "radial_shell_patch_v1":
+            if pair is None:
+                raise ValueError("RADIAL_PAIR_PARAMETERS_REQUIRED")
+        elif pair is not None:
+            raise ValueError("BOUNDARY_PAIR_ONLY_FOR_RADIAL_METHOD")
+        if self.strategy == "freeform_patch_v1":
+            if self.parameters.boundaryLoopId is None or self.parameters.symmetryPlane is not None:
+                raise ValueError("FREEFORM_EXPLICIT_BOUNDARY_REQUIRED")
+        elif self.parameters.freeform is not None:
+            raise ValueError("FREEFORM_OPTIONS_ONLY_FOR_FREEFORM_METHOD")
+        if self.strategy == "local_symmetry_patch_v1":
+            if (self.parameters.boundaryLoopId is None or self.parameters.symmetryPlane is None
+                    or self.parameters.reconstructionMode != "RESEARCH_HYPOTHESIS"):
+                raise ValueError("LOCAL_SYMMETRY_RESEARCH_PRIOR_REQUIRED")
+        elif self.parameters.reconstructionMode is not None or self.parameters.localSymmetry is not None:
+            raise ValueError("LOCAL_SYMMETRY_PARAMETERS_ONLY_FOR_LOCAL_METHOD")
+        return self
 
     @field_validator("requiresHumanConfirmation", "usesGPU", mode="before")
     @classmethod
@@ -271,7 +351,34 @@ def enforce_context_constraints(draft: dict, payload: PlanInput) -> dict:
     if reference_consistency(payload)["status"] == "CONFLICT":
         reasons.append("用户参考资料中的同名尺寸声明冲突，需人工核实，不能改变已有扫描几何")
     selections = payload.selectionContext.selections if payload.selectionContext else []
-    if selections:
+    if draft["strategy"] == "local_symmetry_patch_v1":
+        parameters = draft.get("parameters", {})
+        if ("local_symmetry_patch_v1" not in (payload.analysis or {}).get("conditionalStrategies", [])
+                or parameters.get("reconstructionMode") != "RESEARCH_HYPOTHESIS"
+                or not any(item.boundaryLoopId == parameters.get("boundaryLoopId")
+                           and item.role == "REPAIR" for item in selections)):
+            reasons.append("局部对应部件需已登记条件策略、明确研究用途和已保存REPAIR目标")
+    if draft["strategy"] == "freeform_patch_v1":
+        target = draft.get("parameters", {}).get("boundaryLoopId")
+        loops = {item.get("id"): item for item in (payload.analysis or {}).get("boundaryLoops", [])}
+        checked = loops.get(target, {}).get("methodEligibility", {}).get("freeform_patch_v1", {})
+        if (not checked.get("eligible")
+                or not any(item.boundaryLoopId == target and item.role == "REPAIR" for item in selections)):
+            reasons.append("局部自由曲面需要实际拟合通过及已保存的REPAIR边界")
+    if draft["strategy"] == "radial_shell_patch_v1":
+        repair_ids = {item.boundaryLoopId for item in selections if item.role == "REPAIR"}
+        pair = draft.get("parameters", {}).get("boundaryLoopIds")
+        if (not isinstance(pair, list) or len(pair) != 2 or len(set(pair)) != 2
+                or not set(pair).issubset(repair_ids)):
+            reasons.append("环向内外壳修复的两条实际边界必须都已保存为REPAIR")
+        else:
+            loops = {item.get("id"): item for item in (payload.analysis or {}).get("boundaryLoops", [])}
+            for target in pair:
+                checked = loops.get(target, {}).get("methodEligibility", {}).get("radial_shell_patch_v1", {})
+                if (not checked.get("eligible") or set(checked.get("boundaryLoopIds", [])) != set(pair)):
+                    reasons.append("环向方法尚无匹配这组边界的实算适用性依据")
+                    break
+    elif selections:
         repair_ids = {item.boundaryLoopId for item in selections if item.role == "REPAIR"}
         target = draft.get("parameters", {}).get("boundaryLoopId")
         if target is None and payload.analysis:
@@ -291,6 +398,11 @@ def enforce_context_constraints(draft: dict, payload: PlanInput) -> dict:
 
 def compact_context(payload: PlanInput) -> dict:
     result = payload.model_dump(exclude_none=True)
+    # Business labels belong to diagnostics; geometric evidence remains version-bound.
+    for key in ("assetName", "projectName", "planId"):
+        result.pop(key, None)
+    if payload.evidenceSource == "MESH_ANALYSIS":
+        result.pop("analysisSummary", None)
     result["selectionContext"] = (
         payload.selectionContext.model_dump() if payload.selectionContext else {}
     )

@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { AppIcon, IconName } from '../../components/AppIcon';
+import { AssetStage } from './AssetStage';
 import { AssetShowcaseCard } from '../../components/AssetShowcaseCard';
 import { SlidingTabs } from '../../components/SlidingTabs';
 import { StudioSelect } from '../../components/StudioSelect';
@@ -14,7 +15,8 @@ interface AssetLibraryPageProps {
   onNavigate: (screen: ScreenId) => void;
   onSelectAssetAndNavigate: (assetId: string, screen: ScreenId) => void;
   renderArtwork?: (asset: AssetLibraryEntry, compact?: boolean) => React.ReactNode;
-  connection?: { total: number; loading?: boolean; error?: React.ReactNode; pagination?: React.ReactNode; canImport: boolean; projectName?: string };
+  renderStage?: (asset: AssetLibraryEntry) => React.ReactNode;
+  connection?: { total: number; loading?: boolean; error?: React.ReactNode; pagination?: React.ReactNode; canImport: boolean; projectName?: string; serverFiltered?: boolean };
 }
 
 const STATUS_META: Record<AssetStatus, { icon: IconName; colorClass: string }> = {
@@ -34,7 +36,7 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
   onUpdateFilters,
   onNavigate,
   onSelectAssetAndNavigate,
-  renderArtwork,
+  renderArtwork, renderStage,
   connection,
 }) => {
   const { searchQuery, projectFilter, sourceFilter, statusFilter, viewMode } = filters;
@@ -45,6 +47,7 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
   );
 
   const filteredAssets = useMemo(() => {
+    if (connection?.serverFiltered) return assets;
     return assets.filter((asset) => {
       const q = searchQuery.trim().toLowerCase();
       const matchesSearch =
@@ -68,7 +71,7 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
 
       return matchesSearch && matchesProject && matchesSource && matchesStatus;
     });
-  }, [assets, searchQuery, projectFilter, sourceFilter, statusFilter]);
+  }, [assets, searchQuery, projectFilter, sourceFilter, statusFilter, connection?.serverFiltered]);
 
   const hasActiveFilter =
     searchQuery.trim() !== '' ||
@@ -87,7 +90,7 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
 
   return (
     <div className="app-page-background flex-1 min-h-0 overflow-y-auto">
-      <div className="max-w-[1380px] mx-auto px-lg sm:px-xxl py-xl flex flex-col gap-xl">
+      <div className="asset-library-shell">
         {/* Editorial Page Header — No redundant nested header bar or KPI card wall */}
         <div className="flex flex-wrap items-end justify-between gap-md pb-lg border-b border-[#252A2E]">
           <div className="flex flex-col gap-1">
@@ -96,12 +99,10 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
                 资产库
               </h1>
               <span className="font-caption text-[13px] text-[#929CA5] tabular-nums">
-                {connection ? `共 ${connection.total} 项模型资产 · 当前页 ${filteredAssets.length} 项` : `${filteredAssets.length} / ${assets.length} 项模型资产`}
+                {connection?.total ?? filteredAssets.length} 件资产
               </span>
             </div>
-            <p className="font-body text-[13.5px] text-[#929CA5]">
-              {connection ? `${connection.projectName ?? '当前项目'} · 原始文件只读保留，分析和修复生成独立版本。` : '统一三分之四视角模型陈列；来源标签明确区分「合成验证」与「真实扫描」。'}
-            </p>
+
           </div>
 
           <button
@@ -137,26 +138,10 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
             </div>
 
             {/* Source Quick Filter Pills */}
-            <div role="group" aria-label="筛选资产来源" className="kin-source-filter hidden md:inline-flex items-center gap-1 p-[3px] rounded-full bg-[#181B1D] border border-[#2B3136]">
-              {(connection ? ['全部来源', '真实扫描', '本地导入'] : SOURCE_OPTIONS).map((opt) => {
-                const active = sourceFilter === opt;
-                return (
-                  <button
-                    key={opt}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => onUpdateFilters({ sourceFilter: opt })}
-                    className={`h-[28px] px-sm rounded-full font-caption text-[12px] transition-colors ${
-                      active
-                        ? 'bg-[#262B30] text-[#F0EEE9]'
-                        : 'text-[#929CA5] hover:text-[#D8DCE0]'
-                    }`}
-                  >
-                    {opt}
-                  </button>
-                );
-              })}
-            </div>
+            {connection && <div><StudioSelect aria-label="筛选资产来源" value={sourceFilter}
+              onValueChange={value => onUpdateFilters({ sourceFilter: value })}
+              options={['全部来源', '真实扫描', '本地导入'].map(value => ({ value, label: value }))}
+              className="h-[36px] px-md bg-[#1A1D20] border border-[#33393E] rounded-[6px] text-[12.5px] text-[#F0EEE9]" /></div>}
 
             <div className="relative">
               <StudioSelect
@@ -173,7 +158,7 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
                 aria-label="筛选阶段"
                 value={statusFilter}
                 onValueChange={value => onUpdateFilters({ statusFilter: value })}
-                options={['全部状态', '方案待确认', '待评审', '边界待确认', '已归档', '已驳回'].map(value => ({ value, label: value }))}
+                options={['全部状态', '方案待确认', '待评审', '边界待确认', '处理中', '已归档', '已驳回'].map(value => ({ value, label: value }))}
                 className="appearance-none h-[36px] pl-md pr-xl bg-[#1A1D20] text-[#F0EEE9] border border-[#33393E] focus:border-[#EDB263] rounded-[6px] font-label text-[12.5px] focus:outline-none cursor-pointer"
               />
             </div>
@@ -198,7 +183,7 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
             value={viewMode}
             onChange={(next) => onUpdateFilters({ viewMode: next })}
             items={[
-              { id: 'grid', label: '模型陈列' },
+              { id: 'grid', label: '展台' },
               { id: 'list', label: '紧凑列表' },
             ]}
           />
@@ -223,7 +208,7 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
               清除筛选
             </button>
           </div>
-        ) : viewMode === 'grid' ? (
+        ) : viewMode === 'grid' && renderStage ? (<AssetStage items={filteredAssets} total={connection?.total ?? filteredAssets.length} artwork={renderArtwork} model={renderStage} open={a=>onSelectAssetAndNavigate(a.id,a.targetScreen)} pager={connection?.pagination}/>) : viewMode === 'grid' ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-xl">
             {filteredAssets.map((asset) => (
               <AssetShowcaseCard
@@ -326,7 +311,7 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
             </table>
           </div>
         )}
-        {connection?.pagination}
+        {(viewMode !== 'grid' || !renderStage) && connection?.pagination}
       </div>
     </div>
   );

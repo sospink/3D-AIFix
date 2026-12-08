@@ -26,9 +26,11 @@ export interface WorkspaceConnection {
   renderArtwork?: (asset: AssetLibraryEntry) => React.ReactNode;
   tasks?: WorkspaceTaskEntry[]; onTask?: (task: WorkspaceTaskEntry) => void;
   renderTaskActions?: (task: WorkspaceTaskEntry) => React.ReactNode;
+  renderArchiveCover?: (archive: ArchiveRecord) => React.ReactNode;
   renderArchiveActions?: (archive: ArchiveRecord) => React.ReactNode;
   renderArchiveStatus?: (archive: ArchiveRecord) => React.ReactNode;
   onOpenArchive?: (id: string) => void;
+  projectTotal?: number; projectCover?: (row: WorkspaceProjectEntry) => React.ReactNode; projectStatus?: (row: WorkspaceProjectEntry) => React.ReactNode; projectDetails?: (row: WorkspaceProjectEntry) => void;
   projects?: WorkspaceProjectEntry[]; projectActions?: (project: WorkspaceProjectEntry) => React.ReactNode;
   headerActions?: React.ReactNode; onRefresh?: () => void;
   resources?: {
@@ -77,68 +79,21 @@ export const WorkspacePages: React.FC<WorkspacePagesProps> = ({
 
   return (
     <div className="app-page-background flex-1 min-h-0 overflow-y-auto">
-      <div className="max-w-[1280px] mx-auto px-lg sm:px-xxl py-xl flex flex-col gap-xl">
-        {connection?.feedback}
+      <div className={screen === 's02' ? 'project-gallery' : screen === 's13' ? 'archive-index' : "max-w-[1280px] mx-auto px-lg sm:px-xxl py-xl flex flex-col gap-xl"}>
+        {screen !== 's02' && screen !== 's13' && connection?.feedback}
         {/* S02: Projects */}
         {screen === 's02' && (
           <>
-            <div className="flex flex-wrap items-end justify-between gap-md pb-lg border-b border-[#252A2E]">
-              <div className="flex items-baseline gap-md">
-                <h1 className="font-title text-[24px] font-semibold text-[#F0EEE9]">项目列表</h1>
-                <span className="font-caption text-[13px] text-[#929CA5]">
-                  共 {projects.length} 个修复项目
-                </span>
-              </div>
-              {connection?.headerActions ?? <button
-                type="button"
-                onClick={() => onNavigate('s04')}
-                className="h-[36px] px-md rounded-[6px] bg-[#24282B] hover:bg-[#2C3135] border border-[#33393E] text-[#F0EEE9] font-label text-[13px]"
-              >
-                浏览全部资产
-              </button>}
-            </div>
+            <header className="project-heading"><h1>项目列表 <small>{connection?.projectTotal ?? projects.length} 个项目</small></h1>{connection?.headerActions}</header>
             {connection?.toolbar}
-
-            <div className="kin-row-list rounded-[10px] bg-[#1A1D20] border border-[#262B30] divide-y divide-[#252A2F]">
-              {projects.map((proj) => (
-                <article
-                  key={proj.id}
-                  className="p-lg flex flex-col md:flex-row md:items-center justify-between gap-lg hover:bg-[#22262A]/50 transition-colors"
-                >
-                  <div className="flex flex-col gap-1 max-w-2xl">
-                    <div className="flex items-center gap-sm">
-                      <span className="font-technical text-[11.5px] text-[#929CA5]" title={proj.id}>
-                        {proj.id.length > 16 ? proj.id.slice(0, 8) : proj.id}
-                      </span>
-                      <h2 className="font-heading text-[16px] font-semibold text-[#F0EEE9]">
-                        {proj.name}
-                      </h2>
-                      <span className="font-caption text-[12px] text-[#929CA5]">
-                        负责人：{proj.lead}
-                      </span>
-                    </div>
-                    <p className="font-body text-[13px] text-[#BBC0C5]">{proj.description}</p>
-                    <span className="font-caption text-[11.5px] text-[#7E8892]">
-                      {connection ? '项目时间' : '最近活动'}：{proj.updatedAt}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-lg shrink-0">
-                    <div className="flex items-center gap-md font-technical text-[12px] tabular-nums">
-                      <span className="text-[#BBC0C5]">资产 {proj.assetCount ?? '—'}</span>
-                      <span className="text-[#EDB263]">待评审 {proj.pendingReview ?? '—'}</span>
-                      <span className="text-[#85D4AE]">归档 {proj.archivedCount ?? '—'}</span>
-                    </div>
-                    {connection?.projectActions?.(proj) ?? <button
-                      type="button"
-                      onClick={() => onNavigate('s04')}
-                      className="h-[34px] px-md rounded-[6px] bg-[#24282B] hover:bg-[#2C3135] border border-[#33393E] text-[#F0EEE9] font-label text-[12.5px]"
-                    >
-                      查看项目资产
-                    </button>}
-                  </div>
-                </article>
-              ))}
-            </div>
+            {projects.length > 0 && <div className="project-list">{projects.map(proj => <article key={proj.id} className="project-row">
+              {connection?.projectCover?.(proj)}
+              <div className="project-copy"><h2><button title={proj.name} onClick={()=>connection?.projectDetails?.(proj)}>{proj.name}</button></h2><p title={proj.description}>{proj.description}</p></div>
+              <div className="project-lead"><small>负责人</small><span title={proj.lead}>{proj.lead}</span></div>
+              <div className="project-state"><small>项目状态</small>{connection?.projectStatus?.(proj)}</div>
+              {connection?.projectActions?.(proj)}
+            </article>)}</div>}
+            {connection?.feedback}
           </>
         )}
 
@@ -216,50 +171,17 @@ export const WorkspacePages: React.FC<WorkspacePagesProps> = ({
           </>
         )}
 
-        {/* S13: Archives */}
-        {screen === 's13' && (
-          <>
-            <div className="flex flex-wrap items-end justify-between gap-md pb-lg border-b border-[#252A2E]">
-              <div className="flex items-baseline gap-md">
-                <h1 className="font-title text-[24px] font-semibold text-[#F0EEE9]">归档中心</h1>
-                <span className="font-caption text-[13px] text-[#929CA5] tabular-nums">
-                  共 {connection?.archiveTotal ?? archives.length} 份不可变归档快照
-                </span>
-              </div>
-            </div>
-            {connection?.toolbar}
-
-            <div className="kin-row-list rounded-[10px] bg-[#1A1D20] border border-[#262B30] divide-y divide-[#252A2F]">
-              {archives.map((arc) => (
-                <div
-                  key={arc.id}
-                  className="p-lg flex flex-col gap-sm hover:bg-[#22262A]/40 transition-colors"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-md">
-                    <div className="flex flex-wrap items-center gap-sm min-w-0">
-                      <span className="font-technical text-[12px] text-[#EDB263] break-all">{arc.id}</span>
-                      {connection?.onOpenArchive ? <button type="button" className="font-heading text-[15px] font-semibold text-[#F0EEE9] hover:text-primary hover:underline underline-offset-4 text-left" title="打开资产展厅" onClick={() => connection.onOpenArchive?.(arc.id)}>{arc.assetTitle} ↗</button>
-                        : <span className="font-heading text-[15px] font-semibold text-[#F0EEE9]">{arc.assetTitle}</span>}
-                      <span className="px-2 py-[2px] rounded-full bg-[#1C2A24] border border-[#85D4AE]/30 font-technical text-[11px] text-[#85D4AE]">
-                        采用 {arc.adoptedVersion}
-                      </span>
-                      {connection?.renderArchiveStatus?.(arc)}
-                    </div>
-                    <span className="font-technical text-[12px] text-[#929CA5] tabular-nums">
-                      {arc.decisionDate} · {arc.fileSize}
-                    </span>
-                  </div>
-                  <p className="font-body text-[13px] text-[#BBC0C5]">{arc.notes}</p>
-                  <div className="font-caption text-[12px] text-[#929CA5]">
-                    采用人：{arc.reviewer} · 检查报告：{arc.reportId} · 原始输入只读留存
-                  </div>
-                  {connection?.renderArchiveActions?.(arc)}
-                </div>
-              ))}
-              {connection && archives.length === 0 && <p className="p-xl text-center font-body text-[13px] text-text-muted">尚无符合条件的归档。候选经过人员采用后会保存在这里。</p>}
-            </div>
-          </>
-        )}
+        {screen === 's13' && <>
+          <header className="archive-heading"><h1>归档中心</h1><span>{connection?.archiveTotal ?? archives.length} 份归档</span></header>
+          {connection?.toolbar}
+          <div className="archive-table"><table aria-label="归档记录"><thead><tr>{['归档资产','采用版本','采用人','归档时间 ↓','存证状态','操作'].map(title=><th key={title}>{title}</th>)}</tr></thead>
+          <tbody>{archives.map(arc=><tr key={arc.id}>
+            <td><div className="archive-identity"><div className="archive-cover">{connection?.renderArchiveCover?.(arc)}</div><div>{connection?.onOpenArchive ? <button title={arc.assetTitle} onClick={()=>connection.onOpenArchive?.(arc.id)}>{arc.assetTitle}</button> : <strong>{arc.assetTitle}</strong>}<small title={arc.id}>{arc.id.slice(0,8)}</small></div></div></td>
+            <td data-label="采用版本" className="archive-version">{arc.adoptedVersion}</td><td data-label="采用人">{arc.reviewer}</td><td data-label="归档时间">{arc.decisionDate}</td><td>{connection?.renderArchiveStatus?.(arc)}</td><td>{connection?.renderArchiveActions?.(arc)}</td>
+          </tr>)}</tbody></table>
+          {connection?.feedback || (archives.length===0 && <p className="archive-empty">暂无符合条件的归档记录</p>)}
+          {connection?.footer}</div>
+        </>}
 
         {/* S15: Sources & Acquisition */}
         {screen === 's15' && (
@@ -397,7 +319,7 @@ export const WorkspacePages: React.FC<WorkspacePagesProps> = ({
             </div>
           </>
         )}
-        {connection?.footer}
+        {screen !== 's13' && connection?.footer}
       </div>
     </div>
   );

@@ -58,6 +58,17 @@
 .kin-workspace-header [role="menu"] button:hover, .kin-workspace-header [role="menu"] a:hover { background: rgba(252,252,252,.08); }
 .kin-workspace-header .live-connection { color: #a4a4aa; font-size: 11px; padding: 0 6px; }
 .kin-workspace-header .live-connection .online { background: #7cf8fa; }
+.kin-workspace-header .top-nav-actions > .platform-connection-trigger { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 28px; height: 36px; padding: 0; background: transparent; cursor: pointer; }
+.kin-workspace-header .top-nav-actions > .platform-connection-trigger:hover { background: var(--kin-fill-1); }
+.platform-connection-trigger:focus-visible { outline: 2px solid var(--kin-cyan); outline-offset: -2px; }
+.platform-connection-dot { display: block; width: 6px; height: 6px; border-radius: 50%; background: #f3c677; }
+.platform-connection-dot.is-ready { background: #85d4ae; }
+.kin-workspace-header .kin-project-menu__list { max-height: min(360px,calc(100dvh - 190px)); overflow-y: auto; }
+.kin-workspace-header .kin-project-search { width: calc(100% - 8px); margin: 2px 4px 8px; padding: 8px 10px; border: 1px solid var(--kin-rule); border-radius: 8px; background: var(--kin-fill-1); color: var(--kin-ink); font-size: 12px; }
+.kin-workspace-header .kin-project-option, .kin-workspace-header .kin-account-option { display: flex; align-items: center; gap: 9px; width: 100%; padding: 10px; border: 0; border-radius: 9px; background: transparent; color: var(--kin-secondary); font-size: 12px; text-align: left; }
+.kin-workspace-header .kin-project-option > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kin-workspace-header .kin-project-option[aria-current] { background: var(--kin-fill-2); color: var(--kin-yellow); }
+.kin-workspace-header .kin-project-option > small { color: var(--kin-muted); font-size: 10px; }
 .kin-auth-home { position: fixed; top: 20px; left: 20px; z-index: 60; display: inline-flex; padding: 9px 14px; border-radius: 10px; color: #fcfcfc; background: rgba(64,64,72,.55); backdrop-filter: blur(24px) saturate(1.4); font: 400 12px/1.4 "Helvetica Neue",sans-serif; }
 .kin-auth-home:hover { background: #46464d; }
 @media (max-width: 1279px) {

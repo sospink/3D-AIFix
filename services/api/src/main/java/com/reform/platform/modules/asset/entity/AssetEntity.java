@@ -17,6 +17,7 @@ public class AssetEntity {
     private String units;
     private String upAxis;
     private String status;
+    private String sourceType;
     private String currentVersionId;
     private String adoptedVersionId;
     private String createdBy;
@@ -41,6 +42,7 @@ public class AssetEntity {
         asset.units = units;
         asset.upAxis = upAxis;
         asset.status = AssetStatus.ANALYZING.name();
+        asset.sourceType = "LOCAL_IMPORT";
         asset.currentVersionId = versionId;
         asset.createdBy = actor;
         asset.createdAt = createdAt;
@@ -94,6 +96,14 @@ public class AssetEntity {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public String getSourceType() {
+        return sourceType;
+    }
+
+    public void setSourceType(String sourceType) {
+        this.sourceType = sourceType;
     }
 
     public String getCurrentVersionId() {

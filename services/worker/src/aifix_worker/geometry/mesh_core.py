@@ -10,12 +10,14 @@ from pathlib import Path
 import json
 import struct
 import numpy as np
+from .appearance import Appearance
 
 
 @dataclass
 class Mesh:
     vertices: np.ndarray
     faces: np.ndarray
+    appearance: Appearance | None = None
 
     def write_obj(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -44,13 +46,18 @@ class Mesh:
     def subset(self, face_mask):
         faces = self.faces[face_mask]
         used, inverse = np.unique(faces, return_inverse=True)
-        return Mesh(self.vertices[used].copy(), inverse.reshape(-1, 3))
+        return Mesh(self.vertices[used].copy(), inverse.reshape(-1, 3),
+                    self.appearance.subset(face_mask) if self.appearance else None)
 
     def triangle_areas(self):
         t = self.vertices[self.faces]
         return np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1) / 2
 
     def write_glb(self, path: Path, patch_face_start: int | None = None):
+        if self.appearance is not None:
+            from .appearance_export import write_textured_glb
+            write_textured_glb(self, path, patch_face_start)
+            return
         # glTF 2.0 binary, a real mesh rather than a rendered image.
         vertices = (self.vertices * .001).astype("<f4")
         normals = np.zeros_like(self.vertices)

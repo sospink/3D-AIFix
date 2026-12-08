@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.asset.mapper.AssetCatalogMapper">
+    <sql id="stage">
+        CASE WHEN a.status IN ('ARCHIVED','ADOPTED') THEN 'archived'
+        WHEN a.status IN ('REVIEW_PENDING','AWAITING_REVIEW') THEN 'review_pending'
+        WHEN a.status IN ('FAILED','REJECTED') THEN 'rejected'
+        WHEN a.status IN ('QUEUED','RUNNING','ANALYZING','PLANNING','REPAIRING','CANCEL_REQUESTED')
+          OR p.status='GENERATING' THEN 'running'
+        WHEN p.status IN ('DRAFT','DRAFT_REQUIRES_REVIEW') AND p.draft_json IS NOT NULL THEN 'plan_pending'
+        WHEN p.status='FAILED' OR EXISTS (
+          SELECT rejected.id FROM asset_versions rejected WHERE rejected.asset_id=a.id
+          AND rejected.kind='CANDIDATE' AND rejected.source_version_id=a.current_version_id
+          AND rejected.status='REJECTED'
+        ) THEN 'rejected'
+        ELSE 'boundary_pending' END
+    </sql>
+    <sql id="joins">
+        FROM assets a
+        LEFT JOIN asset_versions v ON v.id=a.current_version_id
+        LEFT JOIN repair_plans p ON p.id=(
+          SELECT latest.id FROM repair_plans latest WHERE latest.asset_id=a.id
+          ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1
+        )
+    </sql>
+    <sql id="filter">
+        a.project_id=#{projectId} AND a.deleted=false AND a.name LIKE #{pattern} ESCAPE '!'
+        <if test="source != 'ALL'">AND a.source_type=#{source}</if>
+        <if test="stage != 'ALL'">AND (<include refid="stage"/>)=#{stage}</if>
+    </sql>
+    <select id="count" resultType="long">
+        SELECT COUNT(*) <include refid="joins"/> WHERE <include refid="filter"/>
+    </select>
+    <select id="page" resultType="java.util.LinkedHashMap">
+        SELECT a.*,v.kind AS preview_version_kind,v.analysis_json AS current_analysis_json,
+          p.id AS latest_plan_id,p.status AS latest_plan_status,p.draft_json AS latest_plan_draft,
+          (<include refid="stage"/>) AS view_stage
+        <include refid="joins"/> WHERE <include refid="filter"/>
+        ORDER BY a.created_at DESC,a.id LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="files" resultType="java.util.LinkedHashMap">
+        SELECT * FROM asset_files WHERE published=true AND version_id IN
+        <foreach collection="versions" item="version" open="(" separator="," close=")">#{version}</foreach>
+        ORDER BY created_at,id
+    </select>
+</mapper>

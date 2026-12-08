@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { randomUuid } from '../../shared/runtime/browserCrypto';
+import { displayName } from '../../domain/displayName';
 import { ImportWizardPage } from './ImportWizardPage';
 import { bindLocalModel, releaseServerModel } from '../../three/localModels';
 import type { ImportWizardState, ScreenId } from '../../types';
@@ -7,12 +9,13 @@ import type { Project } from '../production/types';
 import { Confirm, useRemote } from '../production/ui';
 import { browserUploadStore, readUploadDrafts, removeUploadDraft, saveUploadDraft } from './uploadDraftStore';
 import { sameUploadMetadata, uploadResumable, type UploadDraft, type UploadProgress, type UploadSession } from './uploadSession';
+import { hasImportInput } from './packageInput';
 
 /** Data and upload lifecycle controller for the original four-step import view. */
 export function LiveImportPage({ project, username, onCreated, onBack, canUpload: authorized }: { project: Project; username: string; onCreated: (assetId: string) => void; onBack: () => void; canUpload?: boolean }) {
   const [storage] = useState(browserUploadStore);
   const [step, setStep] = useState<'s05-1' | 's05-2' | 's05-3' | 's05-4'>('s05-1');
-  const [wizard, setWizard] = useState<ImportWizardState>({ sourceMode: 'upload', project: project.name,
+  const [wizard, setWizard] = useState<ImportWizardState>({ sourceMode: 'upload', project: displayName(project.name),
     sourceType: '本地导入', device: '', operator: '', files: [], unit: 'mm', upAxis: 'Y-Up', assetName: '' });
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [progress, setProgress] = useState<UploadProgress | null>(null);
@@ -62,8 +65,11 @@ export function LiveImportPage({ project, username, onCreated, onBack, canUpload
     const resume = draftRef.current;
     if (patch.parsedModel && resume) {
       patch = { ...patch, assetName: resume.name, unit: resume.units,
-        upAxis: resume.upAxis === 'Z' ? 'Z-Up' : 'Y-Up', unitConfirmed: false };
+        upAxis: resume.upAxis === 'Z' ? 'Z-Up' : 'Y-Up', sourceType: resume.sourceType === 'SCAN' ? '真实扫描' : '本地导入', unitConfirmed: false };
       bindLocalModel(patch.parsedModel!.id, patch.parsedModel!.id, patch.upAxis!);
+    } else if (patch.packageInput && resume) {
+      patch = { ...patch, assetName: resume.name, unit: resume.units,
+        upAxis: resume.upAxis === 'Z' ? 'Z-Up' : 'Y-Up', sourceType: resume.sourceType === 'SCAN' ? '真实扫描' : '本地导入', unitConfirmed: false };
     }
     setWizard(previous => ({ ...previous, ...patch }));
     setError('');
@@ -75,12 +81,13 @@ export function LiveImportPage({ project, username, onCreated, onBack, canUpload
   };
   const upload = async () => {
     const file = wizard.files.find(item => item.role === '主模型')?.file;
-    if (uploading.current || !canUpload || !file || !wizard.parsedModel || !wizard.unitConfirmed || !wizard.assetName.trim()) return;
+    if (uploading.current || !canUpload || !file || !hasImportInput(wizard) || !wizard.unitConfirmed || !wizard.assetName.trim()) return;
     uploading.current = true; setBusy(true); setPaused(false); setError('');
     const controller = new AbortController(); abort.current = controller;
     try {
       const asset = await uploadResumable({
-        file, metadata: { projectId: project.id, name: wizard.assetName.trim(), units: wizard.unit, upAxis: wizard.upAxis === 'Z-Up' ? 'Z' : 'Y' },
+        file, metadata: { projectId: project.id, name: wizard.assetName.trim(), units: wizard.unit, upAxis: wizard.upAxis === 'Z-Up' ? 'Z' : 'Y',
+          sourceType: wizard.sourceType === '真实扫描' ? 'SCAN' : 'LOCAL_IMPORT' },
         draft: draftRef.current, findDraft: metadata => readUploadDrafts(storage, username, project.id).find(item => sameUploadMetadata(item, metadata)),
         signal: controller.signal, onDraft: remember,
         onProgress: value => { if (mounted.current) setProgress(value); },
@@ -106,8 +113,8 @@ export function LiveImportPage({ project, username, onCreated, onBack, canUpload
     ...(sessions.data?.items ?? []).map((session: UploadSession) => {
       const local = localDrafts.find(item => item.sessionId === session.id);
       const draft: UploadDraft = local ?? { projectId: session.projectId, name: session.name, filename: session.filename,
-        sizeBytes: session.sizeBytes, sha256: session.sha256, units: session.units, upAxis: session.upAxis,
-        sessionId: session.id, idempotencyKey: crypto.randomUUID(), createdAt: session.createdAt };
+        sizeBytes: session.sizeBytes, sha256: session.sha256, units: session.units, upAxis: session.upAxis, sourceType: session.sourceType,
+        sessionId: session.id, idempotencyKey: randomUuid(), createdAt: session.createdAt };
       return { draft, uploadedBytes: session.uploadedBytes, expiresAt: session.expiresAt };
     }),
   ];
@@ -123,7 +130,8 @@ export function LiveImportPage({ project, username, onCreated, onBack, canUpload
           draftRef.current = draft; setSelectedDraft(draft); setProgress(null); setPaused(false); setError('');
           if (modelId.current) { releaseServerModel('', [modelId.current]); modelId.current = undefined; }
           setWizard(previous => ({ ...previous, assetName: draft.name, unit: draft.units, upAxis: draft.upAxis === 'Z' ? 'Z-Up' : 'Y-Up',
-            parsedModel: undefined, files: [], unitConfirmed: false }));
+            sourceType: draft.sourceType === 'SCAN' ? '真实扫描' : '本地导入',
+            parsedModel: undefined, packageInput: undefined, files: [], unitConfirmed: false }));
         },
         onCancel: setDiscard,
       },
@@ -133,7 +141,7 @@ export function LiveImportPage({ project, username, onCreated, onBack, canUpload
       onClose={() => setDiscard(null)} onConfirm={async () => {
         const session = discard.sessionId ? await liveApi.uploadSession(discard.sessionId) : await liveApi.createUploadSession({
           projectId: discard.projectId, name: discard.name, filename: discard.filename, sizeBytes: discard.sizeBytes,
-          sha256: discard.sha256, units: discard.units, upAxis: discard.upAxis, idempotencyKey: discard.idempotencyKey,
+          sha256: discard.sha256, units: discard.units, upAxis: discard.upAxis, sourceType: discard.sourceType, idempotencyKey: discard.idempotencyKey,
         });
         if (session.status === 'COMPLETED') {
           throw new Error('此会话已完成，不能取消。请重新选择原文件并继续，以进入已经创建的资产。');

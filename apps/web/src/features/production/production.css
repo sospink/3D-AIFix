@@ -71,7 +71,14 @@
 .live-empty h2{font-size:18px;font-weight:500;margin:0 0 8px}.live-empty p{max-width:440px;margin:0 0 20px;color:#929ca5;font-size:13px}
 .live-pending{display:flex;justify-content:center;align-items:center;gap:10px;min-height:200px;color:#929ca5;font-size:13px}
 .live-spin{animation:live-spin .9s linear infinite}@keyframes live-spin{to{transform:rotate(360deg)}}
-.live-error-state{padding:20px;max-width:640px;margin:auto}
+.live-error-state{display:flex;flex-direction:column;align-items:center;gap:14px;padding:36px 24px;width:min(100%,480px);margin:auto;text-align:center}
+.live-error-state__icon{display:grid;place-items:center;width:64px;height:64px;border-radius:20px;background:var(--kin-fill-1);color:var(--kin-muted)}
+.live-error-state h2{font-size:22px;font-weight:500;color:var(--kin-ink);margin:4px 0 0}
+.live-error-state p{font-size:13px;line-height:1.8;color:var(--kin-secondary);margin:0;overflow-wrap:anywhere}
+.live-error-state small{font-size:11px;line-height:1.6;color:var(--kin-muted)}
+.live-error-state>.live-btn{margin-top:8px}
+.project-service-content{display:flex;flex:1;min-height:0;flex-direction:column}
+.project-service-content[hidden]{display:none}
 .live-pagination{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #33393e;padding-top:13px;margin-top:10px;font-size:12px;color:#929ca5}
 .live-pagination>div{display:flex;gap:4px}
 .live-dialog{position:fixed;inset:0;margin:auto;height:fit-content;width:calc(100% - 32px);max-width:480px;max-height:calc(100dvh - 48px);padding:0;background:#1e2225;color:#f0eee9;border:1px solid #363d43;border-radius:14px;box-shadow:inset 0 1px 0 #ffffff0f,0 24px 64px #0000009e;overflow:hidden}

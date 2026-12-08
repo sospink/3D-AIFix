@@ -14,6 +14,16 @@ test('native console accepts only the authorized project same-origin mount', () 
   }
   assert.throws(() => nativeConsolePath({ ...entry('/harness-native/p1/'), readOnly: false } as unknown as AgentConsoleEntry, 'p1', origin));
 });
+test('planning task focus is a validated navigation fragment without changing the authorized mount', () => {
+  const task = '11111111-2222-3333-4444-555555555555';
+  assert.equal(nativeConsolePath(entry('/harness-native/p1/'), 'p1', origin, task),
+    '/harness-native/p1/#task=' + task);
+  assert.throws(() => nativeConsolePath(entry('/harness-native/p1/'), 'p1', origin, '../other'));
+  const route = readLiveRoute('?page=harness&project=p1&task=' + task);
+  assert.equal(route.taskId, task);
+  assert.ok(liveRouteUrl(route).includes('task=' + task));
+  assert.equal(readLiveRoute('?page=assets&task=' + task).taskId, undefined);
+});
 test('harness route preserves its project context without carrying a model version or token', () => {
   const route = { page: 'harness' as const, projectId: 'p1', assetId: 'a1' };
   assert.equal(liveRouteUrl(route), '/?page=harness&project=p1');

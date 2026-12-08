@@ -1,5 +1,126 @@
 # 正式业务协同接口
 
+## 局部对应部件研究策略（2026-12-07，无新增迁移）
+
+沿用现有规划、批准、执行、评审和归档接口，新增受限策略`local_symmetry_patch_v1`。
+参数为`{boundaryLoopId,symmetryPlane:{normal:[x,y,z],offsetMm,source:"user_confirmed"},reconstructionMode:"RESEARCH_HYPOTHESIS",localSymmetry?:{seamGapMm,transitionMm,collarTension}}`。
+后三项默认0.5mm、6mm、1，允许范围分别0.05–2mm、0.5–20mm、0–1。
+须有已保存REPAIR目标和明确人工对应先验；Harness、Java批准及Worker分别检查，
+不得把任意开口、未确认平面或精度恢复用途转为可执行任务。
+分析仅按依赖、规模及无贴图单一实际使用材质等条件提供conditional策略，
+不能当作自动识别到真实对称。原观测顶点/面与其材质/UV保持。
+
+质量报告明确研究用途、真实原貌误差NOT_EVALUATED；局部交叉及导出复查须完整PASS，
+Java采用门禁独立检查模式与两组检查，采用仅表示研究候选获准归档。
+GLB索引导出按原顶点ID和float32 UV去重，保留逐面关联和UV接缝，
+不提高50万面/100万顶点限制、不静默简化。当前实现版本reform-cpu-geometry-1.6.1。
+
+登录接口不变；Web显式认证成功清除旧项目/资产/管理面板路由并进入`/?page=workspace`。
+ADMIN显示平台控制台，REVIEWER显示评审概览，OWNER/EDITOR/VIEWER显示对应资产概览。
+登录取消保留原页，已认证深链接不强制跳转。
+
+## 局部自由曲面与质量反馈（V12，2026-12-07）
+
+`POST /assets/{id}/working-versions` 的 PREPROCESS 参数增加：
+`denoiseIterations`整数0–5、`maxDisplacementMm`0.001–2（默认0.2）、
+`featureAngleDegrees`10–80（默认35）、`rotationDegrees:[X,Y,Z]`各-180–180。
+保边双边法向平滑固定边界、UV/材质接缝和锐边，位移预算仅针对该操作累计；
+旧普通平滑与简化独立计量。旋转绕规范化原点按X→Y→Z执行，不自动推断轴，
+总位移包含旋转。参数/矩阵/实际位移进入新工作版本报告，原始文件不修改。
+
+`freeform_patch_v1`沿用原规划/批准接口，参数为
+`{boundaryLoopId,freeform?:{smoothing,maxDeviationMm,targetEdgeMm}}`。
+默认0.001/0.2/2；允许范围0–0.1/0.01–2mm/0.2–10mm。
+目标必须实算eligible且已保存为REPAIR；不能替换为其他开口。
+仅支持可单值展开的局部曲面，四圈观测邻域、最多512拟合点、四折空间交错留出，
+薄板样条拟合与保边约束三角化。拒绝折叠、投影重叠、多值、观测不足、病态与预算超限；
+默认预检通过不保证改参数后执行通过。边界6–512点、局部直径0.1–100mm、
+源网格≤20万面，新增点≤3万/面≤6万。依赖复用radial可选组，不引入GPU网络。
+报告中的留出误差仅针对已观测样本，不是缺失表面的真实误差。
+
+候选新增`localPatchQuality`及`exportRoundtrip.localPatchQuality`：
+接缝与补片内部二面角分布；涉及新增面的非共享顶点三角面对局部交叉检测；
+最多15万候选面对，超限INCOMPLETE。大模型先按新增补片包围盒保守筛选全部可能相交的源面，
+记录完整/选中源面数；缩减后的质量范围仍超过20万面时NOT_EVALUATED。
+不检测原面与原面，不检测共享任何顶点的面对。检出交叉拒绝发布；
+自由曲面还要求该局部范围完整检查，其他旧策略允许明确未评估。
+最多256个补片面心、每点有限邻面采样间距单独报告，不是最小壁厚或全局距离下界。
+所有策略继续执行原几何/拓扑与GLB导出重新读取门禁；隐藏真值和全局制造性仍未评估。
+
+`POST /assets/{id}/repair-feedback`严格接收`{requestId:UUID,parentTaskId:UUID,goal}`，
+goal非空≤2000字，201返回原PlanRequested结构。
+当前编辑角色、ACTIVE项目、CANDIDATE及REPORT访问授权；父任务必须属于本资产当前输入，
+为COMPLETED或FAILED的REPAIR_MODEL，且上下文修订仍匹配。
+完成任务必须存在真实质量报告；失败任务使用持久化错误码与本版本分析，不伪造失败数值。
+Java冻结来源任务/结果/参数/模板与轮次，创建新的AGENT_PLAN草案；
+同资产/请求/操作者/内容重放返回同一ID，冲突409。一个父任务只能产生一个反馈分支，
+每条反馈链最多两轮；取消、未知、旧版本、改过上下文不自动再试。
+新草案仍需原批准接口执行，不能回写或替换历史任务。计划详情增加
+`feedbackParentTaskId,feedbackRound`，普通历史方案为null。
+反馈可保留原参数、生成相同几何，不保证每轮质量提升。
+
+## 工作输入与资产目录（V11）
+
+`GET /assets?projectId=…&source=ALL|SCAN|LOCAL_IMPORT&stage=ALL|boundary_pending|plan_pending|review_pending|rejected|archived|running&q=…&page=1&size=20`。过滤先于分页，权限仍按项目复核。每项新增`summary`，包含`stage,dimensionsMm,analysisVersionId,previewVersionId,previewVersionKind,previewFile,latestPlan`；无有效分析/文件时为null或空数组。`previewFile`沿用受鉴权的ModelFile字段，文件字节仍受当前下载策略校验。最新方案摘要为`{id,status,strategy}`。列表最多三次资产目录SQL（计数、分页、批量文件），不逐资产读取详情。
+
+上传会话及multipart新增可选`sourceType=SCAN|LOCAL_IMPORT`，缺省LOCAL_IMPORT。该值是上传者来源声明，公开列表显示“真实扫描/本地导入”，不代表设备接入或精度认证。目录同步声明SCAN。
+
+`POST /assets/{assetId}/working-versions`：
+
+```json
+{
+  "sourceVersionId": "实际版本ID",
+  "expectedCurrentVersionId": "当前输入ID",
+  "operation": "PREPROCESS",
+  "requestId": "客户端UUID",
+  "preprocessing": {
+    "keepLargestComponent": false,
+    "repairWinding": true,
+    "smoothingIterations": 0,
+    "smoothingLambda": 0.3,
+    "targetFaces": 1000
+  }
+}
+```
+
+`operation`为CONTINUE_REPAIR、RESTORE_INPUT或PREPROCESS。继续修复只接受同资产、READY/ADOPTED且独立质量门禁通过的候选；恢复接受READY来源/已分析工作版本；预处理接受通过门禁的来源/工作/候选。只有PREPROCESS接受参数，至少一项操作；平滑次数0–5、强度0–0.5、可选目标面数4–500000。未知字段、非法类型和范围400；EDITOR/OWNER/ADMIN及文件策略、活动项目校验，VIEWER/REVIEWER403；跨资产404；当前输入不符、活动任务、不可用版本、相同requestId不同内容或操作者409。
+
+成功201 `{id,taskId,status:"ANALYZING"}`。同操作者同完整请求幂等返回原ID，不新建任务；当前任务状态以`GET /jobs/{taskId}`为准。原文件不可改写，新建CANONICAL暂存输入并排队ANALYZE_MODEL，成功发布独立分析版本，保留来源链和坐标；失败保留历史可恢复输入，不伪称规范化已完成。新输入使旧待确认草案失效，必须重新选择边界和规划。
+
+`analysis.preprocessing`记录显式参数、操作、前后拓扑/采样、删除/合并/翻面计数、保留顶点最大/RMS位移、简化实际面数与targetReached。边界、UV缝和材质边界限制简化；达不到目标明确报告，不强行破坏拓扑。报告不证明去噪成功或扫描精度提升。
+
+Agent规划仍返回原严格业务结果；新增assetName/projectName/planId仅供命名与诊断。真实轨迹旁的私有metadata保存业务标签、初始提示/上下文字节和服务商报告的token；无用量时为null，不编造费用或降本比例。管理员入口`?page=harness&task=规划任务UUID`定位已存在原生会话，无记录不自动发模型；历史JSONL不改写。
+
+## 角色导航与页面入口（2026-12-07）
+
+菜单按ADMIN及当前项目OWNER/EDITOR/REVIEWER/VIEWER生成，不改变Java接口授权。管理员平台概览/监控/配置使用原`workspace&panel=…`；项目业务链接固定project，工作台绑定asset，评审入口使用原`view=compare`。人员入口`users&project=…`预选项目，旧members仍兼容。ADMIN平台页面不再自动借用列表第一个项目，必须显式选定项目才启用项目业务入口。
+
+项目下拉仅项目搜索切换，头像菜单仅个人操作。主菜单、子菜单与命令搜索共用`domain/roleNavigation.ts`；只读角色不提供导入/规划模板等编辑入口，未选项目或模型时对应菜单禁用并说明原因。角色或项目切换重新计算目录，原服务端逐资源/类别权限不变。
+
+### 管理员概览监控（2026-12-07）
+
+`GET /api/v1/system/admin/overview?days=7|30`：当前ADMIN独立授权，未登录/停用401、成员403、其他周期400；无项目依赖。返回`days,timezone,generatedAt,firstSampleAt,lastSampleAt,scope:"API_HOST",metrics,status,model,settings,series,recentSeries,nodes,attention`。
+
+`series`按Asia/Shanghai补齐7/30个日期；Point为`date,cpuPercent,memoryPercent,storageBytes,fileCount,apiRequests,apiErrors,samples`。无采集日期除samples=0外均为null，CPU/内存日均、容量/文件数日峰值、请求/5xx日累计。`recentSeries`为最近24小时内最多60个真实分钟样本，升序、samples=1，date格式`yyyy-MM-dd HH:mm`；不补造停机期间或接入前记录。前端日历史不足两天时使用该分钟序列，保留7/30日明细表。
+
+`memoryPercent`保留原来的宿主机`(total-free)/total`历史口径，前端标为“物理内存占用（含缓存）”，不能解释成内存压力或项目占用。额外返回`jvmMemory:{scope:"API_JVM",heapUsedBytes,heapCommittedBytes,heapMaxBytes,nonHeapUsedBytes}`，由当前API进程的MemoryMXBean实时读取；未指定堆上限时heapMaxBytes为null。这是当前JVM分配数据，不是全部进程RSS、不含Worker/Harness、未做历史入库，不重写旧采样。旧响应缺少该字段时前端显示“未采集”。
+
+执行节点按30秒内心跳统计，明细最多100项、总数独立COUNT；启用模型路由仅指当前默认规划路由具备配置，不表示实际推理验收。服务/API密钥只返回是否配置。存储统计来自已发布文件登记，不表示物理磁盘或桶剩余容量。关注事项含连接异常及最近24小时至多20条账号变更，审计事件不等于安全事故。配置详情当前只读，修改仍通过服务端启动配置；不提供浏览器写密钥能力。
+
+V10 `platform_monitor_samples`保存实际观测，每60秒采样、保留45天；公开API计数排除内部执行器接口及管理员概览自身，不记录URL/请求正文/用户凭据。此接口无模型调用、修复或链交易副作用。
+
+### 密码规则（2026-12-07用户确认）
+
+新密码至少6位，支持纯数字，不要求大小写或特殊字符；仍保留BCrypt的UTF-8最多72字节限制。统一适用于管理员首次初始化、创建账号、管理员重置密码及个人改密。前后端同规则，现有账号和密码不被重设，登录仍按已有哈希验证。改密/重置后的会话失效机制保持不变。
+
+## 统一人员与权限（2026-12-07）
+
+- `GET /personnel?q=&projectId=&role=&enabled=&page=1&size=20`：管理员可全局查询，其他成员必须指定可访问项目；搜索、项目/角色/状态及分页均在服务端完成。角色为ADMIN/OWNER/EDITOR/REVIEWER/VIEWER。返回`items,total,page,size`，人员为`username,displayName,role,enabled,assignments`；授权包含`projectId,projectName,role`。非管理员只返回所选项目授权，平台role为null，不暴露其他项目。
+- `POST /personnel`：仅ADMIN，提交`username,displayName,password,role:ADMIN|MEMBER,enabled,assignments:[{projectId,role}]`；创建账号与授权在同一事务完成，返回原用户公开投影及201。最多100个不同项目，不能指定OWNER；密码沿用原校验。错误或重复不留下部分账号/授权。
+- `PUT /personnel/{username}/projects`：`{projectId?,base:[{projectId,role}],assignments:[{projectId,role}]}`。ADMIN可管理全量授权；非管理员必须指定自己拥有的projectId，两个列表均不得越界。base必须与当前范围的授权一致，否则409；OWNER只能原样保留，不允许转移所有权。空目标列表代表移除范围内成员关系，不改变账号或其他项目。
+- 更新按项目ID排序加锁，再锁目标账号；旧成员增删接口也锁相同目标账号，避免全量与单项修改相互覆盖。已归档项目仍允许IAM维护；停用账号可移除授权，但不能新增或修改为其他项目角色。
+- 原用户资料/启停/重置密码/删除、项目成员和文件策略接口保留，委托同一既有业务实现。前端菜单统一“人员与权限”，旧`page=members`兼容进入同一组件并预选项目；不再维护第二套成员页面。
+
 ## 项目工作概览（2026-12-07）
 
 `GET /api/v1/projects/{id}/overview?days=7|30`，默认7天；其他周期400，未登录/无当前项目权限拒绝。只读，不调用模型或链服务，不新增迁移。
@@ -75,7 +196,7 @@ ZIP新增`evidence.json`，确认后附`blockchain-receipt.json`；原manifest�
 
 | 方法与路径 | 输入 / 输出 |
 |---|---|
-| GET /assets | projectId、q、page、size；分页授权资产 |
+| GET /assets | projectId、q、page、size、source、stage；完整项目集合筛选及分页摘要 |
 | POST /assets | multipart：projectId、name、units=mm/cm/m、upAxis=Y/Z、file；创建SOURCE资产版本并排队ANALYZE_MODEL |
 | GET /assets/{id} | id、projectId、name、status、units、upAxis、currentVersionId、versions、plans、tasks、decisions |
 | GET /files/{id}/content | 同源授权文件内容；可用于Blob预览或下载；不接收客户端提供对象key/URL |
@@ -84,6 +205,8 @@ ZIP新增`evidence.json`，确认后附`blockchain-receipt.json`；原manifest�
 版本字段：`id,kind(SOURCE/CANONICAL/CANDIDATE),sourceVersionId,status,files,analysis,quality`。文件字段：`id,role,name,format,byteSize,sha256,contentUrl`。原始SOURCE字节保持不变，canonical/preview/candidate/patch/report为独立文件。
 
 支持单文件OBJ/STL/GLB几何。外部OBJ材质、ZIP或GLB外链不应悄悄加载；明确拒绝不支持组合或提示几何限制。单位/up轴必须显式记录。上传失败不产生可用资产假象；重复提交和重试须明确处理。
+
+受控贴图GLB：静态单mesh实例、单OPAQUE PBR材质、一张bufferView内嵌PNG/JPEG颜色贴图、float TEXCOORD_0；最大8MiB/4096px单边/16777216像素。不支持节点变换、多材质、外部或dataURI纹理、复杂PBR纹理通道与texture transform。canonical角色允许OBJ或GLB；带贴图时使用canonical.glb，并在执行payload记录m/Y-Up。PREVIEW GLB保留候选贴图，candidate OBJ仍为几何导出，两者同属候选版本权限，不能以预览绕过文件访问策略。几何焊缝后保留逐面角UV，补片UV按连续局部图块或已确认对称先验推断；quality.appearance标记INFERRED_NOT_CAPTURED及纹理hash，不宣称找回原纹理。
 
 ## 分析、方案与执行
 
@@ -96,7 +219,7 @@ ZIP新增`evidence.json`，确认后附`blockchain-receipt.json`；原manifest�
 | GET /jobs/{id} | 状态、type、输入/关联信息、阶段、result/errorCode；按项目权限 |
 | POST /jobs/{id}/cancel | 权限与任务归属检查；QUEUED直接取消，RUNNING进入CANCEL_REQUESTED并使回传失效 |
 
-批准即确认本次执行。相同参数重复批准返回原job；不同参数、旧输入/分析、已变更目标或manual_review计划必须拒绝。多边界缺损通过`parameters.boundaryLoopId`明确选择；镜像需要确认对称面参数。算法参数名由AI与后端实现后在本文追加，不允许任意代码或工具名。
+批准即确认本次执行。相同参数重复批准返回原job；不同参数、旧输入/分析、已变更目标或manual_review计划必须拒绝。原局部方法在多边界缺损中通过`parameters.boundaryLoopId`明确选择；镜像需要确认对称面参数。新增环向成对范围见下文，仅该策略使用`boundaryLoopIds`，不允许任意代码或工具名。
 
 生产规划payload：
 
@@ -205,7 +328,11 @@ canonical/candidate/patch文件为mm、Y-Up OBJ，preview为m、Y-Up GLB。GLB�
 }
 ```
 
-boundaryLoopId在多个边界时必填，单边界允许自动绑定；镜像需要显式确认平面且法向指向缺失侧。平面边界离面、圆柱邻域拟合残差与缺损弧等方法前提由Worker严格检查，失败不自动更换方法。
+原方法的boundaryLoopId在多个边界时必填，单边界允许自动绑定；镜像需要显式确认平面且法向指向缺失侧。平面边界离面、圆柱邻域拟合残差与缺损弧等方法前提由Worker严格检查，失败不自动更换方法。
+
+新增`radial_shell_patch_v1`（CPU可选依赖）：仅接受`{"boundaryLoopIds":["B001","B002"]}`，恰好两个不同真实ID，不得混用boundaryLoopId/symmetryPlane。分析中的两个边界均须存在该方法eligible=true及相同实测配对。当前只支持规则Y轴截面和一对径向单值内外壳；两条均须在冻结的selectionContext里保存为REPAIR，不接受空上下文或功能开口。Java和Worker独立复核适用性/范围/版本/修订，非法形状400、不满足实测或保存前提409。方法依赖缺失时不列入supportedStrategies。
+
+新修复产物均在导出GLB后重新解析、检查拓扑/重复面；失败为`CANDIDATE_EXPORT_ROUNDTRIP_CHECK_FAILED`。新质量报告可含`exportRoundtrip:{checksPassed,topology,scope}`；不追补旧历史字段，不据导出成功声明缺失形状准确。
 
 较大的analysis由独立JSON产物和受限DB字段保存，ANALYZE_MODEL回传限额须满足合理边界规模；送入Harness的摘要必须删除points/vertexIndices，只保留真实量化摘要和边界ID，不能把完整点列或原始文件发送给语言模型。
 
@@ -250,7 +377,7 @@ Python网关仅转SESSION给Java，不缓存或转发上游Cookie给原生。原
 | DELETE `/references/{id}?revision=...` | 解除当前版本引用；保留历史方案的图片字节 |
 | GET `/references/{id}/content` | 逐项目鉴权的图片预览，`?download=true`下载原图 |
 
-`selectionContext`含`assetVersionId,revision,selections,preserveObservedGeometry:true,protectionNote,source:"USER_PROVIDED"`。`selections`最多20项，每项`{boundaryLoopId,role,name?,note}`必须对应本版本实算边界；role为REPAIR或OPENING，同一边界不能重复。F代表全部已观测几何的保护规则，不代表已绘制空间保护区。一次修复只针对一个实际边界；存在保存标记时，执行目标必须标为REPAIR，OPENING不得自动补洞。
+`selectionContext`含`assetVersionId,revision,selections,preserveObservedGeometry:true,protectionNote,source:"USER_PROVIDED"`。`selections`最多20项，每项`{boundaryLoopId,role,name?,note}`必须对应本版本实算边界；role为REPAIR或OPENING，同一边界不能重复。F代表全部已观测几何的保护规则，不代表已绘制空间保护区。原策略一次只针对一个实际边界；环向方法仅允许实算适用的一组成对内外壳，并逐一检查两条REPAIR。OPENING或未指定区域不得自动并入。
 
 每版本最多12条参考，每条都有`id,assetVersionId,kind,title,description,dimensions,source:"USER_PROVIDED",visualAnalysisPerformed:false`。DIMENSION包含1—12项`{label,value,unit}`，value为有限正数且不超过100万，unit为mm/cm/m；其余类型不带尺寸。图片上限8MiB、每边8192px、总像素2000万，服务端核验格式签名和完整解码，拒绝SVG/HTML/外链及伪造图片。文件记录名称、格式、MIME、实际字节数、SHA256、宽高和平台授权contentUrl。
 

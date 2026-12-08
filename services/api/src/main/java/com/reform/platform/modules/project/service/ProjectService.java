@@ -171,6 +171,7 @@ public class ProjectService {
     public List<MemberView> setMember(String id, String username, String role, String user) {
         access.lockProject(id);
         access.own(id, user);
+        if (users.lockVisibleUser(username) == null) throw Values.missing();
         if (projects.countOwnedProject(id, username) > 0) {
             throw Values.conflict("项目所有者不能降级；首期不支持所有权转移");
         }
@@ -188,6 +189,7 @@ public class ProjectService {
     public void removeMember(String id, String username, String user) {
         access.lockProject(id);
         access.own(id, user);
+        if (users.lockVisibleUser(username) == null) throw Values.missing();
         if (projects.countOwnedProject(id, username) > 0) {
             throw Values.conflict("不能移除项目所有者");
         }

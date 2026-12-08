@@ -41,7 +41,8 @@ def main():
     storage = request("/api/v1/system/storage-probe", {})
     assert storage["roundTrip"] is True
     job = request("/api/v1/jobs", {"type": "SYSTEM_PROBE", "payload": {"reason": "bootstrap-check"}})
-    subprocess.run([str(ROOT / "services/worker/.venv/bin/python"), "-m", "aifix_worker", "--once"], cwd=ROOT, env=env, check=True)
+    worker_python = env.get("WORKER_PYTHON", str(ROOT / "services/worker/.venv/bin/python"))
+    subprocess.run([worker_python, "-m", "aifix_worker", "--once"], cwd=ROOT, env=env, check=True)
     for _ in range(20):
         result = request("/api/v1/jobs/" + job["id"])
         if result["status"] == "COMPLETED":

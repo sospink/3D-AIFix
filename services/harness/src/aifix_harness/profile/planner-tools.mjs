@@ -35,7 +35,8 @@ export function apply(ctx, config) {
       return {
         assetVersionId: config.context.assetVersionId,
         evidenceSource: config.context.evidenceSource,
-        analysisSummary: config.context.analysisSummary,
+        ...(typeof config.context.analysisSummary === 'string'
+          ? { analysisSummary: config.context.analysisSummary } : {}),
         ...(config.context.analysis ? {analysis: config.context.analysis} : {}),
         selectionContext: config.context.selectionContext ?? {},
         references: config.context.references ?? [],

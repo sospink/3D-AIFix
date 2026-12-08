@@ -8,11 +8,16 @@ services:
     env_file: ../.env.local
     environment:
       APP_BIND_ADDRESS: 0.0.0.0
+      AIFIX_SETTINGS_DIR: /app/settings
+
       DB_HOST: host.docker.internal
       S3_ENDPOINT: http://host.docker.internal:9000
       HARNESS_VISION_ENABLED: ${HARNESS_VISION_ENABLED:-false}
       BLOCKCHAIN_ENABLED: ${BLOCKCHAIN_ENABLED:-false}
       HARNESS_VISION_PROXY_SUPPORTED: ${HARNESS_VISION_PROXY_SUPPORTED:-false}
+    volumes:
+      - integration_settings:/app/settings
+      - model_settings:/app/settings/model
     ports:
       - "127.0.0.1:8080:8080"
     extra_hosts:
@@ -30,11 +35,17 @@ services:
     restart: unless-stopped
   harness:
     profiles: ["agent"]
+    user: "10001:10001"
+    volumes:
+      - model_settings:/app/settings/model:ro
+
     build:
       context: ..
       dockerfile: services/harness/Dockerfile
     environment:
       HARNESS_API_URL: http://api:8080
+      AIFIX_SETTINGS_DIR: /app/settings
+
       HARNESS_TOKEN: ${HARNESS_TOKEN:-}
       HARNESS_PROVIDER: ${HARNESS_PROVIDER:-deepseek}
       HARNESS_VISION_ENABLED: ${HARNESS_VISION_ENABLED:-false}
@@ -67,3 +78,6 @@ services:
     depends_on:
       - api
     restart: unless-stopped
+volumes:
+  integration_settings:
+  model_settings:

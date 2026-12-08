@@ -116,6 +116,8 @@ public final class ModelFiles {
                     || !java.util.regex.Pattern.compile("(?m)^element face [1-9][0-9]*\\r?$")
                             .matcher(header)
                             .find()) throw Values.bad("PLY必须包含顶点和面；纯点云尚不支持修复");
+        } else if (format.equals("zip")) {
+            ModelBundleAdmission.validate(bytes);
         } else if (format.equals("json")) {
             try {
                 Values.JSON.readTree(bytes);

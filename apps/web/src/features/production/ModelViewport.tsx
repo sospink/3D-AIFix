@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { randomUuid } from '../../shared/runtime/browserCrypto';
 import { SpatialViewport3D, type ProjectedAnchor, type SpatialInteractionMode } from '../../components/SpatialViewport3D';
 import { bindServerModel, parseModelFile, releaseServerModel } from '../../three/localModels';
 import type { CameraPose } from '../../three/viewportMath';
@@ -18,6 +19,7 @@ interface Props {
   resetSignal?: number; camera?: CameraPose | null; cameraSource?: string;
   homeCamera?: CameraPose;
   presentation?: 'studio' | 'object';
+  emptyLabel?: string;
   onCamera?: (pose: CameraPose, source: string) => void;
   interactionMode?: SpatialInteractionMode;
   measureMode?: boolean;
@@ -27,7 +29,7 @@ interface Props {
   onPreviewImage?: (dataUrl: string) => void;
 }
 /** Reuse the existing spatial lighting/camera while binding authorized server files. */
-export function ModelViewport({ file, patch, category, patchCategory, viewportId, referenceBounds, boundary, upAxis = 'Y', coordinateScale = 1, wireframe = false, patchOpacity = .8, patchOnly = false, showPatch = true, resetSignal, camera, cameraSource, homeCamera, presentation, onCamera, interactionMode = 'orbit', measureMode = false, onSelectRegion, onQuaternion, onAnchorProject, onPreviewImage }: Props) {
+export function ModelViewport({ file, patch, category, patchCategory, viewportId, referenceBounds, boundary, upAxis = 'Y', coordinateScale = 1, wireframe = false, patchOpacity = .8, patchOnly = false, showPatch = true, resetSignal, camera, cameraSource, homeCamera, presentation, emptyLabel, onCamera, interactionMode = 'orbit', measureMode = false, onSelectRegion, onQuaternion, onAnchorProject, onPreviewImage }: Props) {
   const access = useDownloadAccess();
   const blockedCategory = !access.allowed(category) ? category : patch && !access.allowed(patchCategory ?? category) ? patchCategory ?? category : null;
   const allowed = access.ready && !blockedCategory;
@@ -51,7 +53,7 @@ export function ModelViewport({ file, patch, category, patchCategory, viewportId
   useEffect(() => {
     if (!file || !allowed) { setAssetKey(''); setLoadedScope(''); return; }
     const abort = new AbortController();
-    const key = `server-${viewportId}-${file.id}-${crypto.randomUUID()}`;
+    const key = `server-${viewportId}-${file.id}-${randomUuid()}`;
     const modelIds: string[] = [];
     let baseId = '', patchId = '';
     setError(''); setAssetKey('');
@@ -90,12 +92,12 @@ export function ModelViewport({ file, patch, category, patchCategory, viewportId
       referenceBounds, boundaryPoints: boundary?.points,
     });
     // A model key change swaps geometry in the same Three scene and keeps the camera.
-    const next = `${current.key}-${crypto.randomUUID()}`;
+    const next = `${current.key}-${randomUuid()}`;
     bindServerModel(next, { modelId: current.modelIds[0], patchModelId: current.modelIds[1], referenceBounds, boundaryPoints: boundary?.points, upAxis, coordinateScale, neutralMaterial: presentation === 'object' });
     setAssetKey(next);
     return () => releaseServerModel(next, []);
   }, [boundsKey, boundaryKey, rebind, upAxis, coordinateScale, presentation]);
-  if (!file) return <div className="live-viewport"><div className="live-pending">选择模型版本后在这里查看真实几何。</div></div>;
+  if (!file) return <div className="live-viewport"><div className="live-pending">{emptyLabel ?? '选择模型版本后在这里查看真实几何。'}</div></div>;
   if (!allowed) return <div className="live-viewport"><div className="live-error-state"><Notice tone="info">{access.reason(blockedCategory ?? category)}</Notice>{!!access.error && <button type="button" className="live-btn secondary" onClick={() => void access.reload()}>重新核对文件权限</button>}</div></div>;
   if (error) return <div className="live-viewport"><div className="live-error-state"><Notice>{error}</Notice><button className="live-btn secondary" onClick={() => setRetry(n => n + 1)}>重新加载模型</button></div></div>;
   if (!assetKey || loadedScope !== modelScope) return <div className="live-viewport"><Pending label="正在读取和准备三维模型" /></div>;

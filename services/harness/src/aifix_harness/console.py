@@ -13,6 +13,7 @@ from dotenv import load_dotenv
 from yarl import URL
 
 from .native import NativeConsole
+from .console_origin import console_hosts, console_origins
 
 MOUNT = re.compile(r"^/harness-native/([A-Za-z0-9_-]{1,64})(/.*)$")
 SAFE_RESPONSE = frozenset((
@@ -35,6 +36,8 @@ class ConsoleGateway:
         self.java_url = java_url.rstrip("/")
         self.native = native
         self.http = http
+        self.allowed_hosts = console_hosts()
+        self.allowed_origins = console_origins()
 
     async def authorize(self, project: str, cookie: str) -> None:
         if not cookie or len(cookie) > 16384:
@@ -90,13 +93,10 @@ class ConsoleGateway:
         if ("token" in request.query or ".." in path or "\\" in path):
             raise web.HTTPBadRequest()
         host = request.host
-        if host not in (
-            "localhost:3000", "127.0.0.1:3000",
-            "localhost:8091", "127.0.0.1:8091",
-        ):
+        if host not in self.allowed_hosts:
             raise web.HTTPForbidden()
         origin = request.headers.get("Origin")
-        if origin and origin != f"http://{host}":
+        if origin and (origin not in self.allowed_origins or urlsplit(origin).netloc != host):
             raise web.HTTPForbidden()
         cookie = request.headers.get("Cookie", "")
         await self.authorize(project, cookie)

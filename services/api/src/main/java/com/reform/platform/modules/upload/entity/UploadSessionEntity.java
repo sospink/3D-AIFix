@@ -18,6 +18,7 @@ public class UploadSessionEntity {
     public String sha256;
     public String units;
     public String upAxis;
+    public String sourceType;
     public Integer chunkSizeBytes;
     public Integer chunkCount;
     public String status;

@@ -1,5 +1,7 @@
 import { apiRequest, apiBlobRequest, ApiClientError } from '../../shared/api/client';
+import type { AssetFilterQuery } from '../../domain/assetFilters';
 import type { UploadMetadata, UploadSession } from '../import/uploadSession';
+import type { AdminOverview } from '../admin/adminTypes';
 import type { ProjectOverview, OverviewPeriod } from '../workspace/overviewTypes';
 import type { DownloadPolicy, DownloadRules } from '../../domain/downloadPolicy';
 import type { ReferenceVisionApplied, ReferenceVisionCapability, ReferenceVisionRequest } from '../studio/referenceVisionTypes';
@@ -20,6 +22,8 @@ const query = (values: Record<string, string | number | boolean | undefined>) =>
   return '?' + params.toString();
 };
 export const liveApi = {
+  adminOverview: (days: 7 | 30, signal?: AbortSignal) =>
+    request<AdminOverview>('/system/admin/overview' + query({ days }), { signal }),
   projectOverview: (projectId: string, days: OverviewPeriod, signal?: AbortSignal) =>
     request<ProjectOverview>(`/projects/${encodeURIComponent(projectId)}/overview` + query({ days }), { signal }),
   referenceVisionRequests: (assetId: string, versionId: string, referenceId: string | null, page = 1, size = 12, signal?: AbortSignal) =>
@@ -93,7 +97,7 @@ export const liveApi = {
   members: (id: string) => request<Member[]>('/projects/' + id + '/members'),
   putMember: (id: string, username: string, role: ProjectRole) => request<Member>('/projects/' + id + '/members/' + encodeURIComponent(username), json('PUT', { role })),
   deleteMember: (id: string, username: string) => request<void>('/projects/' + id + '/members/' + encodeURIComponent(username), json('DELETE')),
-  assets: (projectId: string, q = '', page = 1, size = 20) => request<PageResult<AssetRecord>>('/assets' + query({ projectId, q, page, size })),
+  assets: (projectId: string, q = '', page = 1, size = 20, filters?: AssetFilterQuery) => request<PageResult<AssetRecord>>('/assets' + query({ projectId, q, page, size, ...filters })),
   asset: (id: string, signal?: AbortSignal) => request<AssetRecord>('/assets/' + encodeURIComponent(id), { signal }),
   updateAsset: (id: string, name: string) => request<AssetRecord>('/assets/' + id, json('PATCH', { name })),
   deleteAsset: (id: string) => request<void>('/assets/' + id, json('DELETE')),
@@ -107,7 +111,7 @@ export const liveApi = {
   job: (id: string) => request<Job>('/jobs/' + id),
   cancel: (id: string) => request<void>('/jobs/' + id + '/cancel', json('POST')),
   decision: (assetId: string, candidateVersionId: string, decision: 'ADOPT' | 'REJECT', note: string) => request('/assets/' + assetId + '/decisions', json('POST', { candidateVersionId, decision, note })),
-  archives: (projectId: string, q = '', page = 1, size = 20) => request<PageResult<ArchiveRecord>>('/archives' + query({ projectId, q, page, size })),
+  archives: (projectId: string, q = '', page = 1, size = 20, status = '') => request<PageResult<ArchiveRecord>>('/archives' + query({ projectId, q, page, size, status })),
   archive: (id: string) => request<ArchiveRecord>('/archives/' + id),
   archiveEvidence: (id: string, signal?: AbortSignal) => request<ArchiveEvidence>(`/archives/${encodeURIComponent(id)}/evidence`, { signal }),
   verifyArchiveEvidence: (id: string, signal?: AbortSignal) => request<ArchiveEvidenceVerification>(`/archives/${encodeURIComponent(id)}/evidence/verify`, { ...json('POST', {}), signal }),
@@ -142,5 +146,5 @@ export function contentUrl(value: string) {
   return url.pathname + url.search;
 }
 export function validateNewPassword(value: string) {
-  if (value.length < 12 || new TextEncoder().encode(value).length > 72) throw new Error('密码至少12位，且UTF-8编码不超过72字节。');
+  if (value.length < 6 || new TextEncoder().encode(value).length > 72) throw new Error('密码至少6位，可使用纯数字，UTF-8编码不超过72字节。');
 }

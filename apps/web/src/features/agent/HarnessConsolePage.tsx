@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
+import { displayName } from '../../domain/displayName';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { apiMessage, liveApi } from '../production/api';
 import type { Project, Session } from '../production/types';
 import { nativeConsolePath } from './consoleEntry';
 import { inspectNativeBoot } from './nativeBoot';
 
-interface Props { project: Project; session: Session; onBack: () => void; }
+interface Props { project: Project; session: Session; onBack: () => void; taskId?: string; }
 
 /** The native Harness application owns conversation and tool presentation. */
-export function HarnessConsolePage({ project, session, onBack }: Props) {
+export function HarnessConsolePage({ project, session, onBack, taskId }: Props) {
   const [retry, setRetry] = useState(0);
   const [entry, setEntry] = useState('');
   const [state, setState] = useState<'checking' | 'loading' | 'ready' | 'unavailable' | 'failed'>('checking');
@@ -62,13 +63,13 @@ export function HarnessConsolePage({ project, session, onBack }: Props) {
         nativeConsolePath(status, project.id, window.location.origin);
         const launched = await liveApi.launchAgentConsole(project.id, abort.signal);
         if (abort.signal.aborted) return;
-        setEntry(nativeConsolePath(launched, project.id, window.location.origin)); setState('loading');
+        setEntry(nativeConsolePath(launched, project.id, window.location.origin, taskId)); setState('loading');
       } catch (error) {
         if (!abort.signal.aborted) { setReason(apiMessage(error)); setState('failed'); }
       }
     })();
     return () => abort.abort();
-  }, [allowed, project.id, retry]);
+  }, [allowed, project.id, taskId, retry]);
   const statusText = state === 'checking' ? '正在检查运行服务' : state === 'loading' ? '正在启动 Agent 运行台' :
     state === 'ready' ? '运行台就绪 · 只读' : state === 'unavailable' ? '运行服务未就绪' : '运行台未就绪';
   return <section className="app-page-background flex flex-1 min-h-0 flex-col" aria-label="Agent 运行台">
@@ -79,7 +80,7 @@ export function HarnessConsolePage({ project, session, onBack }: Props) {
         <img src="/brand/reform-mark.svg" width="24" height="24" alt="" className="shrink-0" />
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-[14px] font-medium text-[#F0EEE9]">RE:FORM Agent 运行台</h1>
-          <p className="truncate text-[11px] text-[#929CA5]" title={`授权上下文：${project.name} · 管理员全局诊断，非项目隔离视图`}>授权上下文：{project.name} · 管理员全局诊断，非项目隔离视图</p>
+          <p className="truncate text-[11px] text-[#929CA5]" title={`授权上下文：${displayName(project.name)} · 管理员全局诊断，非项目隔离视图`}>授权上下文：{displayName(project.name)} · 管理员全局诊断，非项目隔离视图</p>
         </div>
       </div>
       {allowed && <div className="flex w-full items-center justify-end gap-3 sm:w-auto">

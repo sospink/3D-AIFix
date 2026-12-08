@@ -1,0 +1,51 @@
+{
+  "id": "walnut-tray",
+  "name": "胡桃木桌面收纳托盘",
+  "description": "圆角长方形胡桃木托盘；内底板局部缺面，围边与背面完整。",
+  "damagedInput": "tests/fixtures/presentation/walnut-tray/damaged.glb",
+  "texture": "tests/fixtures/presentation/textures/walnut-basecolor.png",
+  "inputSha256": "532c489845ba236fcdf971d273f273dcbf7acd82422e942be7c612af0611d2fb",
+  "units": "m",
+  "upAxis": "Y",
+  "strategy": "planar_patch_v1",
+  "parameters": {
+    "boundaryLoopId": "B001"
+  },
+  "goal": "修复胡桃木收纳托盘内底板局部缺面。已标记的B001是设计生成的损坏区域，不是功能开口。请采用planar_patch_v1，依据边界平面测量补面，保留全部观测几何。保留现有木纹贴图；补片贴图仅作连续外观推断，不宣称真实原貌还原。",
+  "dimensionsMm": [
+    200.0,
+    24.0,
+    120.0
+  ],
+  "completeDesignFaces": 7936,
+  "damagedFaces": 7796,
+  "removedFaces": 140,
+  "boundaryLoopId": "B001",
+  "provenance": "PROCEDURAL_DESIGN_NOT_PHYSICAL_SCAN",
+  "validation": {
+    "usesOnlyDamagedInput": true,
+    "observedGeometryPreserved": true,
+    "canonicalFormat": "glb",
+    "observedVerticesMaxDeltaMm": 0.0,
+    "patchFaceCount": 654,
+    "watertight": true,
+    "runtimeChecksPassed": true,
+    "shapeAccuracy": "NOT_EVALUATED",
+    "appearance": {
+      "mode": "EMBEDDED_BASE_COLOR",
+      "textureSha256": "d5e11c7800cd743a84b8f7cc9b0b22a0bbf30fb8fb7ba89f7216aaa175cd2cd8",
+      "mimeType": "image/png",
+      "uvCoordinates": "PER_FACE_CORNER",
+      "observedTexturePreserved": true,
+      "texturesPreserved": true,
+      "patchAppearance": "INFERRED_NOT_CAPTURED",
+      "patchUvInference": {
+        "method": "LOCAL_SURFACE_AFFINE_UV",
+        "maxObservedChartResidualUv": 4.5805303740825577e-08,
+        "supportFaceCount": 82
+      },
+      "originalAppearanceAccuracy": "NOT_EVALUATED",
+      "note": "观测面的贴图与UV已保留；补片外观由局部UV或已确认对称先验推断，不代表缺失区域原始纹理。"
+    }
+  }
+}

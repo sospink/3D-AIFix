@@ -2,6 +2,7 @@ import type { AssetRecord } from '../production/types';
 
 /** Resolve a preview for this source generation; never use an unrelated history. */
 export function previewFile(asset: AssetRecord) {
+  if (asset.summary) return asset.summary.previewFile;
   const versions = asset.versions ?? [];
   const current = versions.find(version => version.id === asset.currentVersionId);
   if (!current) return null;

@@ -235,8 +235,8 @@ def test_holder_analysis_contains_measured_cylinder_prior_without_repair(tmp_pat
     assert np.array_equal(mesh.vertices, original_vertices)
     assert np.array_equal(mesh.faces, original_faces)
     analysis = analyze_file(raw, payload(), tmp_path).result["analysis"]
-    assert analysis["supportedStrategies"] == ["cylindrical_patch_v1"]
-    assert analysis["conditionalStrategies"] == ["mirror_patch_v1"]
+    assert analysis["supportedStrategies"] == ["cylindrical_patch_v1", "freeform_patch_v1"]
+    assert analysis["conditionalStrategies"] == ["mirror_patch_v1", "local_symmetry_patch_v1"]
 
 
 def test_flat_neighbours_do_not_supply_a_cylinder_axis_prior(tmp_path):
@@ -246,4 +246,4 @@ def test_flat_neighbours_do_not_supply_a_cylinder_axis_prior(tmp_path):
     assert methods["cylindrical_patch_v1"]["eligible"] is False
     assert methods["cylindrical_patch_v1"]["reasonCode"] == (
         "CYLINDER_NEIGHBOUR_NORMAL_SPREAD_INSUFFICIENT")
-    assert analysis["supportedStrategies"] == ["planar_patch_v1"]
+    assert analysis["supportedStrategies"] == ["freeform_patch_v1", "planar_patch_v1"]

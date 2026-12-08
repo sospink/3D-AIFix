@@ -2,8 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { liveApi, apiMessage } from '../production/api';
 import type { ProjectRole } from '../production/types';
 import { DOWNLOAD_CATEGORIES, DOWNLOAD_LABELS, downloadDeniedMessage, downloadEffective, downloadPolicyCacheKey, type DownloadCategory, type DownloadPolicy } from '../../domain/downloadPolicy';
-import { Notice } from '../production/ui';
-import { ApiClientError } from '../../shared/api/client';
+import { ErrorState, Notice } from '../production/ui';
+import { ApiClientError, isServiceUnavailable } from '../../shared/api/client';
 
 interface Access {
   policy: DownloadPolicy | null; ready: boolean; loading: boolean; error: unknown;
@@ -29,7 +29,7 @@ export function DownloadPolicyProvider({ projectId, username, globalRole, projec
     request.current?.abort();
     if (!projectId) { setState({ scope, policy: null, error: null, loading: false }); return; }
     const controller = new AbortController(); request.current = controller;
-    setState(previous => ({ scope, policy: !clear && previous.scope === scope ? previous.policy : null, error: null, loading: true }));
+    setState(previous => ({ scope, policy: !clear && previous.scope === scope ? previous.policy : null, error: previous.scope === scope ? previous.error : null, loading: true }));
     try {
       const policy = await liveApi.downloadPolicy(projectId, controller.signal);
       if (!controller.signal.aborted) { automaticReadStopped.current = false; setState({ scope, policy, error: null, loading: false }); }
@@ -61,6 +61,19 @@ export function DownloadPolicyProvider({ projectId, username, globalRole, projec
   return <DownloadPolicyContext.Provider value={value}>{children}</DownloadPolicyContext.Provider>;
 }
 export function useDownloadAccess() { return useContext(DownloadPolicyContext); }
+/** Keep mounted page state, while one recovery view replaces overlapping service errors. */
+export function ProjectServiceBoundary({ enabled, error, retry, children }: {
+  enabled: boolean; error: unknown; retry: () => Promise<unknown>; children: ReactNode;
+}) {
+  const access = useDownloadAccess();
+  const failure = isServiceUnavailable(error) ? error : enabled && isServiceUnavailable(access.error) ? access.error : null;
+  return <>
+    {failure && <ErrorState error={failure} retry={async () => {
+      await Promise.all([retry(), enabled ? access.reload() : Promise.resolve()]);
+    }} />}
+    <div className="project-service-content" hidden={!!failure}>{children}</div>
+  </>;
+}
 export function DownloadPolicyNotice() {
   const access = useDownloadAccess();
   if (!access.projectId) return null;

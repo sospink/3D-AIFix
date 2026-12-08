@@ -31,3 +31,12 @@ test('unknown failures retain diagnostic code and never promise automatic rerun 
   assert.equal(describeTaskFailure('constructor').title,'本次任务未完成');
   assert.equal(describeTaskFailure('X'.repeat(2000)).code.length,500);
 });
+test('resource and preprocessing failures offer input correction without replanning or blind task reruns', () => {
+  for (const code of ['TEXTURE_TOTAL_BYTES_LIMIT', 'INVALID_TEXTURED_GLB_ACCESSOR', 'ZIP_UNSAFE_RESOURCE_PATH', 'OBJ_TEXTURE_UV_REQUIRED']) {
+    assert.equal(describeTaskFailure(code).recovery, 'INPUT');
+    assert.match(describeTaskFailure(code).advice, /ZIP|PNG|资源|源版本/);
+  }
+  assert.equal(describeTaskFailure('PREPROCESS_SMOOTHING_FACE_FLIP').recovery, 'WORKING_VERSION');
+  assert.equal(describeTaskFailure('HARNESS_TIMEOUT').recovery, 'PLAN');
+  assert.equal(describeTaskFailure('GEOMETRY_TIMEOUT').recovery, 'ANALYSIS');
+});

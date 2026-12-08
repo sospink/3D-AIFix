@@ -13,6 +13,7 @@ import uuid
 import httpx
 from .contracts import PlanInput, enforce_context_constraints, parse_draft
 from .native import trace_root
+from .history_metadata import write_history_metadata
 from .vision_contracts import (
     MAX_IMAGE_BYTES, VisionImage, VisionTaskInput, image_from_response, vision_result,
 )
@@ -110,6 +111,8 @@ def execute_bounded(payload: dict, cancelled: threading.Event, seconds: int,
     # Task id is metadata only, never a filesystem path or model credential.
     safe_task = re.sub(r"[^A-Za-z0-9_-]", "", str(task_id or ""))[:64]
     session_id = "plan-" + (safe_task + "-" if safe_task else "") + uuid.uuid4().hex
+    metrics = None
+    completed = False
     with tempfile.TemporaryDirectory(prefix="aifix-plan-") as home:
         # All SDK descendants inherit this process group. The owner kills it on cancellation/timeout.
         with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
@@ -139,9 +142,11 @@ def execute_bounded(payload: dict, cancelled: threading.Event, seconds: int,
                     category = diagnostic[1].decode() if diagnostic else "RuntimeFailure"
                     raise ValueError("HARNESS_EXECUTION_FAILED:" + category)
                 result = json.loads(raw)
+                metrics = result.pop("planningMetrics", None)
                 parsed = parse_draft(json.dumps(result["draft"]), payload["assetVersionId"])
                 if enforce_context_constraints(parsed, validated) != parsed:
                     raise ValueError("HARNESS_CONTEXT_CONSTRAINTS_NOT_ENFORCED")
+                completed = True
                 return result
             finally:
                 # Also terminate any descendants remaining after an early parent exit.
@@ -151,6 +156,7 @@ def execute_bounded(payload: dict, cancelled: threading.Event, seconds: int,
                     pass
                 process.wait(timeout=5)
                 retain_native_history(home, traces, session_id)
+                write_history_metadata(traces, session_id, payload, task_id, metrics, completed)
 
 
 def execute_vision_bounded(payload: dict, image: dict, cancelled: threading.Event, seconds: int,

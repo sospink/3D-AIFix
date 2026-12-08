@@ -3,6 +3,8 @@ import os
 import time
 from dotenv import load_dotenv
 import httpx
+from .managed_settings import load_model_settings
+
 from .runner import HarnessApi, run_once
 
 
@@ -11,6 +13,10 @@ def main():
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
     load_dotenv(os.environ.get("AIFIX_ENV_FILE", ".env.local"), override=False)
+    load_model_settings()
+    if os.environ.get("HARNESS_ENABLED", "true").lower() == "false":
+        return
+
     route = os.environ.get("HARNESS_PROVIDER", "deepseek")
     if route not in ("deepseek", "proxy"):
         raise SystemExit("HARNESS_PROVIDER must be deepseek or proxy")

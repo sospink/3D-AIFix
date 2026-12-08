@@ -1,0 +1,51 @@
+{
+  "id": "celadon-holder",
+  "name": "青釉陶瓷桌面笔筒",
+  "description": "厚壁青釉陶瓷笔筒；外壁中段局部缺面，上方容器开口与内壁保留。",
+  "damagedInput": "tests/fixtures/presentation/celadon-holder/damaged.glb",
+  "texture": "tests/fixtures/presentation/textures/celadon-basecolor.png",
+  "inputSha256": "8d30254a44fa4fc5c594494b03be295b241e4565369aeedf49e4e1c905a06471",
+  "units": "m",
+  "upAxis": "Y",
+  "strategy": "cylindrical_patch_v1",
+  "parameters": {
+    "boundaryLoopId": "B001"
+  },
+  "goal": "修复青釉笔筒外壁的局部缺面B001，保留顶部的容器开口及所有内壁。仅在实际圆柱邻域拟合通过时采用cylindrical_patch_v1，不得用平面盖板抹平曲面。保持全部观测顶点和面、保留青釉贴图，补片纹理只视为邻域推断。",
+  "dimensionsMm": [
+    76.0,
+    114.0,
+    76.0
+  ],
+  "completeDesignFaces": 13056,
+  "damagedFaces": 12552,
+  "removedFaces": 504,
+  "boundaryLoopId": "B001",
+  "provenance": "PROCEDURAL_DESIGN_NOT_PHYSICAL_SCAN",
+  "validation": {
+    "usesOnlyDamagedInput": true,
+    "observedGeometryPreserved": true,
+    "canonicalFormat": "glb",
+    "observedVerticesMaxDeltaMm": 0.0,
+    "patchFaceCount": 6544,
+    "watertight": true,
+    "runtimeChecksPassed": true,
+    "shapeAccuracy": "NOT_EVALUATED",
+    "appearance": {
+      "mode": "EMBEDDED_BASE_COLOR",
+      "textureSha256": "592eb9b331c3f524c3e5a61e197900d42f66504a22361952f46d01528fa9f067",
+      "mimeType": "image/png",
+      "uvCoordinates": "PER_FACE_CORNER",
+      "observedTexturePreserved": true,
+      "texturesPreserved": true,
+      "patchAppearance": "INFERRED_NOT_CAPTURED",
+      "patchUvInference": {
+        "method": "LOCAL_SURFACE_AFFINE_UV",
+        "maxObservedChartResidualUv": 3.064993451066092e-08,
+        "supportFaceCount": 138
+      },
+      "originalAppearanceAccuracy": "NOT_EVALUATED",
+      "note": "观测面的贴图与UV已保留；补片外观由局部UV或已确认对称先验推断，不代表缺失区域原始纹理。"
+    }
+  }
+}

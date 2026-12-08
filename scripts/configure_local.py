@@ -35,7 +35,7 @@ def main():
             key, value = line.split("=", 1)
             values[key] = value
     values.update(DB_USERNAME=user, DB_PASSWORD=password,
-                  APP_ADMIN_PASSWORD=secrets.token_urlsafe(18), WORKER_TOKEN=secrets.token_urlsafe(40))
+                  APP_ADMIN_PASSWORD=secrets.token_urlsafe(18), WORKER_TOKEN=secrets.token_urlsafe(40), HARNESS_TOKEN=secrets.token_urlsafe(40))
     if args.minio_container:
         info = json.loads(subprocess.check_output(["docker", "inspect", args.minio_container], text=True))[0]
         container_env = dict(item.split("=", 1) for item in info["Config"].get("Env", []) if "=" in item)

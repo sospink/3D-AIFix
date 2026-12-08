@@ -517,7 +517,18 @@ public class VersionContextService {
             Map<String, Object> analysis) {
         Map<String, Object> context = Values.object(snapshot.get("selectionContext"));
         List<Map<String, Object>> selections = list(context.get("selections"));
-        if (!selections.isEmpty()) {
+        if (parameters.get("boundaryLoopIds") instanceof List<?> ids) {
+            if (ids.size() != 2 || ids.stream().distinct().count() != 2)
+                throw Values.conflict("成对修复范围无效");
+            for (Object target : ids)
+                if (target == null
+                        || selections.stream()
+                                .noneMatch(
+                                        row ->
+                                                target.equals(row.get("boundaryLoopId"))
+                                                        && "REPAIR".equals(row.get("role"))))
+                    throw Values.conflict("成对修复的两个边界都必须已保存为REPAIR，不能包含OPENING或未指定边界");
+        } else if (!selections.isEmpty()) {
             Object boundary = parameters.get("boundaryLoopId");
             if (boundary == null
                     && analysis.get("boundaryLoops") instanceof List<?> loops

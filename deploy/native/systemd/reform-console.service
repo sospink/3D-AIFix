@@ -1,0 +1,26 @@
+[Unit]
+Description=RE:FORM read-only Agent console
+After=network-online.target reform-api.service
+Wants=reform-api.service
+
+[Service]
+User=reform-aifix
+Group=reform-aifix
+WorkingDirectory=/opt/reform-aifix/current/source
+EnvironmentFile=/opt/reform-aifix/shared/.env.local
+Environment=PYTHONPATH=/opt/reform-aifix/current/source/services/harness/src
+ExecStart=/opt/reform-aifix/runtime/python/bin/python -m aifix_harness.console
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=40
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/reform-aifix/shared
+MemoryMax=900M
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target
