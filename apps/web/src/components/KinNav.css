@@ -106,3 +106,19 @@
 @media (prefers-reduced-motion: reduce) {
   .kin-workspace-header *, .kin-workspace-header *::before { transition-duration: 0.01ms !important; }
 }
+
+/* Reserve the selector's space even on pages without a selected project. */
+@media (min-width: 768px) {
+  .kin-workspace-header .kin-hd__bar { width: min(100%, 1120px); }
+  .kin-workspace-header .top-nav-brand > .relative { width: clamp(82px, 12vw, 156px); min-width: 0; }
+  .kin-workspace-header .top-nav-brand > .relative > button { width: 100%; justify-content: space-between; }
+  .kin-workspace-header .top-nav-brand > .relative > button > span { min-width: 0; flex: 1; max-width: none; text-align: left; }
+  .kin-workspace-header .top-nav-modules { flex: 1; }
+  .kin-workspace-header .top-nav-modules > div { min-width: 0; }
+  .kin-workspace-header .top-nav-actions { flex: none; }
+}
+@media (max-width: 767px) {
+  .kin-workspace-header .top-nav-brand > .relative { position: static; }
+  .kin-workspace-header .kin-project-menu { left: 4px; top: 45px; width: min(280px, calc(100% - 8px)); }
+  .kin-workspace-header .kin-hd__bar { position: relative; }
+}

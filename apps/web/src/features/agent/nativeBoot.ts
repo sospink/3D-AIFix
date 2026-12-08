@@ -7,6 +7,5 @@ export function inspectNativeBoot(document: NativeDocument): NativeBootState {
   if (boot) return boot.textContent?.includes('Failed to load plugins') ? 'failed' : 'loading';
   // The injection-table __DSH_BOOT_READY__ promise precedes plugin activation.
   // Only the original mounted application frame proves client boot completed.
-  return document.querySelector('[data-shell-bottom]') && document.querySelector('[data-shell-overlay]')
-    && document.querySelector('[data-reform-console-ready="true"]') ? 'ready' : 'loading';
+  return document.querySelector('[data-shell-bottom]') && document.querySelector('[data-shell-overlay]') ? 'ready' : 'loading';
 }

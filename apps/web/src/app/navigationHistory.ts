@@ -13,7 +13,7 @@ const indexed = (state: unknown, index: number) => ({
 
 export interface ApplicationNavigation {
   guard: LeaveGuardRef;
-  push: (url: string) => void;
+  push: (url: string, state?: Record<string, unknown>) => void;
   listen: () => () => void;
 }
 
@@ -55,9 +55,9 @@ export function createNavigationHistory(target: Window): ApplicationNavigation {
   };
   return {
     guard,
-    push(nextUrl) {
+    push(nextUrl, metadata = {}) {
       if (restoring) return;
-      const state = indexed({}, current.index + 1);
+      const state = indexed(metadata, current.index + 1);
       target.history.pushState(state, '', nextUrl);
       current = { url: url(), index: current.index + 1, state };
       // Only already-authorized application actions call push; a synthetic

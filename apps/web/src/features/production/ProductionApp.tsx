@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { displayName } from '../../domain/displayName';
 import { isServiceUnavailable } from '../../shared/api/client';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { LogOut, Settings2, X } from 'lucide-react';
+import { ArrowLeft, Cable, LogOut, Settings2, X } from 'lucide-react';
 import { SignInDialog } from '../auth/SignInDialog';
 import { HarnessConsolePage } from '../agent/HarnessConsolePage';
 import { UsersPage } from '../users/UsersPage';
@@ -30,7 +30,7 @@ import { RepairTemplatesPage } from '../templates/RepairTemplatesPage';
 import { APPLICATION_NAVIGATION, type ApplicationNavigation } from '../../app/navigationHistory';
 import { LiveAdminOverviewPage } from '../admin/AdminOverviewPage';
 import type { AdminPanel } from '../admin/adminTypes';
-import { roleNavigation, navigationCommands, type NavigationGroup } from '../../domain/roleNavigation';
+import { roleNavigation, projectNavigation, navigationCommands, type NavigationGroup } from '../../domain/roleNavigation';
 
 export default function ProductionApp({ navigation, onAuthenticatedChange, onDismissLogin, initialSearch }: {
   navigation: ApplicationNavigation;
@@ -70,15 +70,20 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
   useRefresh(() => { void refreshSession(); }, !!session?.authenticated, 30000);
   const projects = useRemote(session?.authenticated ? `${session.username}|${session.role}` : '', () => session?.authenticated ? liveApi.projects() : Promise.resolve([]));
   useRefresh(projects.reload, !!session?.authenticated, 20000);
-  const currentProject = projects.data?.find(project => project.id === route.projectId) ?? (!route.projectId && session?.role !== 'ADMIN' ? projects.data?.[0] : undefined);
-  const navigate = (page: PageName, projectId = currentProject?.id ?? '', assetId = '', studioView?: 'compare', archiveId?: string, taskId?: string) => {
-    const next = { page, projectId, assetId, ...(studioView ? { studioView } : {}), ...(archiveId ? { archiveId } : {}), ...(taskId ? { taskId } : {}) };
+  const currentProject = projects.data?.find(project => project.id === route.projectId) ?? (!route.projectId && route.page === 'workspace' && session?.role !== 'ADMIN' ? projects.data?.[0] : undefined);
+  const navigate = (page: PageName, projectId = currentProject?.id ?? '', assetId = '', studioView?: 'compare', archiveId?: string, taskId?: string, consoleMode?: Route['consoleMode']) => {
+    const next = { page, projectId, assetId, ...(consoleMode ? { consoleMode } : {}), ...(studioView ? { studioView } : {}), ...(archiveId ? { archiveId } : {}), ...(taskId ? { taskId } : {}) };
     if (liveRouteUrl(next) === liveRouteUrl(route)) { setSearchOpen(false); return; }
     if (!allowLeaving(leaveGuard)) return;
     if ((page === 'studio' || page === 'analysis') && assetId) setWorkspaceAssets(previous => ({ ...previous, [projectId]: assetId }));
-    navigation.push(liveRouteUrl(next)); setRoute(next); setSearchOpen(false);
+    let agentReturnAsset = '';
+    if (page === 'harness' && currentProject?.id === projectId) {
+      if (route.page === 'studio' || route.page === 'analysis') agentReturnAsset = route.assetId;
+      else if (route.page === 'harness') agentReturnAsset = window.history.state?.agentReturnAsset ?? '';
+    }
+    navigation.push(liveRouteUrl(next), agentReturnAsset ? { agentReturnAsset } : {}); setRoute(next); setSearchOpen(false);
   };
-  const selectProject = (project: Project) => { navigate(session?.role === 'ADMIN' ? 'assets' : 'workspace', project.id); };
+  const selectProject = (project: Project) => { navigate('assets', project.id); };
   const openAdminPanel = (adminPanel?: AdminPanel) => {
     const next: Route = { page: 'workspace', projectId: '', assetId: '', ...(adminPanel ? { adminPanel } : {}) };
     if (liveRouteUrl(next) === liveRouteUrl(route)) return;
@@ -115,15 +120,24 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
   const openImport = () => currentProject ? navigate('import') : navigate('projects');
   const canImport = !!currentProject && canEditProjectContent(currentProject, session);
   const workspaceAsset = route.assetId || workspaceAssets[currentProject?.id ?? ''] || '';
-  const navGroups = roleNavigation({
-    role: session.role, projectRole: currentProject?.currentRole, projectId: currentProject?.id ?? '',
-    archived: !!currentProject && projectArchived(currentProject), assetId: workspaceAsset,
-  });
+  const navContext = {
+    role: session.role, projectRole: route.projectId ? currentProject?.currentRole : undefined, projectId: route.projectId && currentProject ? currentProject.id : '',
+    archived: !!currentProject && projectArchived(currentProject), assetId: workspaceAsset, firstProjectId: projects.data?.[0]?.id,
+  };
+  const navGroups = roleNavigation(navContext);
+  const projectLinks = projectNavigation(navContext);
   const navigateFromMenu = (target: Route) => {
     if (target.adminPanel) openAdminPanel(target.adminPanel);
     else navigate(target.page, target.projectId, target.assetId, target.studioView, target.archiveId);
   };
   const platformMode = session.role === 'ADMIN' && ['workspace', 'users', 'account'].includes(route.page);
+  const overview = () => navigate('workspace', session.role === 'ADMIN' ? '' : currentProject?.id);
+  const agentReturnAsset = typeof window.history.state?.agentReturnAsset === 'string' ? window.history.state.agentReturnAsset : '';
+  const overviewPages: PageName[] = ['projects', 'assets', 'members', 'users', 'account', 'resources', 'sources', 'templates', 'audit'];
+  const pageBack = (route.projectId && ['sources','templates','members','audit'].includes(route.page)) || (route.page==='archives' && !route.archiveId) || route.page === 'studio' || (route.page === 'import' && !canImport)
+    ? { label: '返回资产库', go: () => navigate('assets') }
+    : overviewPages.includes(route.page) || (route.page === 'archives' && !route.archiveId)
+      ? { label: '返回工作概览', go: overview } : undefined;
   return <MotionConfig reducedMotion="user"><DownloadPolicyProvider projectId={currentProject?.id ?? ''} username={session.username} globalRole={session.role} projectRole={currentProject?.currentRole}><div className="live-app">
     <TopNavBar key={session.username}
       compact={compactNav} onOpenHome={goHome} groups={navGroups} route={route} onNavigateRoute={navigateFromMenu}
@@ -135,10 +149,12 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
       accountItems={[
         { id: 'account', label: '账号与安全', icon: <Settings2 size={14} />, onSelect: () => navigate('account') },
         { id: 'help', label: '三维相机与操作帮助', onSelect: () => setHelpOpen(true) },
+        ...(canImport && currentProject ? [{ id: 'sources', label: '采集与接入', icon: <Cable size={14} />, onSelect: () => navigate('sources', currentProject.id) }] : []),
         { id: 'logout', label: busy ? '正在退出' : '退出登录', icon: <LogOut size={14} />, disabled: busy, onSelect: () => { void logout(); } },
       ]}
     />
     <main className="live-main" id="main-content">
+      {pageBack && <button className="live-page-back" type="button" onClick={pageBack.go}><ArrowLeft size={15}/>{pageBack.label}</button>}
       <ProjectServiceBoundary enabled={!platformMode} error={sessionError ?? projects.error} retry={async () => {
         await Promise.all([refreshSession(), projects.reload()]);
       }}>
@@ -151,19 +167,21 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
         route.page === 'account' ? <AccountPage session={session} onPasswordChanged={() => { setSession({ authenticated: false, username: '', displayName: '', role: 'MEMBER' }); notify('密码已更新，请使用新密码登录'); }} /> :
         route.page === 'resources' ? <LiveResourcesPage /> :
         route.page === 'sources' ? <LiveSourcesPage onImport={openImport} canImport={canImport} project={currentProject} username={session.username} /> :
+        route.page === 'audit' && !route.projectId && session.role === 'ADMIN' ? <AuditPage /> :
         !currentProject ? <Empty title={route.projectId ? '项目不存在或无访问权限' : '创建首个项目'} action={<button className="live-btn" onClick={() => navigate('projects', '')}>查看项目列表<ArrowIcon /></button>}>{route.projectId ? '该项目可能已移除，或当前账号尚未获得授权。' : '创建项目后，上传残缺模型并开始实际分析与修复。'}</Empty> :
         route.page === 'templates' ? <RepairTemplatesPage key={currentProject.id} project={currentProject} session={session} notify={notify} registerLeaveGuard={registerStudioLeaveGuard} /> :
         route.page === 'audit' ? <AuditPage project={currentProject} /> :
-        route.page === 'harness' ? <HarnessConsolePage key={currentProject.id} project={currentProject} session={session} taskId={route.taskId} onBack={() => navigate(workspaceAsset ? 'studio' : 'workspace', currentProject.id, workspaceAsset)} /> :
-        route.page === 'assets' ? <LiveAssetsPage key={currentProject.id} project={currentProject} session={session} onOpen={onAsset} onImport={openImport} /> :
+        route.page === 'harness' ? <HarnessConsolePage key={currentProject.id} project={currentProject} session={session} taskId={route.taskId}
+          mode={route.consoleMode ?? 'shared'} assetId={route.assetId} onScope={(mode, asset) => navigate('harness', currentProject.id, asset, undefined, undefined, undefined, mode)} backLabel={agentReturnAsset ? '返回模型工作台' : '返回资产库'} onBack={() => agentReturnAsset ? navigate('studio', currentProject.id, agentReturnAsset) : navigate('assets',currentProject.id)} /> :
+        route.page === 'assets' ? <LiveAssetsPage key={currentProject.id} project={currentProject} session={session} projectLinks={projectLinks} onProjectRoute={navigateFromMenu} onOpen={onAsset} onImport={openImport} /> :
         route.page === 'import' ? (canImport ? <LiveImportPage key={currentProject.id} project={currentProject} username={session.username} canUpload={canImport} onCreated={onAsset} onBack={() => navigate('assets')} /> : <Empty title={projectArchived(currentProject) ? '项目已归档，不能导入' : '当前角色没有导入权限'}>{projectArchived(currentProject) ? PROJECT_ARCHIVED_REASON : '请联系项目所有者添加操作员权限。'}</Empty>) :
         (route.page === 'studio' || route.page === 'analysis') && route.assetId ? <LiveStudioPage key={route.assetId}
           assetId={route.assetId} project={currentProject} session={session} notify={notify}
           registerLeaveGuard={registerStudioLeaveGuard} onBack={() => navigate('assets')} onArchives={() => navigate('archives')}
-          onSelectAsset={onAsset} onImport={openImport} onOpenConsole={session.role === 'ADMIN' ? (taskId?: string) => navigate('harness', currentProject.id, '', undefined, undefined, taskId) : undefined}
+          onSelectAsset={onAsset} onImport={openImport} onOpenConsole={(taskId?: string) => navigate('harness', currentProject.id, '', undefined, undefined, taskId)}
           initialAnalysisOpen={route.page === 'analysis'} initialCompareOpen={route.studioView === 'compare'}
           onExitAnalysis={() => navigate('studio', currentProject.id, route.assetId)} /> :
-        route.page === 'tasks' ? <LiveJobsPage key={currentProject.id} project={currentProject} session={session} onAsset={onAsset} notify={notify} /> :
+        route.page === 'tasks' ? <LiveJobsPage key={currentProject.id} project={currentProject} session={session} onAsset={onAsset} onLibrary={()=>navigate('assets',currentProject.id)} notify={notify} /> :
         route.page === 'archives' && route.archiveId ? <LiveArchiveShowcasePage key={`${currentProject.id}|${route.archiveId}`} project={currentProject} archiveId={route.archiveId} onBack={() => navigate('archives')} onAsset={onAsset} /> :
         route.page === 'archives' ? <LiveArchivesPage key={currentProject.id} project={currentProject} onAsset={onAsset} onShowcase={id => navigate('archives', currentProject.id, '', undefined, id)} /> :
         <LiveOverviewPage key={currentProject.id} project={currentProject} session={session} onAsset={onAsset} onImport={openImport} onPage={navigate} />}

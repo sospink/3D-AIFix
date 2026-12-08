@@ -12,6 +12,7 @@ from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, W
 from dotenv import load_dotenv
 from yarl import URL
 
+from .console_scope import Mount, binding, scope_identity
 from .native import NativeConsole
 from .console_origin import console_hosts, console_origins
 
@@ -29,10 +30,11 @@ READ_POST_PATHS = frozenset(
 
 
 class ConsoleGateway:
-    def __init__(self, java_url: str, native: NativeConsole, http: ClientSession):
+    def __init__(self, java_url: str, native: NativeConsole, http: ClientSession, pool=None):
         parsed = urlsplit(java_url)
         if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost"):
             raise ValueError("Console Java origin must be local HTTP")
+        self.pool = pool
         self.java_url = java_url.rstrip("/")
         self.native = native
         self.http = http
@@ -84,11 +86,17 @@ class ConsoleGateway:
 
     async def handle(self, request: web.Request):
         matched = MOUNT.fullmatch(request.path)
-        if not matched or request.method not in ("GET", "HEAD", "POST"):
+        scope = Mount.parse(request.path)
+        allowed_methods = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE") if scope else ("GET", "HEAD", "POST")
+        if not matched or request.method not in allowed_methods:
             raise web.HTTPNotFound()
         project, path = matched.groups()
-        # No native token exchange, file routes, export, or transport connect.
-        if path.startswith(("/connect", "/files", "/upload", "/export")):
+        if scope:
+            path = scope.path
+        # Pairing remains owned by the platform. File management belongs to the
+        # standalone administrator runtime and requires fresh Java authorization.
+        if path.startswith("/connect") or (
+                not (scope and scope.mode == "admin") and path.startswith(("/files", "/upload", "/export"))):
             raise web.HTTPForbidden()
         if ("token" in request.query or ".." in path or "\\" in path):
             raise web.HTTPBadRequest()
@@ -99,18 +107,47 @@ class ConsoleGateway:
         if origin and (origin not in self.allowed_origins or urlsplit(origin).netloc != host):
             raise web.HTTPForbidden()
         cookie = request.headers.get("Cookie", "")
-        await self.authorize(project, cookie)
-        if not self.native.ready:
+        runtime = self.native
+        upgrade = request.headers.get("Upgrade", "").lower() == "websocket"
+        async def reauthorize():
+            await self.authorize(project, cookie)
+
+        if scope:
+            if not self.pool:
+                raise web.HTTPServiceUnavailable()
+            if (request.method not in ("GET", "HEAD") or upgrade) and not origin:
+                raise web.HTTPForbidden()
+            identity = await scope_identity(self.http, self.java_url, scope, cookie)
+            can_send = scope.mode == "consult" or identity["canWrite"]
+            if request.method not in ("GET", "HEAD") and scope.mode != "admin":
+                if request.method != "POST" or not (path in READ_POST_PATHS or
+                        path in ("/api/session/modelCatalog", "/api/remoteConnection/status") or
+                        (can_send and path in ("/api/session/create", "/api/session/prompt", "/api/session/cancel", "/api/session/rename"))):
+                    raise web.HTTPForbidden()
+            runtime = await self.pool.get(identity, scope.mode)
+            credentials = runtime.headers(identity, scope.mode)
+            initial = binding(identity)
+
+            async def reauthorize():
+                current = await scope_identity(self.http, self.java_url, scope, cookie)
+                if binding(current) != initial:
+                    raise web.HTTPForbidden()
+                if hasattr(runtime, "touch"):
+                    runtime.touch()
+        else:
+            await reauthorize()
+            credentials = runtime.headers()
+        if not runtime.ready:
             raise web.HTTPServiceUnavailable()
         # Browser cookies/Authorization never reach the native process.
-        headers = self.native.headers() | {"Host": host}
+        headers = credentials | {"Host": host}
         if origin:
             headers["Origin"] = origin
         if request.headers.get("Upgrade", "").lower() == "websocket":
             if path != "/api/remote.mux":
                 raise web.HTTPForbidden()
-            return await self.websocket(request, project, cookie, headers)
-        if request.method == "POST" and path not in READ_POST_PATHS:
+            return await self.websocket(request, runtime, reauthorize, headers)
+        if not scope and request.method == "POST" and path not in READ_POST_PATHS:
             raise web.HTTPForbidden()
         if request.content_type:
             headers["Content-Type"] = request.content_type
@@ -118,7 +155,7 @@ class ConsoleGateway:
             data = await request.read()
             async with self.http.request(
                 request.method,
-                URL(self.native.origin + path + (
+                URL(runtime.origin + path + (
                     "?" + request.rel_url.raw_query_string if request.query_string else ""
                 ), encoded=True),
                 data=data, headers=headers,
@@ -145,10 +182,10 @@ class ConsoleGateway:
         except (ClientError, TimeoutError):
             raise web.HTTPBadGateway() from None
 
-    async def websocket(self, request, project, cookie, headers):
+    async def websocket(self, request, runtime, reauthorize, headers):
         try:
             upstream = await self.http.ws_connect(
-                self.native.origin + "/api/remote.mux", headers=headers,
+                runtime.origin + "/api/remote.mux", headers=headers,
                 max_msg_size=2 * 1024 * 1024, autoclose=True, heartbeat=20,
             )
         except (ClientError, TimeoutError):
@@ -159,7 +196,7 @@ class ConsoleGateway:
         async def relay(source, destination, check=False):
             async for message in source:
                 if check:
-                    await self.authorize(project, cookie)
+                    await reauthorize()
                 if message.type == WSMsgType.TEXT:
                     await destination.send_str(message.data)
                 elif message.type == WSMsgType.BINARY:
@@ -170,8 +207,8 @@ class ConsoleGateway:
         async def recheck():
             while True:
                 await asyncio.sleep(5)
-                await self.authorize(project, cookie)
-                if not self.native.ready:
+                await reauthorize()
+                if not runtime.ready:
                     return
 
         tasks = [
@@ -191,10 +228,12 @@ class ConsoleGateway:
 
 
 async def application():
+    from .scoped_native import ScopedNativePool
+    pool = ScopedNativePool()
     native = NativeConsole(int(os.environ.get("HARNESS_NATIVE_PORT", "3081")))
     http = ClientSession(auto_decompress=False, trust_env=False, cookie_jar=DummyCookieJar())
     gateway = ConsoleGateway(os.environ.get("HARNESS_API_URL", "http://127.0.0.1:8080"),
-                             native, http)
+                             native, http, pool)
     app = web.Application(client_max_size=1024 * 1024)
     app.router.add_get("/_health", gateway.health)
     app.router.add_route("*", "/harness-native/{tail:.*}", gateway.handle)
@@ -214,6 +253,7 @@ async def application():
             watcher.cancel()
             with suppress(asyncio.CancelledError):
                 await watcher
+        await pool.close()
         await native.stop()
 
     async def cleanup(_app):

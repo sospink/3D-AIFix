@@ -71,7 +71,7 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
   const invalidationStorageKey = `aifix-plan-invalidated:${encodeURIComponent(session.username)}:${assetId}`;
   const [localPlanInvalidated, setLocalPlanInvalidated] = useState(() => { try { return sessionStorage.getItem(invalidationStorageKey) === '1'; } catch { return false; } });
   const [stage, setStage] = useState<'plan' | 'execute' | 'check'>('plan'), [panelOpen, setPanelOpen] = useState(() => window.innerWidth >= 1280);
-  const [wireframe, setWireframe] = useState(false), [patchOnly, setPatchOnly] = useState(false), [patchOpacity, setPatchOpacity] = useState(80), [measure, setMeasure] = useState(false);
+  const [wireframe, setWireframe] = useState(true), [patchOnly, setPatchOnly] = useState(false), [patchOpacity, setPatchOpacity] = useState(80), [measure, setMeasure] = useState(false);
   const [interactionMode, setInteractionMode] = useState<SpatialInteractionMode>('orbit');
   const [camera, setCamera] = useState<CameraPose>(DEFAULT_STUDIO_CAMERA), [cameraSource, setCameraSource] = useState(''), [compare, setCompare] = useState(false), [analysisOpen, setAnalysisOpen] = useState(initialAnalysisOpen);
   const [confirmed, setConfirmed] = useState(false), [symmetryConfirmed, setSymmetryConfirmed] = useState(false), [normal, setNormal] = useState('X+'), [offset, setOffset] = useState('0');

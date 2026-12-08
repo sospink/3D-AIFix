@@ -127,4 +127,4 @@ export interface ArchiveEvidenceVerification {
 }
 export interface ArchiveExportInfo { archiveId: string; fileCount: number; totalBytes: number; maxBytes: number; maxFiles: number; includesReferenceImages: boolean; snapshotOnly: true; format: 'zip'; requiredCategories?: import('../../domain/downloadPolicy').DownloadCategory[]; }
 export interface AuditRecord { id: string; actor: string; actionName: string; resourceId: string; createdAt: string; projectId?: string; }
-export interface Route { page: PageName; projectId: string; assetId: string; studioView?: 'compare'; archiveId?: string; taskId?: string; adminPanel?: import('../admin/adminTypes').AdminPanel; }
+export interface Route { consoleMode?: import('../agent/consoleEntry').ConsoleMode; page: PageName; projectId: string; assetId: string; studioView?: 'compare'; archiveId?: string; taskId?: string; adminPanel?: import('../admin/adminTypes').AdminPanel; }

@@ -163,38 +163,6 @@ def evaluate(folder):
     print(json.dumps(evaluation, ensure_ascii=False))
 
 
-def publish(folder):
-    """Expose only actual research artifacts through the existing local viewer."""
-    import shutil
-    destination = ROOT/"demo/tripo-repair/.run/statue-research-20261207"
-    destination.mkdir(parents=True, exist_ok=True)
-    report = json.loads((folder/"experimental-local-report.json").read_text())
-    if (folder/"experimental-local-evaluation.json").is_file():
-        report["independentEvaluation"] = json.loads((folder/"experimental-local-evaluation.json").read_text())
-    first = json.loads((folder/"gpt-assisted/state.private.json").read_text())
-    next_path = folder/"gpt-assisted-refined/state.private.json"
-    refined = json.loads(next_path.read_text()) if next_path.is_file() else {}
-    report["gptSummary"] = (
-        f"GPT＋算法首轮：{first.get('status', '进行中')}。"
-        f"读取真实拒绝报告后第二轮：{refined.get('status', '进行中')}。"
-        "原输入回填不会算修复成功；生成程序仅在无网络/无密钥CPU容器中执行。"
-    )
-    quality_path = folder/"gpt-independent-quality.json"
-    quality = json.loads(quality_path.read_text()) if quality_path.is_file() else {}
-    report["gptCandidateAvailable"] = (refined.get("status") == "CANDIDATE"
-                                      and quality.get("verdict") == "LOCAL_CHECKS_PASSED_REVIEW_REQUIRED")
-    if report["gptCandidateAvailable"]:
-        shutil.copyfile(folder/"gpt-assisted-refined/output/gpt-candidate.glb",
-                        destination/"experimental-gpt.glb")
-    for name in ("input.glb", "experimental-local.glb"):
-        shutil.copyfile(folder/name, destination/name)
-    write(destination/"sculpture-report.json", report)
-    write(destination/"state.private.json", {"kind": "LOCAL_RESEARCH_ONLY", "stages": {}})
-    for name in ("input.glb", "experimental-local.glb"):
-        assert hashlib.sha256((folder/name).read_bytes()).digest() == hashlib.sha256((destination/name).read_bytes()).digest()
-    print("http://localhost:5206/sculpture?run=statue-research-20261207")
-
-
 def inspect_gpt(folder):
     arm = folder/"gpt-assisted-refined"
     state = json.loads((arm/"state.private.json").read_text())
@@ -219,7 +187,7 @@ def inspect_gpt(folder):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=("prepare", "repair", "evaluate", "publish", "inspect-gpt"))
+    parser.add_argument("phase", choices=("prepare", "repair", "evaluate", "inspect-gpt"))
     parser.add_argument("--folder", type=Path, default=ROOT/".run/statue-complex-20261207")
     parser.add_argument("--seam-gap", type=float, default=1.5)
     parser.add_argument("--tension", type=float, default=1)
@@ -237,5 +205,5 @@ if __name__ == "__main__":
             raise SystemExit("Keep prior attempts immutable")
         repair(folder, seam_gap=args.seam_gap, tension=args.tension, output=output)
     else:
-        {"prepare": prepare, "evaluate": evaluate, "publish": publish,
+        {"prepare": prepare, "evaluate": evaluate,
          "inspect-gpt": inspect_gpt}[args.phase](folder)

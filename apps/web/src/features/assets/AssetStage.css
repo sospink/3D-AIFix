@@ -1,4 +1,4 @@
-.asset-library-shell{max-width:1720px;margin:auto;padding:clamp(12px,2vh,24px) clamp(12px,2vw,32px);display:flex;flex-direction:column;gap:16px}.asset-library-shell>div:first-child{padding-bottom:12px}.asset-stage{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(280px,1fr);gap:12px;height:clamp(360px,calc(100dvh - 230px),840px);color:#f4f3ef}.stage-show,.stage-index{border-radius:20px;overflow:hidden;position:relative;background:#202122}.stage-show {
+.asset-library-shell{max-width:1720px;margin:auto;padding:clamp(12px,2vh,24px) clamp(12px,2vw,32px);display:flex;flex-direction:column;gap:16px}.asset-library-shell>div:first-child{padding-bottom:12px}.asset-stage{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(280px,1fr);gap:12px;color:#f4f3ef}.stage-show,.stage-index{border-radius:20px;overflow:hidden;position:relative;background:#202122}.stage-show {
   isolation: isolate;
   background: #292724 url('./media/studio-floor.webp') center 72% / cover no-repeat;
 }
@@ -37,3 +37,18 @@
 .stage-index .live-pagination { margin:0; padding:8px 0 0; }
 .asset-library-shell input[type=search]{width:clamp(210px,23vw,410px)}
 @media(max-width:760px){.asset-stage{height:auto;grid-template-columns:1fr}.stage-show{height:clamp(330px,60vh,480px)}.stage-index{height:390px}.stage-show .archive-exhibit__model{inset:0 0 9%}.stage-height{right:10%}.stage-width{bottom:23%}.stage-caption{bottom:4%}.asset-library-shell{gap:12px}.asset-library-shell input[type=search]{width:min(90vw,310px)}}
+
+@media (min-width: 761px) {
+  .asset-library-shell:has(> .asset-stage) {
+    box-sizing: border-box;
+    height: 100%;
+  }
+  .asset-library-shell > :not(.asset-stage) { flex-shrink: 0; }
+  .asset-stage {
+    flex: 1 0 290px;
+    min-height: 0;
+    max-height: 840px;
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+.project-tools-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:8px}.project-tools-list button {display:grid;gap:4px;text-align:left;padding:12px 14px;border-radius:9px;background:#262729}.project-tools-list button:hover {background:#333537}.project-tools-list small {color:#aaa}

@@ -27,7 +27,7 @@ test('business navigation retains brand and role categories without duplicate bu
     userBadge={{ initial: '林', name: '林工', role: '项目所有者' }}
     onOpenCommandPalette={noop} onOpenHome={noop} connection={<span>实际连接节点</span>} accountItems={[]} />);
   assert.doesNotMatch(html, /<time\b|当前时间|正在读取本机时间|kin-hd__clock|kin-hd__rule/);
-  for (const expected of ['主模块导航', '实际项目', 'RE:FORM', '项目工作', '模型修复', '成果归档', '协作管理', '打开搜索与命令面板', '实际连接节点']) {
+  for (const expected of ['主模块导航', '实际项目', 'RE:FORM', '工作概览', '项目列表', '归档中心', '审计记录', '打开搜索与命令面板', '实际连接节点']) {
     assert.ok(html.includes(expected), expected);
   }
   assert.doesNotMatch(html, /aria-label="采集与接入"|团队用户管理|项目与工作空间菜单/);

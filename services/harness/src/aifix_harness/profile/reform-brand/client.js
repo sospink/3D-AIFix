@@ -151,7 +151,7 @@ globalThis.__ModuleLoader__.load({
         }));
       ctx.slots.inject('conversation.hero.brand.mark', () =>
         ctx.slots.register({ name: 'conversation.hero.brand.mark', id: 'reform-hero-mark' }, BrandMark));
-      registerReadOnlyViews(ctx);
+      if (!globalThis.__REFORM_PROJECT_CONSOLE__) registerReadOnlyViews(ctx);
     }
 
     return { inject: ['slots', 'uiWorkspace'], apply };

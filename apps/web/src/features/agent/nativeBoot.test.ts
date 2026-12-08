@@ -13,8 +13,8 @@ test('HTTP-loaded empty document and injection readiness do not prove client boo
 test('official bootstrap failure wins even when stale frame markers exist', () => {
   assert.equal(inspectNativeBoot(document({ '[data-dsh-boot]': 'HARNESS Failed to load plugins ui-locale', '[data-shell-bottom]': '', '[data-shell-overlay]': '' })), 'failed');
 });
-test('ready requires the native frame and the loaded read-only history interface', () => {
-  assert.equal(inspectNativeBoot(document({ '[data-shell-bottom]': '', '[data-shell-overlay]': '' })), 'loading');
+test('ready requires the two stock native shell regions', () => {
+  assert.equal(inspectNativeBoot(document({ '[data-shell-bottom]': '', '[data-shell-overlay]': '' })), 'ready');
   assert.equal(inspectNativeBoot(document({ '[data-shell-bottom]': '', '[data-shell-overlay]': '',
     '[data-reform-console-ready="true"]': '' })), 'ready');
 });

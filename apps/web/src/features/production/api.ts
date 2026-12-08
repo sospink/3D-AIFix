@@ -60,6 +60,8 @@ export const liveApi = {
     request<RepairContextBundle>(`/assets/${assetId}/versions/${versionId}/references/${referenceId}`, json('PATCH', { revision, title: input.title, description: input.description, dimensions: input.dimensions })),
   deleteRepairReference: (assetId: string, versionId: string, referenceId: string, revision: number) =>
     request<RepairContextBundle>(`/assets/${assetId}/versions/${versionId}/references/${referenceId}` + query({ revision }), { method: 'DELETE' }),
+  agentConsoleAccess: (projectId: string, assetId?: string, signal?: AbortSignal) =>
+    request<import('../agent/consoleEntry').ConsoleAccess>('/agent/console/access' + query({ projectId, assetId }), { signal }),
   agentConsoleStatus: (projectId: string, signal?: AbortSignal) => request<AgentConsoleStatus>('/agent/console/status' + query({ projectId }), { signal }),
   launchAgentConsole: (projectId: string, signal?: AbortSignal) => request<AgentConsoleEntry>('/agent/console/launch', { ...json('POST', { projectId }), signal }),
   session: () => request<Session>('/auth/session'),

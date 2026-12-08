@@ -18,5 +18,6 @@ coverage/
 **/.idea/
 *.iml
 
-# Local Blender installer for the Tripo experiment
-/demo/tripo-repair/models/*.dmg
+
+# Local browser automation state
+.playwright-cli/

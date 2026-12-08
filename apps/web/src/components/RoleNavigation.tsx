@@ -25,12 +25,18 @@ export function RoleNavigation({ groups, route, openId, onOpen, onNavigate }: Pr
     event.preventDefault();
     const next = (groups.findIndex(group => group.id === id) + (event.key === 'ArrowRight' ? 1 : -1) + groups.length) % groups.length;
     track.current?.querySelectorAll<HTMLButtonElement>('[data-nav-group]')[next]?.focus();
-    if (openId) onOpen(groups[next].id);
+    if (openId) onOpen(groups[next].items.length > 1 ? groups[next].id : null);
   };
+  const reduced = useReducedMotion();
   const active = activeNavigationGroup(groups, route);
   return <nav aria-label="主模块导航" className="top-nav-modules role-navigation">
     <div ref={track} className="role-navigation__track">
-      {groups.map(group => <NavigationGroupMenu key={group.id} group={group} route={route}
+      {groups.map(group => group.items.length === 1 ? <button type="button" key={group.id} data-nav-group={group.id} className="role-navigation__trigger"
+        aria-current={active === group.id ? 'page' : undefined} onKeyDown={event => move(event, group.id)}
+        onClick={() => { onOpen(null); onNavigate(group.items[0].route); }}>
+        {active === group.id && <motion.span layoutId="role-navigation-active" className="role-navigation__active" aria-hidden="true" transition={reduced ? {duration:0} : {type:"spring",stiffness:380,damping:32,mass:.8}}/>}
+        <MagneticItem maxOffset={2} className="role-navigation__label">{group.label}</MagneticItem>
+      </button> : <NavigationGroupMenu key={group.id} group={group} route={route}
         active={group.id === active} open={group.id === openId} onOpen={open => onOpen(open ? group.id : null)}
         onNavigate={onNavigate} onMove={event => move(event, group.id)} />)}
     </div>

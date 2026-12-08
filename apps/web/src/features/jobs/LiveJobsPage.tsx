@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { displayName } from '../../domain/displayName';
 import { canEditProjectContent } from '../../domain/projectAccess';
 import type { RepairRun, ScreenId } from '../../types';
@@ -25,8 +26,8 @@ export function workspaceTaskEntry(job: Job): WorkspaceTaskEntry {
 }
 
 /** Only fetches, filters and dispatches. The original workspace table is retained. */
-export function LiveJobsPage({ project, session, onAsset, notify }: {
-  project: Project; session: Session; onAsset: (id: string, screen?: ScreenId) => void; notify: (text: string) => void;
+export function LiveJobsPage({ project, session, onAsset, onLibrary, notify }: {
+  project: Project; session: Session; onAsset: (id: string, screen?: ScreenId) => void; onLibrary: () => void; notify: (text: string) => void;
 }) {
   const [query, setQuery] = useState(''), [search, setSearch] = useState(''), [status, setStatus] = useState('');
   const [page, setPage] = useState(1), [detail, setDetail] = useState(''), [cancel, setCancel] = useState<Job | null>(null);
@@ -40,6 +41,7 @@ export function LiveJobsPage({ project, session, onAsset, notify }: {
   const records = new Map(jobs.data?.items.map(job => [job.id, job]) ?? []);
   if (detail) return <ConnectedRunDetail jobId={detail} canCancel={canEdit} onClose={() => setDetail('')} onAsset={onAsset} onChanged={jobs.reload} notify={notify} />;
   return <>
+    <button type="button" className="live-page-back" onClick={onLibrary}><ArrowLeft size={15}/>返回资产库</button>
     <WorkspacePages screen="s14" onNavigate={() => {}} onSelectAssetAndNavigate={onAsset}
       connection={{
         tasks: jobs.data?.items.map(workspaceTaskEntry) ?? [], onRefresh: jobs.reload,

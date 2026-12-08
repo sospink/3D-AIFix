@@ -559,3 +559,9 @@ V4保存项目状态、修订及归档人/时间/理由，归档与业务写统�
 旧独立`app/App.tsx`、Demo会话代码与专属测试、菜单入口均已删除；`?demo=1`只显示产品首页。合成数据迁入`test-fixtures`，正式组件不再导入演示项目列表。正式三维组件与用于实际上传验收的三组输入继续保留。历史验收章节描述旧演示的当时状态，不作为当前入口说明。
 
 最终184项测试和生产构建通过，日志`.run/signin-dialog-check.log`；删除的2项是已移除Demo会话的专属测试。实际浏览器检查桌面与390px手机：滚动3024px后开关弹窗地址/滚动不变，错误认证反馈正常；临时MEMBER账号真实登录后才跳到原导入目标，账号已删除。正式导航computed style确认外层透明、绝对定位，玻璃条48px、border0、box-shadow none；窄屏scrollWidth等于clientWidth。截图在`.run/project-templates-ui-20261206/`的07—09文件。
+
+## 2026-12-08 项目共享 Harness 原生会话
+
+本机通过五个角色的真实 Java 会话和原生 Web 验收。操作员在托盘历史会话输入问题，约五秒后收到模型答复，独立访客浏览器读取了相同的新增问答。评审、访客和所有者的共享页显示只读提示。针对两个资产的个人咨询均收到实际模型回答，切换账号或资产会进入独立记录。管理员通过原生插件接口停用、重启验证并复原内置消息反馈插件，访客请求管理接口返回 403。首次联调的缺失模型适配器与等待失败保留在本机日志，最终真实调用通过。
+
+原始雕像归档与冻结清单一致，链和 11 份文件均为 MATCH。完整检查 780 项通过。业务基线、原生共享发言、个人咨询、插件复验及归档证据分别位于 `.run/harness-collab/full-check.log`、`.run/harness-collab-shared-ui-record.json`、`.run/harness-collab/accept-verified.log`、`.run/harness-collab/second-asset.log`、`.run/harness-collab/admin-plugin-result.json` 和 `.run/harness-collab/archive-check.json`。此次实现及实测范围为本机。

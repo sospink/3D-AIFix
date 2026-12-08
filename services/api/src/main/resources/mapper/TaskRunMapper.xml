@@ -14,6 +14,15 @@
         AND (t.task_type LIKE #{search} ESCAPE '!' OR t.id LIKE #{search} ESCAPE '!')
     </sql>
 
+    <select id="projectConsolePlanTasks" resultType="java.lang.String">
+        SELECT t.id FROM task_runs t
+        JOIN repair_plans p ON p.id=t.plan_id AND p.task_id=t.id AND p.asset_id=t.asset_id AND p.input_version_id=t.input_version_id
+        JOIN assets a ON a.id=t.asset_id AND a.project_id=t.project_id AND a.deleted=false
+        JOIN asset_versions v ON v.id=t.input_version_id AND v.asset_id=a.id
+        WHERE t.project_id=#{projectId} AND t.task_type='AGENT_PLAN'
+        ORDER BY t.created_at DESC, t.id
+    </select>
+
     <select id="findAssetTasks" resultType="java.util.LinkedHashMap">
         SELECT id,task_type,status,attempt,error_code,input_version_id,plan_id,created_at,updated_at FROM task_runs
         WHERE asset_id=#{assetId}

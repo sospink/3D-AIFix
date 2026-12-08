@@ -14,6 +14,8 @@ import org.apache.ibatis.annotations.Param;
  */
 @Mapper
 public interface TaskRunMapper extends BaseMapper<TaskRunEntity> {
+    List<String> projectConsolePlanTasks(@Param("projectId") String projectId);
+
     List<Map<String, Object>> findAssetTasks(@Param("assetId") String assetId);
 
     List<Map<String, Object>> findTaskStatus(@Param("id") String id);

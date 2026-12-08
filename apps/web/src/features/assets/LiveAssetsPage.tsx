@@ -9,6 +9,9 @@ import { AssetLibraryPage, type AssetLibraryEntry } from './AssetLibraryPage';
 import { StageModel } from './AssetStage';
 import { AssetPreview } from './AssetPreview';
 import { currentAnalysis } from './assetLineage';
+import type { NavigationEntry } from '../../domain/roleNavigation';
+import type { Route } from '../production/types';
+import { Modal } from '../production/ui';
 import { assetFilterQuery } from '../../domain/assetFilters';
 
 /** Translate measured server metadata for the existing library presentation. */
@@ -38,9 +41,11 @@ export function assetLibraryEntry(record: AssetRecord, projectName: string): Ass
 }
 
 /** Data controller only: the original AssetLibraryPage owns every visual element. */
-export function LiveAssetsPage({ project, session, onOpen, onImport }: {
+export function LiveAssetsPage({ project, session, onOpen, onImport, projectLinks, onProjectRoute }: {
+  projectLinks: NavigationEntry[]; onProjectRoute: (route: Route) => void;
   project: Project; session: Session; onOpen: (id: string, screen?: ScreenId) => void; onImport: () => void;
 }) {
+  const [tools,setTools]=useState(false);
   const [filters, setFilters] = useState<AssetsFilterState>({
     searchQuery: '', projectFilter: '全部项目', sourceFilter: '全部来源', statusFilter: '全部状态', viewMode: 'grid',
   });
@@ -66,6 +71,7 @@ export function LiveAssetsPage({ project, session, onOpen, onImport }: {
     onSelectAssetAndNavigate={onOpen}
     renderStage={asset => <StageModel key={asset.id} asset={records.get(asset.id)!} />}
     renderArtwork={(asset, compact) => <AssetPreview asset={records.get(asset.id)!} compact={compact} />}
+    projectTools={<><button className="live-btn secondary" onClick={()=>setTools(true)}>项目工具</button>{tools && <Modal title="项目工具" onClose={()=>setTools(false)}><div className="project-tools-list">{projectLinks.map(link=><button key={link.id} onClick={()=>{setTools(false);onProjectRoute(link.route)}}><strong>{link.label}</strong><small>{link.description}</small></button>)}</div></Modal>}</>}
     connection={{
       total: assets.data?.total ?? 0, loading: assets.loading && !assets.data, serverFiltered: true,
       error: assets.error ? <ErrorState error={assets.error} retry={assets.reload} /> : undefined,

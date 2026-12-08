@@ -1,15 +1,31 @@
-import type { AgentConsoleEntry } from '../production/types';
+import type { ProjectRole } from '../production/types';
 
-/** Only the Java-authorized, same-origin project mount may be framed. */
-export function nativeConsolePath(entry: AgentConsoleEntry, projectId: string, origin: string, taskId?: string): string {
-  if (entry.readOnly !== true || entry.scope !== 'GLOBAL_ADMIN_DIAGNOSTICS') throw new Error('运行台必须使用全局只读诊断模式。');
-  const url = new URL(entry.entryUrl, origin);
-  const expected = `/harness-native/${encodeURIComponent(projectId)}/`;
-  if (!projectId || url.origin !== origin || url.pathname !== expected || url.search || url.hash || url.username || url.password) {
-    throw new Error('运行台入口未通过平台同源路径校验。');
+export type ConsoleMode = 'shared' | 'consult' | 'admin';
+export interface ConsoleAccess {
+  projectId: string;
+  username: string;
+  projectRole: ProjectRole;
+  admin: boolean;
+  canWrite: boolean;
+  assetId: string | null;
+  assetName: string | null;
+  assetVersionId: string | null;
+  taskIds: string[];
+}
+
+const scopeId = /^[A-Za-z0-9_-]{1,64}$/;
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+
+/** Build a local mount from the Java-confirmed identity and current route. */
+export function nativeConsolePath(access: ConsoleAccess, projectId: string, mode: ConsoleMode, assetId = '', taskId?: string): string {
+  if (!scopeId.test(projectId) || access.projectId !== projectId) throw new Error('项目授权已变化，请重新选择项目。');
+  if (mode === 'admin' && !access.admin) throw new Error('只有平台管理员可以管理 Harness 配置。');
+  if (mode === 'consult' && (!scopeId.test(assetId) || access.assetId !== assetId || !access.assetVersionId)) {
+    throw new Error('当前项目未返回这项资产的可用版本。');
   }
-  if (taskId && !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(taskId)) {
-    throw new Error('规划任务标识不合法。');
+  if (taskId && (mode !== 'shared' || !uuid.test(taskId) || !access.taskIds.includes(taskId))) {
+    throw new Error('当前项目中没有此规划任务的会话授权。');
   }
-  return expected + (taskId ? '#task=' + taskId : '');
+  const mount = mode === 'consult' ? `consult/${assetId}` : mode;
+  return `/harness-native/${projectId}/${mount}/` + (taskId ? `#task=${taskId}` : '');
 }

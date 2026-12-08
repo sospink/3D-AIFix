@@ -15,6 +15,7 @@ interface AssetLibraryPageProps {
   onNavigate: (screen: ScreenId) => void;
   onSelectAssetAndNavigate: (assetId: string, screen: ScreenId) => void;
   renderArtwork?: (asset: AssetLibraryEntry, compact?: boolean) => React.ReactNode;
+  projectTools?: React.ReactNode;
   renderStage?: (asset: AssetLibraryEntry) => React.ReactNode;
   connection?: { total: number; loading?: boolean; error?: React.ReactNode; pagination?: React.ReactNode; canImport: boolean; projectName?: string; serverFiltered?: boolean };
 }
@@ -36,7 +37,7 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
   onUpdateFilters,
   onNavigate,
   onSelectAssetAndNavigate,
-  renderArtwork, renderStage,
+  renderArtwork, renderStage, projectTools,
   connection,
 }) => {
   const { searchQuery, projectFilter, sourceFilter, statusFilter, viewMode } = filters;
@@ -105,7 +106,7 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
 
           </div>
 
-          <button
+          <div className="flex items-center gap-2">{projectTools}<button
             type="button"
             disabled={connection?.canImport === false}
             title={connection?.canImport === false ? '当前项目角色没有导入权限' : undefined}
@@ -114,7 +115,7 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
           >
             <AppIcon name="upload_file" size={16} />
             <span>导入模型</span>
-          </button>
+          </button></div>
         </div>
 
         {/* Clean Restrained Filter Row */}

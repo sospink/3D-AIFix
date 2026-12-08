@@ -60,10 +60,11 @@ export function apply(ctx, config = {}) {
   ctx.effect(() => ctx.webServer.tapIndex(html => html
     .replace(/<title>[^<]*<\/title>/i, '<title>RE:FORM Agent 运行台</title>')
     .replace(/<link\b[^>]*\brel=["'](?:shortcut )?icon["'][^>]*>/gi, '')
-    .replace('</head>', '<link rel="icon" type="image/svg+xml" href="/brand/favicon.svg"></head>')));
+    .replace('</head>', '<link rel="icon" type="image/svg+xml" href="/brand/favicon.svg"><style>span[class*="titleGroup"] > span[class*="previewBadge"] { display: none }</style></head>')));
   ctx.on('webserver/index-inject', rows => {
-    const labels = JSON.stringify(historyLabels(config.metadataRoot)).replace(/</g, '\\u003c');
+    const projectConsole = config.projectConsole === true;
+    const labels = JSON.stringify(projectConsole ? {} : historyLabels(config.metadataRoot)).replace(/</g, '\\u003c');
     rows.push({ kind: 'script', placement: 'head',
-      text: `globalThis.__REFORM_HISTORY_LABELS__ = ${labels};\n` + BOOT_BRAND });
+      text: `globalThis.__REFORM_PROJECT_CONSOLE__ = ${projectConsole};\nglobalThis.__REFORM_HISTORY_LABELS__ = ${labels};\n` + BOOT_BRAND });
   });
 }
