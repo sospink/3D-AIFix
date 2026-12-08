@@ -21,6 +21,8 @@ def admission_prompt(payload: PlanInput, context: dict) -> str:
                  if key in context}
     if payload.evidenceSource == "USER_PROVIDED_SUMMARY":
         admission["analysisSummary"] = payload.analysisSummary
+    if payload.autoRecognition:
+        admission["planningMode"] = "阅读工具中的 autoRecognition.options，比较可行方法并依据测量与目标填写允许调整的参数，完整保留已确认的范围和来源。"
     return (planning_title(payload) + "\n为当前版本生成草案。"
             "先调用get_asset_analysis读取实算依据、边界角色与参考资料，再调用get_repair_methods；"
             "不要跳过工具或凭标题推断几何。\n" + encode(admission))

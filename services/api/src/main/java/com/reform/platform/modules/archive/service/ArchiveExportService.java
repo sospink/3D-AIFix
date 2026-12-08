@@ -159,22 +159,6 @@ public class ArchiveExportService {
                 String assetId = text(graph.archive().get("assetId"));
                 int ordinal = 0;
                 for (var file : graph.files()) {
-                    byte[] bytes;
-                    try {
-                        bytes =
-                                file.reference()
-                                        ? contexts.content(assetId, file.version(), file.id(), user)
-                                                .bytes()
-                                        : workflow.download(file.id(), user).bytes();
-                    } catch (ResponseStatusException error) {
-                        throw error;
-                    } catch (RuntimeException error) {
-                        throw Values.conflict("归档关联文件暂不可用，未生成不完整导出包");
-                    }
-                    if (bytes == null
-                            || bytes.length != file.size()
-                            || !hash(bytes).equals(file.sha256()))
-                        throw Values.conflict("归档关联文件完整性校验失败，未生成导出包");
                     String path =
                             (file.reference() ? "references/" : "models/")
                                     + String.format(java.util.Locale.ROOT, "%04d", ++ordinal)
@@ -182,7 +166,30 @@ public class ArchiveExportService {
                                     + safeRole(file.role())
                                     + "."
                                     + file.format();
-                    entry(zip, path, bytes);
+                    var entry = new ZipEntry(path);
+                    entry.setTime(0);
+                    zip.putNextEntry(entry);
+                    try (var input =
+                            file.reference()
+                                    ? new java.io.ByteArrayInputStream(
+                                            contexts.content(
+                                                            assetId,
+                                                            file.version(),
+                                                            file.id(),
+                                                            user)
+                                                    .bytes())
+                                    : workflow.download(file.id(), user).input()) {
+                        var actual =
+                                com.reform.platform.common.StreamDigest.copy(
+                                        input, zip, file.size());
+                        if (actual.size() != file.size() || !file.sha256().equals(actual.sha256()))
+                            throw Values.conflict("归档关联文件完整性校验失败，未生成导出包");
+                    } catch (ResponseStatusException e) {
+                        throw e;
+                    } catch (RuntimeException | IOException e) {
+                        throw Values.conflict("归档关联文件暂不可用或完整性校验失败，未生成导出包");
+                    }
+                    zip.closeEntry();
                     var row = new LinkedHashMap<String, Object>();
                     row.put("path", path);
                     row.put("fileId", file.id());

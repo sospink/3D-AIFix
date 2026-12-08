@@ -1,6 +1,7 @@
 package com.reform.platform.modules.system.service;
 
 import com.reform.platform.infrastructure.storage.ObjectStorageService;
+import com.reform.platform.modules.asset.domain.ModelLimits;
 import com.reform.platform.modules.system.mapper.SystemMapper;
 import com.reform.platform.modules.system.vo.StorageProbe;
 import com.reform.platform.modules.system.vo.SystemResources;
@@ -77,7 +78,7 @@ public class SystemService {
                 harnessEnabled,
                 "CPU",
                 List.of("obj", "stl", "glb", "ply", "zip"),
-                100L * 1024 * 1024,
+                ModelLimits.MAX_FILE_BYTES,
                 Map.of(
                         "deepseek",
                         new SystemResources.Provider(!deepseekKey.isBlank(), deepseekModel),

@@ -66,7 +66,7 @@ public class WorkerController {
     }
 
     @GetMapping("/tasks/{id}/input")
-    public ResponseEntity<byte[]> input(
+    public ResponseEntity<org.springframework.core.io.InputStreamResource> input(
             @PathVariable String id, @RequestHeader("X-Task-Lease") String lease) {
         return ModelDownloadResponse.of(flow.taskInput(id, lease));
     }

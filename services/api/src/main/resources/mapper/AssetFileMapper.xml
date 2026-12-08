@@ -34,7 +34,7 @@
 
     <select id="findInputFiles" resultType="java.util.LinkedHashMap">
         SELECT id,format_name FROM asset_files
-        WHERE version_id=#{versionId} AND published=true AND file_role IN ('source','canonical')
+        WHERE version_id=#{versionId} AND published=true AND file_role IN ('source','canonical','candidate')
         ORDER BY created_at
     </select>
 </mapper>

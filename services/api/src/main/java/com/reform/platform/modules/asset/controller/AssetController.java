@@ -93,7 +93,8 @@ public class AssetController {
     }
 
     @GetMapping("/files/{id}/content")
-    public ResponseEntity<byte[]> content(@PathVariable String id, Principal user) {
+    public ResponseEntity<org.springframework.core.io.InputStreamResource> content(
+            @PathVariable String id, Principal user) {
         return ModelDownloadResponse.of(flow.download(id, user.getName()));
     }
 

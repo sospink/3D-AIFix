@@ -16,7 +16,7 @@ from .repair import patch_surface
 def registered_local_symmetry(mesh, params):
     """Strict business adapter; historical standalone experiments stay unchanged."""
     if (not isinstance(params, dict)
-            or set(params) - {"boundaryLoopId", "symmetryPlane", "reconstructionMode", "localSymmetry"}
+            or set(params) - {"boundaryLoopId", "symmetryPlane", "reconstructionMode", "localSymmetry", "donorRegion"}
             or params.get("reconstructionMode") != "RESEARCH_HYPOTHESIS"
             or not isinstance(params.get("boundaryLoopId"), str)):
         raise ValueError("LOCAL_SYMMETRY_RESEARCH_SCOPE_REQUIRED")
@@ -30,7 +30,8 @@ def registered_local_symmetry(mesh, params):
         mesh, params["boundaryLoopId"], params.get("symmetryPlane"),
         seam_gap_mm=settings.get("seamGapMm", .5),
         transition_mm=settings.get("transitionMm", 6),
-        collar_tension=settings.get("collarTension", 1))
+        collar_tension=settings.get("collarTension", 1),
+        donor_region=params.get("donorRegion"))
     fit.update(registeredProductionStrategy=True, reconstructionMode="RESEARCH_HYPOTHESIS",
                executionScope="EXPERIMENTAL_REGISTERED_RESEARCH_ONLY",
                shapeAccuracy="NOT_EVALUATED",
@@ -96,11 +97,11 @@ def _zipper(target_ids, target_t, donor_ids, donor_t):
 
 
 def repair_local_symmetry(mesh, boundary_id, plane, *, seam_gap_mm=1.5, transition_mm=6,
-                          collar_tension=1.0):
+                          collar_tension=1.0, donor_region=None):
     if ((mesh.appearance is not None and mesh.appearance.has_textures) or len(mesh.faces) > 500_000
             or len(mesh.vertices) > 250_000):
         raise ValueError("LOCAL_SYMMETRY_GEOMETRY_ONLY_OR_SIZE_LIMIT")
-    if not isinstance(plane, dict) or plane.get("source") != "user_confirmed":
+    if not isinstance(plane, dict) or plane.get("source") not in ("user_confirmed", "measured_candidate"):
         raise ValueError("CONFIRMED_LOCAL_SYMMETRY_PLANE_REQUIRED")
     normal = np.asarray(plane.get("normal"), dtype=float)
     offset = plane.get("offsetMm")
@@ -139,7 +140,12 @@ def repair_local_symmetry(mesh, boundary_id, plane, *, seam_gap_mm=1.5, transiti
     donor = weld_copied_cut(vertices, faces)
     if not len(donor.faces) or len(donor.faces) > 100_000:
         raise ValueError("LOCAL_SYMMETRY_COUNTERPART_MISSING_OR_TOO_LARGE")
-    donor, _, removed = _largest_component(donor)
+    provenance = None
+    if donor_region is None:
+        donor, _, removed = _largest_component(donor)
+    else:
+        from .donor_region import select_donor
+        donor, removed, provenance = select_donor(donor, donor_region, normal, offset)
     donor_loops = boundary_loops(donor)
     sealed_cuts = 0
     if 1 < len(donor_loops) <= 4:
@@ -259,6 +265,7 @@ def repair_local_symmetry(mesh, boundary_id, plane, *, seam_gap_mm=1.5, transiti
         "method": "LOCAL_OBSERVED_COUNTERPART_CUT_WARP_AND_ZIPPER_JOIN",
         "experimental": True, "registeredProductionStrategy": False,
         "source": "OBSERVED_OPPOSITE_PART_IN_DAMAGED_INPUT",
+        **({"donorProvenance": provenance} if provenance else {}),
         "symmetryPlane": plane, "boundaryLoopId": boundary_id,
         "cutPlaneOffsetMm": cut, "cutPlaneMaxResidualMm": residual,
         "donorVertexCount": len(donor.vertices), "donorFaceCount": len(donor.faces),

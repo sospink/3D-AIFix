@@ -9,6 +9,7 @@ export function modelPresentationFile(version?: AssetVersion | null): ModelFile 
     ? ['candidate', 'preview'] : ['canonical', 'preview'];
   const files = version.files.filter(file => roles.includes(file.role.toLowerCase())
     && ['obj', 'stl', 'glb', 'ply'].includes(file.format.toLowerCase()));
-  return files.find(file => file.format.toLowerCase() === 'glb')
+  return files.find(file => file.role.toLowerCase() === 'preview' && file.format.toLowerCase() === 'glb')
+    ?? files.find(file => file.format.toLowerCase() === 'glb')
     ?? files.find(file => file.role.toLowerCase() !== 'preview') ?? files[0] ?? null;
 }

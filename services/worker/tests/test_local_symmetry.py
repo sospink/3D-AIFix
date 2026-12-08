@@ -45,6 +45,18 @@ def test_part_transfer_requires_explicit_geometrically_compatible_prior(plane):
         repair_local_symmetry(damaged(), "B001", plane)
 
 
+@pytest.mark.parametrize(("point", "radius", "reason"), [
+    ([-80, 0, 0], 1, "DONOR_REGION_MISSES_OBSERVED_COMPONENT"),
+    ([20, 0, 0], 1, "DONOR_REGION_MUST_BE_ON_OBSERVED_SIDE"),
+    ([-20, 0, 0], True, "INVALID_DONOR_REGION"),
+])
+def test_operator_seed_never_falls_back_to_another_component(point, radius, reason):
+    with pytest.raises(ValueError, match=reason):
+        repair_local_symmetry(damaged(), "B001", {"normal": [1, 0, 0], "offsetMm": 0,
+                              "source": "user_confirmed"}, donor_region={
+                              "source": "user_confirmed", "centerMm": point, "radiusMm": radius})
+
+
 def research_request():
     return {"assetVersionId": "research-v", "inputFormat": "glb", "units": "m", "upAxis": "Y",
             "strategy": "local_symmetry_patch_v1", "assumptionsConfirmed": True,
@@ -98,3 +110,31 @@ def test_registered_research_method_refuses_scope_or_parameter_bypass(tmp_path, 
         request["contextRevision"] = 99
     with pytest.raises(ValueError):
         repair_file(path.read_bytes(), request, tmp_path/"result")
+
+
+def test_observed_counterpart_matches_only_its_measured_version_prior():
+    from aifix_worker.geometry.parameter_candidates import verify_measured_prior
+    from aifix_worker.geometry.pipeline import analyze
+    analysis=analyze(damaged(),'current'); method='local_symmetry_patch_v1'
+    evidence=analysis['boundaryLoops'][0]['methodEligibility'][method]
+    params=evidence['parameterCandidates'][0]['parameters']
+    assert params['symmetryPlane']['source']==params['donorRegion']['source']=='measured_candidate'
+    verify_measured_prior(analysis,{'strategy':method,'parameters':params})
+    with pytest.raises(ValueError,match='MEASURED_SYMMETRY_EVIDENCE_MISMATCH'):
+        verify_measured_prior(analysis,{'strategy':method,'parameters':params|{'symmetryPlane':params['symmetryPlane']|{'offsetMm':999}}})
+
+
+def test_canonical_roundtrip_retains_donor_but_rejects_shifted_geometry(tmp_path):
+    from copy import deepcopy
+    from aifix_worker.geometry.pipeline import analyze
+    from aifix_worker.geometry.parameter_candidates import verify_measured_prior
+    glb=tmp_path/'source.glb'; damaged().write_glb(glb,geometry_only=True)
+    output=analyze_file(glb.read_bytes(),research_request(),tmp_path/'analysis')
+    method='local_symmetry_patch_v1'
+    approved=output.result['analysis']['boundaryLoops'][0]['methodEligibility'][method]['parameterCandidates'][0]['parameters']
+    path=output.files['canonical']; model,_=load_mesh(path.read_bytes(),path.suffix[1:],'mm','Y'); current=analyze(model,'research-v')
+    verify_measured_prior(current,{'strategy':method,'parameters':approved})
+    for key,field,new in [('donorRegion','centerMm',[-20.00001,0,0]),('donorRegion','radiusMm',True),('symmetryPlane','normal',[-1,0,0]),('symmetryPlane','offsetMm',.001)]:
+        foreign=deepcopy(approved);foreign[key][field]=new
+        with pytest.raises(ValueError,match='MEASURED_SYMMETRY_EVIDENCE_MISMATCH'):
+            verify_measured_prior(current,{'strategy':method,'parameters':foreign})

@@ -1,6 +1,7 @@
 package com.reform.platform.modules.blockchain.service;
 
 import com.reform.platform.common.Values;
+import com.reform.platform.modules.asset.domain.ModelLimits;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -109,7 +110,7 @@ public final class EvidencePayload {
                 || !digest(sha)
                 || !(row.get("byteSize") instanceof Number size)
                 || size.longValue() < 0
-                || size.longValue() > 104857600L)
+                || size.longValue() > ModelLimits.ARTIFACT_BYTES)
             throw new IllegalArgumentException("Invalid file metadata");
         var value = new File(id, asset, version, role, size.longValue(), sha, reference);
         var previous = files.putIfAbsent((reference ? "ref:" : "file:") + id, value);

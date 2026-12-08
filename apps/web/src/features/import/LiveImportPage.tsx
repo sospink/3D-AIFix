@@ -67,7 +67,7 @@ export function LiveImportPage({ project, username, onCreated, onBack, canUpload
       patch = { ...patch, assetName: resume.name, unit: resume.units,
         upAxis: resume.upAxis === 'Z' ? 'Z-Up' : 'Y-Up', sourceType: resume.sourceType === 'SCAN' ? '真实扫描' : '本地导入', unitConfirmed: false };
       bindLocalModel(patch.parsedModel!.id, patch.parsedModel!.id, patch.upAxis!);
-    } else if (patch.packageInput && resume) {
+    } else if ((patch.packageInput || patch.deferredModel) && resume) {
       patch = { ...patch, assetName: resume.name, unit: resume.units,
         upAxis: resume.upAxis === 'Z' ? 'Z-Up' : 'Y-Up', sourceType: resume.sourceType === 'SCAN' ? '真实扫描' : '本地导入', unitConfirmed: false };
     }
@@ -131,7 +131,7 @@ export function LiveImportPage({ project, username, onCreated, onBack, canUpload
           if (modelId.current) { releaseServerModel('', [modelId.current]); modelId.current = undefined; }
           setWizard(previous => ({ ...previous, assetName: draft.name, unit: draft.units, upAxis: draft.upAxis === 'Z' ? 'Z-Up' : 'Y-Up',
             sourceType: draft.sourceType === 'SCAN' ? '真实扫描' : '本地导入',
-            parsedModel: undefined, packageInput: undefined, files: [], unitConfirmed: false }));
+            parsedModel: undefined, packageInput: undefined, deferredModel: undefined, files: [], unitConfirmed: false }));
         },
         onCancel: setDiscard,
       },

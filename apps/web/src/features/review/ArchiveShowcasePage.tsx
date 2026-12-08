@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { RepairParameterEvidence } from '../studio/RepairParameterEvidence';
+import { archiveParameterEvidence } from '../studio/parameterEvidence';
 import { ArrowDown, ArrowLeft, ArrowUpRight, Download, Maximize, Pause, Play, RotateCcw } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import { archivedAppearanceLabel, archivedExhibitName } from '../../domain/archiveShowcase';
@@ -80,6 +82,7 @@ export function ArchiveShowcasePage({ archive, file, canPreview, previewReason, 
         <button type="button" onClick={onAsset}>模型与文件<ArrowUpRight size={14} /></button>
       </div>
       <ArchiveEvidencePanel archiveId={archive.id} onChanged={onReload} />
+      <RepairParameterEvidence approved {...archiveParameterEvidence(archive.manifest)} />
       <details><summary>查看归档流程快照</summary><pre>{JSON.stringify(archive.manifest, null, 2)}</pre></details>
     </section>
     {exporting && <ArchiveExportDialog archiveId={archive.id} onClose={() => setExporting(false)} />}

@@ -1,6 +1,8 @@
 import httpx
 from pathlib import Path
 from .config import Settings
+from .model_limits import MAX_GENERATED_BYTES, source_byte_limit
+
 
 
 class WorkerApi:
@@ -22,10 +24,12 @@ class WorkerApi:
                               headers={"X-Task-Lease": task["leaseToken"]}, timeout=60) as response:
             response.raise_for_status()
             size = 0
+            payload = task.get("payload", {})
+            limit = MAX_GENERATED_BYTES if payload.get("generatedInput") is True else source_byte_limit(payload.get("inputFormat", ""))
             with destination.open("wb") as output:
                 for data in response.iter_bytes():
                     size += len(data)
-                    if size > 100 * 1024 * 1024:
+                    if size > limit:
                         raise ValueError("INPUT_TOO_LARGE")
                     output.write(data)
             if not size:

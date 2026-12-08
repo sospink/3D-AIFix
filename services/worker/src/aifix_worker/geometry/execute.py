@@ -4,11 +4,12 @@ from pathlib import Path
 import resource
 import sys
 from .pipeline import analyze_file, repair_file
+from .execution_receipt import write_execution_receipt
 
 
 def main():
     # Protect the host from a pathological triangulation or exporter.
-    resource.setrlimit(resource.RLIMIT_CPU, (110, 115))
+    resource.setrlimit(resource.RLIMIT_CPU, (360, 375))
     resource.setrlimit(resource.RLIMIT_FSIZE, (256 * 1024 * 1024, 256 * 1024 * 1024))
     encoded = sys.stdin.buffer.read(2 * 1024 * 1024 + 1)
     if len(encoded) > 2 * 1024 * 1024:
@@ -19,6 +20,8 @@ def main():
     payload = request["payload"]
     operation = analyze_file if request["type"] == "ANALYZE_MODEL" else repair_file
     result = operation(raw, payload, output)
+    if request["type"] == "REPAIR_MODEL":
+        write_execution_receipt(payload, result)
     print(json.dumps({"result": result.result,
                       "files": {role: str(file) for role, file in result.files.items()}}))
 

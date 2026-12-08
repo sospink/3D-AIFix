@@ -3,6 +3,8 @@ package com.reform.platform.modules.task.service;
 import com.reform.platform.common.Values;
 import com.reform.platform.infrastructure.storage.ObjectStorageService;
 import com.reform.platform.modules.asset.domain.FileRole;
+import com.reform.platform.modules.asset.domain.MultiBoundaryPatch;
+import com.reform.platform.modules.asset.domain.TopologyCleanup;
 import com.reform.platform.modules.asset.domain.VersionKind;
 import com.reform.platform.modules.asset.mapper.AssetFileMapper;
 import com.reform.platform.modules.asset.mapper.AssetMapper;
@@ -80,7 +82,8 @@ public class TaskArtifactService {
         return new WorkflowService.Download(
                 file.get("original_name").toString(),
                 file.get("format_name").toString(),
-                storage.get(file.get("object_key").toString()));
+                ((Number) file.get("byte_size")).longValue(),
+                storage.open(file.get("object_key").toString()));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -90,17 +93,30 @@ public class TaskArtifactService {
         if (task.get("task_type").equals("ANALYZE_MODEL")
                 && !FileRole.analysisArtifacts().contains(role)) throw Values.bad("分析任务不能发布候选");
         if (task.get("task_type").equals("REPAIR_MODEL")
-                && !FileRole.repairArtifacts().contains(role)) throw Values.bad("修复任务不能替换规范化输入");
+                && !FileRole.repairArtifacts(Values.object(task.get("payload")).get("strategy"))
+                        .contains(role)) throw Values.bad("修复任务不能替换规范化输入");
         if (assetFileMapper.countLeaseArtifacts(taskId, lease, role) > 0)
             throw Values.conflict("该任务尝试已上传此产物");
         Set<String> formats =
                 switch (role) {
                     case "preview" -> Set.of("glb");
-                    case "canonical" -> Set.of("obj", "glb");
+                    case "canonical", "candidate" -> Set.of("obj", "glb");
                     case "report" -> Set.of("json");
                     default -> Set.of("obj");
                 };
-        var data = ModelFiles.read(file, formats);
+        var data =
+                ModelFiles.read(
+                        file,
+                        formats,
+                        switch (role) {
+                            case "report" -> 8L << 20;
+                            case "preview" ->
+                                    com.reform.platform.modules.asset.domain.ModelLimits
+                                            .MAX_FILE_BYTES;
+                            default ->
+                                    com.reform.platform.modules.asset.domain.ModelLimits
+                                            .ARTIFACT_BYTES;
+                        });
         String fileId =
                 files.saveFile(
                         task.get("asset_id").toString(), null, taskId, lease, role, data, false);
@@ -110,6 +126,16 @@ public class TaskArtifactService {
     public void publish(Map<String, Object> task, String lease, Map<String, Object> result) {
         String type = task.get("task_type").toString();
         if (type.equals("AGENT_PLAN")) {
+            var suggestion =
+                    Values.object(Values.object(task.get("payload")).get("autoRecognition"));
+            var proposal = Values.object(result.get("draft"));
+            if (!suggestion.isEmpty()
+                    && !"manual_review".equals(proposal.get("strategy"))
+                    && !com.reform.platform.modules.repair.domain.MeasuredPlanOptions.allows(
+                            suggestion,
+                            proposal.get("strategy"),
+                            Values.object(proposal.get("parameters"))))
+                throw Values.bad("草案改变了已确认的识别范围或策略");
             if (task.get("plan_id") != null) {
                 assetMapper.lockAssetIdentity((String) (task.get("asset_id")));
                 var plans = repairPlanMapper.lockPlanForPublication((String) (task.get("plan_id")));
@@ -140,7 +166,8 @@ public class TaskArtifactService {
         Set<String> required =
                 type.equals("ANALYZE_MODEL")
                         ? FileRole.analysisArtifacts()
-                        : FileRole.repairArtifacts();
+                        : FileRole.repairArtifacts(
+                                Values.object(task.get("payload")).get("strategy"));
         if (!artifacts.keySet().containsAll(required)
                 || artifacts.keySet().stream().anyMatch(role -> !required.contains(role)))
             throw Values.bad("产物清单不完整或含未知角色");
@@ -158,6 +185,24 @@ public class TaskArtifactService {
         if (type.equals("ANALYZE_MODEL") && !(analysis instanceof Map<?, ?>)
                 || type.equals("REPAIR_MODEL") && !(quality instanceof Map<?, ?>))
             throw Values.bad("缺少真实分析或质量报告");
+        if (quality instanceof Map<?, ?> report) {
+            var approved = Values.object(task.get("payload"));
+            boolean multiTask = MultiBoundaryPatch.STRATEGY.equals(approved.get("strategy"));
+            if (multiTask != MultiBoundaryPatch.STRATEGY.equals(report.get("strategy")))
+                throw Values.bad("多孔修复报告与批准方案不符");
+            if (multiTask) {
+                MultiBoundaryPatch.requireBoundResult(
+                        Values.object(report), Values.object(approved.get("parameters")));
+                MultiBoundaryPatch.requireProtectedResult(
+                        Values.object(report), Values.object(approved.get("selectionContext")));
+            }
+            boolean cleanupTask =
+                    TopologyCleanup.STRATEGY.equals(
+                            Values.object(task.get("payload")).get("strategy"));
+            boolean cleanupReport = TopologyCleanup.STRATEGY.equals(report.get("strategy"));
+            if (cleanupTask != cleanupReport) throw Values.bad("拓扑清理报告与批准策略不符");
+            if (cleanupTask) TopologyCleanup.requireQuality(Values.object(report));
+        }
         if (analysis instanceof Map<?, ?> rawAnalysis) {
             if (!"MESH_ANALYSIS".equals(rawAnalysis.get("kind"))
                     || !"mm".equals(rawAnalysis.get("units"))

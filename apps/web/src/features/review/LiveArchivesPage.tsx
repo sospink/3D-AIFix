@@ -1,4 +1,6 @@
 import { Download } from "lucide-react";
+import { RepairParameterEvidence } from '../studio/RepairParameterEvidence';
+import { archiveParameterEvidence } from '../studio/parameterEvidence';
 
 import { useEffect, useState } from 'react';
 import { displayName } from '../../domain/displayName';
@@ -64,6 +66,7 @@ function ArchiveDetail({ id, onClose, onAsset, onExport, onChanged }: { id: stri
     {template && typeof template.name === 'string' && Number.isInteger(template.revision) && <p className="font-caption text-[12px] text-text-secondary">当时方案模板：{template.name} · r{template.revision}（归档快照，只读）</p>}
     {archive.data.manifest && <details className="rounded-sm bg-background border border-border-subtle p-md"><summary className="font-label text-[13px] text-primary cursor-pointer">查看保存的完整流程清单</summary><pre className="font-technical text-[12px] text-text-secondary whitespace-pre-wrap break-all max-h-[380px] overflow-auto mt-md">{JSON.stringify(archive.data.manifest, null, 2)}</pre></details>}
     <ArchiveEvidencePanel key={`${id}|${access.cacheKey}`} archiveId={id} onChanged={onChanged} />
+    <RepairParameterEvidence approved {...archiveParameterEvidence(archive.data.manifest)} />
     <footer className="flex flex-wrap justify-end gap-sm"><button className="h-[36px] px-md rounded-[6px] bg-[#24282B] border border-[#33393E] text-text-primary font-label text-[13px]" onClick={() => { onAsset(archive.data!.assetId); onClose(); }}>查看模型文件</button><a className="h-[36px] px-md rounded-[6px] bg-[#24282B] border border-[#33393E] text-text-primary font-label text-[13px] inline-flex items-center gap-xs" href={`/api/v1/archives/${encodeURIComponent(id)}/manifest`} download><Download size={15} />下载流程清单</a><button type="button" className="h-[36px] px-md rounded-[6px] btn-primary-craft font-label text-[13px] inline-flex items-center gap-xs" onClick={onExport}><Download size={15} />下载完整归档包</button></footer>
   </div>}</Modal>;
 }

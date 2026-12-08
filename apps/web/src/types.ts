@@ -108,6 +108,7 @@ export interface ImportFileItem {
 }
 
 export interface ImportWizardState {
+  deferredModel?: { fileName: string; sizeBytes: number };
   packageInput?: { fileName: string; sizeBytes: number; kind: 'OBJ_ZIP' };
   parsedModel?: {
     id: string;

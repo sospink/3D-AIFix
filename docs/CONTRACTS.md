@@ -1,5 +1,25 @@
 # 正式业务协同接口
 
+## 完好部件参照
+
+操作员批准 `local_symmetry_patch_v1` 研究方案时，可在当前工作版本的原表面点选参照点。批准参数 `donorRegion` 记录 `centerMm`（Y 向上、毫米三维坐标）、`radiusMm`（0.01 至 1000）和 `source=user_confirmed`。版本、目标边界和人工确认平面沿用同一份批准记录。
+
+Worker 在切出的对应侧表面检测球形选区是否与三角面相交，只有命中一个连通部件才会取用该部件。空选区、跨多个部件或位于缺损侧的选区均会终止任务。`quality.fit.donorProvenance` 记录命中面数、取用面数、选点至表面的距离及反射后参照几何的 SHA-256。复核者可在工作台对比页查看参照来源。没有 `donorRegion` 的历史方案仍按既有局部对应策略执行。
+
+## 修复选区与文件接入
+
+`multi_boundary_patch_v1` 要求 `analysis.multiBoundaryPatch.eligible=true` 且 `supportedStrategies` 包含该方法。Worker 检查清理重复索引退化面后的拓扑和绕序，识别 1–8 个简单边界环，每环 3–512 个顶点。单环输入至少需要 500,001 面才启用这条路径。适用输入为纯几何或不带贴图、仅使用一个材质的网格。补片计算使用 PMP 原生工具和 SciPy。
+
+操作员须为每条实测边界保存 `REPAIR`（补洞）或 `OPENING`（保留开口），且至少选择一个待修复边界。若 B001 需要修复、B002 需要保留，批准参数为 `{"boundaryLoopIds":["B001"],"removeDegenerateFaces":true}`。参数须恰好包含已保存的全部 `REPAIR` ID。Java 校验版本、范围和人员确认后提交任务，候选包含 `candidate`、`patch`、`preview`、`report` 四份产物。
+
+`quality.multiBoundaryPatch` 记录 `closedBoundaryLoopIds`、`preservedOpeningIds`、`preservedOpeningVertexIndices`、`removedDegenerateFaceCount`、`perLoop`、`allVerticesPreserved`、`retainedFacesPreserved`、`checksPassed`。删除退化面时 `observedFacesPreserved=false`。Worker 对候选及重新读入的完整导出检查保护开口的边。Java 核对批准范围、保护开口 ID、剩余边数、面数与输入顶点位移。全部修复时须闭合，保留开口时剩余边数须与保护环一致。两种情况均须绕序一致、零非流形边、零退化面，且局部交叉检查通过。原貌误差需独立参照。
+
+源 GLB、STL 单文件上限为 256 MiB，OBJ、PLY、ZIP 为 200 MiB。内部 `canonical`、`candidate`、`patch` 单文件上限为 512 MiB，`preview` 为 256 MiB，`report` 为 8 MiB。上限值均包含在内，超限返回 HTTP 413。归档包默认最多 512 MiB、128 项。超过 100 万面的模型独立生成目标 20 万面的浏览预览。再次处理使用完整模型，归档分别保存全量结果和预览的摘要。
+
+## 整网格拓扑清理（1.7）
+
+`topology_cleanup_v1` 使用参数 `{"removeDegenerateFaces":true}`。仅在分析确认重复角零面积面可移除且余下网格满足闭合与绕序检查时提供。质量报告记录移除面数、顶点位移、保留面的顺序与导出 GLB 复核。候选包括模型、预览和报告。静态 GLB 与二进制 STL 当前最多接收 500 万个源三角面，其他源格式为 50 万面。内部已验证模型可包含最多 506 万面，供继续修复。
+
 ## 局部对应部件研究策略（2026-12-07，无新增迁移）
 
 沿用现有规划、批准、执行、评审和归档接口，新增受限策略`local_symmetry_patch_v1`。
@@ -428,7 +448,7 @@ revision为严格非负整数，不能缺失、取字符串/布尔/小数；旧�
 - `POST /upload-sessions/{id}/complete`：空JSON对象，200返回既有AssetRecord；整文件hash校验成功后只创建一次资产和分析任务。已完成时重复调用只读同结果，归档项目仍可读取既有结果。
 - `DELETE /upload-sessions/{id}`：204取消并清理暂存；完成态409。
 - session字段：`id,projectId,name,filename,sizeBytes,sha256,units,upAxis,status,chunkSizeBytes,chunkCount,uploadedBytes,uploadedChunks:[{index,sizeBytes,sha256}],assetId,taskId,createdAt,expiresAt,updatedAt`。
-- 总文件上限100MiB，会话24小时，每用户最多10个未过期OPEN会话；hash为64位小写十六进制。会话不授予额外文件访问权限，权限撤销立即生效。暂存清理不删除正式源模型。
+- GLB、STL 的源文件上限为 256 MiB，其他格式为 200 MiB，均包含上限。会话有效期 24 小时，每用户最多 10 个未过期 OPEN 会话，hash 为 64 位小写十六进制。会话不授予额外文件访问权限，权限撤销立即生效。暂存清理不删除正式源模型。
 - PLY1.0有面网格支持ASCII及binary little/big endian，首批三角与平面简单凸四边面；纯点云、复杂多边形、非平面或凹四边面需先在原厂软件转三角网格。颜色/法线不随几何规范化保留，不冒充点云重建。
 
 ## 完整归档ZIP导出（已验收）

@@ -1,3 +1,4 @@
+import { hasImportInput } from '../features/import/packageInput';
 import type { Asset, ImportWizardState, RepairRun, ScreenId } from '../types';
 
 export function planFingerprint(asset: Asset): string {
@@ -57,9 +58,7 @@ export function normalizedBounds(
 }
 
 export function canCreateAsset(wizard: ImportWizardState): boolean {
-  const packageReady = wizard.packageInput?.kind === 'OBJ_ZIP' && wizard.files.some(file =>
-    file.file?.name === wizard.packageInput?.fileName && file.file?.size === wizard.packageInput?.sizeBytes);
-  return Boolean((wizard.parsedModel || packageReady) && wizard.unitConfirmed &&
+  return Boolean(hasImportInput(wizard) && wizard.unitConfirmed &&
     wizard.assetName.trim() &&
     wizard.files.some((f) => f.role === '主模型' && f.file?.size && f.status === 'ready'));
 }

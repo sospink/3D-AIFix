@@ -2,6 +2,8 @@ package com.reform.platform.modules.reference.service;
 
 import com.reform.platform.common.Values;
 import com.reform.platform.infrastructure.storage.ObjectStorageService;
+import com.reform.platform.modules.asset.domain.MultiBoundaryPatch;
+import com.reform.platform.modules.asset.domain.TopologyCleanup;
 import com.reform.platform.modules.asset.service.ReferenceImages;
 import com.reform.platform.modules.auth.service.Access;
 import com.reform.platform.modules.project.service.DownloadPolicyService;
@@ -492,6 +494,7 @@ public class VersionContextService {
         // Provenance stays in Java task/plan/archive records; text recipes already appear in actual
         // goal.
         result.remove("templateSnapshot");
+        result.remove("recognitionSnapshot");
         if (payload.get("assetVersionId") instanceof String
                 && payload.get("references") instanceof List<?>)
             result.put(
@@ -517,7 +520,12 @@ public class VersionContextService {
             Map<String, Object> analysis) {
         Map<String, Object> context = Values.object(snapshot.get("selectionContext"));
         List<Map<String, Object>> selections = list(context.get("selections"));
-        if (parameters.get("boundaryLoopIds") instanceof List<?> ids) {
+        if (TopologyCleanup.PARAMETERS.equals(parameters) && !selections.isEmpty())
+            throw Values.conflict("清理退化面不能使用补洞选区");
+        if (parameters.containsKey("boundaryLoopIds")
+                && parameters.containsKey("removeDegenerateFaces")) {
+            MultiBoundaryPatch.requireSelection(analysis, parameters, selections);
+        } else if (parameters.get("boundaryLoopIds") instanceof List<?> ids) {
             if (ids.size() != 2 || ids.stream().distinct().count() != 2)
                 throw Values.conflict("成对修复范围无效");
             for (Object target : ids)

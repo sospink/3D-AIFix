@@ -10,7 +10,7 @@ import httpx
 from .errors import ConfigurationError, RetryLater, StopSync
 
 CHUNK_BYTES = 8 * 1024 * 1024
-MAX_BYTES = 100 * 1024 * 1024
+MAX_BYTES = 200 * 1024 * 1024
 
 
 def endpoint(value: str) -> str:

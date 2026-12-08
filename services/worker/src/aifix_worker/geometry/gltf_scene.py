@@ -137,9 +137,11 @@ def _slots(document, binary):
     return slots
 
 
-def load_glb_appearance(raw):
+def load_glb_appearance(raw, *, geometry_supported=False):
+    from ..model_limits import MAX_DENSE_VERTICES, MAX_CANDIDATE_FACES
     document, binary = glb_document(raw)
-    if not document.get("materials") and not document.get("images"):
+    geometry_only = not document.get("materials") and not document.get("images")
+    if geometry_only and not geometry_supported:
         return None
     slots = _slots(document, binary)
     instances = _instances(document)
@@ -175,13 +177,15 @@ def load_glb_appearance(raw):
                 positions = _accessor(document, binary, position_id, "VEC3", 3)
                 offset = vertex_total
                 vertex_total += len(positions)
-                if vertex_total > 1_000_000:
+                if vertex_total > MAX_DENSE_VERTICES:
                     raise ValueError("MODEL_COMPLEXITY_LIMIT")
                 transformed = np.asarray(positions, dtype=float) @ world[:3, :3].T + world[:3, 3]
                 vertices.append(transformed)
                 position_cache[position_id] = (positions, offset)
             positions, offset = position_cache[position_id]
-            if "TEXCOORD_0" in attributes:
+            if geometry_only:
+                texcoords = None
+            elif "TEXCOORD_0" in attributes:
                 uv_id = attributes["TEXCOORD_0"]
                 _index(document.get("accessors", []), uv_id, "INVALID_TEXTURED_GLB_ACCESSOR")
                 if uv_id not in uv_cache:
@@ -189,27 +193,30 @@ def load_glb_appearance(raw):
                 texcoords = uv_cache[uv_id]
             else:
                 texcoords = np.zeros((len(positions), 2))
-            if (slot.image and "TEXCOORD_0" not in attributes) or len(positions) != len(texcoords):
+            if not geometry_only and ((slot.image and "TEXCOORD_0" not in attributes) or len(positions) != len(texcoords)):
                 raise ValueError("INVALID_GLB_TEXCOORD")
-            if np.any(np.abs(texcoords) > 1e6):
+            if texcoords is not None and np.any(np.abs(texcoords) > 1e6):
                 raise ValueError("INVALID_GLB_TEXCOORD")
             indices = (_accessor(document, binary, primitive["indices"], "SCALAR", 1, integer=True)
                        .reshape(-1) if "indices" in primitive else np.arange(len(positions)))
             if len(indices) % 3 or indices.max(initial=0) >= len(positions):
                 raise ValueError("INVALID_GLB_TRIANGLE_INDICES")
-            face = indices.astype(np.int64).reshape(-1, 3)
+            face = indices.astype(np.int32).reshape(-1, 3)
             face_total += len(face)
-            if face_total > 500_000:
+            if face_total > MAX_CANDIDATE_FACES:
                 raise ValueError("MODEL_COMPLEXITY_LIMIT")
             # A reflection reverses winding; applying the same permutation to UV
             # retains the appearance attached to each geometric corner.
             if np.linalg.det(world[:3, :3]) < 0:
                 face = face[:, [0, 2, 1]]
             faces.append(face + offset)
-            uv.append(texcoords[face])
-            material_ids.append(np.full(len(face), material_id, dtype=np.int64))
+            if not geometry_only:
+                uv.append(texcoords[face])
+                material_ids.append(np.full(len(face), material_id, dtype=np.int64))
     if not vertices:
         raise ValueError("EMPTY_MODEL")
+    if geometry_only:
+        return np.concatenate(vertices), np.concatenate(faces), None
     appearance = appearance_from_slots(np.concatenate(uv), np.concatenate(material_ids), slots, {
         "nodeTransformsApplied": True, "meshInstanceCount": len(instances),
         "materialCount": len(slots), "activeSceneOnly": True,

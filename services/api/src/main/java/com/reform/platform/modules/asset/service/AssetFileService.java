@@ -41,10 +41,22 @@ public class AssetFileService {
         var row = rows.getFirst();
         queries.asset(row.get("asset_id").toString(), user);
         downloads.requireFile(fileId, user);
-        byte[] bytes = storage.get(row.get("object_key").toString());
-        downloads.requireFile(fileId, user);
+        var input = storage.open(row.get("object_key").toString());
+        try {
+            downloads.requireFile(fileId, user);
+        } catch (RuntimeException e) {
+            try {
+                input.close();
+            } catch (java.io.IOException close) {
+                e.addSuppressed(close);
+            }
+            throw e;
+        }
         return new WorkflowService.Download(
-                row.get("original_name").toString(), row.get("format_name").toString(), bytes);
+                row.get("original_name").toString(),
+                row.get("format_name").toString(),
+                ((Number) row.get("byte_size")).longValue(),
+                input);
     }
 
     public String saveFile(
@@ -58,7 +70,7 @@ public class AssetFileService {
         String id = id(),
                 key = (published ? "source/" : "tasks/") + asset + "/" + id + "." + data.format();
         try {
-            storage.put(key, data.bytes(), "application/octet-stream");
+            storage.put(key, data.source(), data.size(), "application/octet-stream");
         } catch (Exception error) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "对象存储写入失败");
         }
@@ -84,7 +96,7 @@ public class AssetFileService {
                 role,
                 data.name(),
                 data.format(),
-                ((Number) (data.bytes().length)).longValue(),
+                data.size(),
                 data.sha256(),
                 key,
                 published,

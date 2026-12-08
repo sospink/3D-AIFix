@@ -21,7 +21,7 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
 ReadWritePaths=/opt/reform-aifix/shared
-MemoryMax=1600M
+MemoryMax=8G
 TasksMax=32
 
 [Install]

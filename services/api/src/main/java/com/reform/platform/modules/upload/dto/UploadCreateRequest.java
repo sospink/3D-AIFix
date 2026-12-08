@@ -62,8 +62,13 @@ public record UploadCreateRequest(
                 || size instanceof Long)) throw Values.bad("sizeBytes必须为整数");
         long bytes = ((Number) size).longValue();
         if (bytes < 1) throw Values.bad("文件不能为空");
+        maxBytes =
+                Math.min(
+                        maxBytes,
+                        com.reform.platform.modules.asset.domain.ModelLimits.sourceLimit(format));
         if (bytes > maxBytes)
-            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "文件不能超过100MiB");
+            throw new ResponseStatusException(
+                    HttpStatus.PAYLOAD_TOO_LARGE, "文件不能超过" + (maxBytes / 1024 / 1024) + "MiB");
         if (!(input.get("sha256") instanceof String hash) || !hash.matches("[a-fA-F0-9]{64}"))
             throw Values.bad("SHA-256必须为64位十六进制");
         return new UploadCreateRequest(

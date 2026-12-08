@@ -347,14 +347,17 @@ public class ArchiveEvidenceService {
                     || !file.sha256().equals(rows.getFirst().get("sha256"))
                     || ((Number) rows.getFirst().get("byte_size")).longValue() != file.size())
                 throw new WeBaseClient.ChainError("FILE_INTEGRITY_FAILED", true);
-            byte[] bytes;
-            try {
-                bytes = storage.get(text(rows.getFirst().get("object_key")));
-            } catch (RuntimeException error) {
+            com.reform.platform.common.StreamDigest actual;
+            try (var input = storage.open(text(rows.getFirst().get("object_key")))) {
+                actual =
+                        com.reform.platform.common.StreamDigest.copy(
+                                input, java.io.OutputStream.nullOutputStream(), file.size());
+            } catch (com.reform.platform.common.StreamDigest.ExcessLength e) {
+                throw new WeBaseClient.ChainError("FILE_INTEGRITY_FAILED", true);
+            } catch (RuntimeException | java.io.IOException error) {
                 throw new WeBaseClient.ChainError("FILE_UNAVAILABLE", false);
             }
-            if (bytes == null) throw new WeBaseClient.ChainError("FILE_UNAVAILABLE", false);
-            if (bytes.length != file.size() || !hash(bytes).equals(file.sha256()))
+            if (actual.size() != file.size() || !actual.sha256().equals(file.sha256()))
                 throw new WeBaseClient.ChainError("FILE_INTEGRITY_FAILED", true);
             checked++;
         }

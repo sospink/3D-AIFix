@@ -7,7 +7,7 @@ export function PlanDraftSummary({ draft, boundaryId, stale, status, onOpenTrace
   const summary = planSummary(draft, boundaryId, stale, status);
   return <>
     <dl className="flex flex-col gap-2 text-[12px] leading-relaxed">
-      <div className="flex gap-sm"><dt className="shrink-0 text-[#929CA5]">目标边界</dt><dd className="text-[#BBC0C5] break-words">{summary.boundary}</dd></div>
+      <div className="flex gap-sm"><dt className="shrink-0 text-[#929CA5]">{draft.strategy === 'topology_cleanup_v1' ? '处理范围' : '目标边界'}</dt><dd className="text-[#BBC0C5] break-words">{summary.boundary}</dd></div>
       <div><dt className="text-[#929CA5] mb-1">方法依据</dt><dd className="font-body text-[12.5px] text-[#BBC0C5] whitespace-pre-wrap break-words">{summary.basis}</dd></div>
       <div><dt className="text-[#929CA5] mb-1">适用假设与风险</dt><dd>{summary.assumptions.length ? <ul className="list-disc pl-md text-[#BBC0C5]">{summary.assumptions.map((assumption, index) =>
         <li key={index} className="mt-1 break-words">{assumption}</li>)}</ul> : <span className="text-warning">未列出适用假设，请先人工核对。</span>}</dd></div>

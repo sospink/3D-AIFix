@@ -269,7 +269,7 @@ def patch_surface(mesh, strategy, boundary_loop_id=None):
 
 
 def mirror_surface(mesh, symmetry_plane):
-    if not isinstance(symmetry_plane, dict) or symmetry_plane.get("source") != "user_confirmed":
+    if not isinstance(symmetry_plane, dict) or symmetry_plane.get("source") not in ("user_confirmed", "measured_candidate"):
         raise ValueError("CONFIRMED_SYMMETRY_PLANE_REQUIRED")
     normal = np.asarray(symmetry_plane.get("normal"), dtype=float)
     offset = float(symmetry_plane.get("offsetMm", 0))
@@ -310,5 +310,5 @@ def mirror_surface(mesh, symmetry_plane):
         raise ValueError("NO_RECOVERABLE_MIRRORED_PATCH")
     return Mesh(np.asarray(vertices), np.vstack((mesh.faces, np.asarray(patch_faces, np.int64)))), {
         "symmetry_plane": {"normal": normal.tolist(), "offset_mm": offset},
-        "plane_source": "user_confirmed; not inferred truth",
+        "plane_source": symmetry_plane["source"] + "; not inferred truth",
     }

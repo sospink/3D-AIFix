@@ -79,6 +79,35 @@ class LocalSymmetryScopeIntegrationTest {
     }
 
     @Test
+    void donorRegionMustBeExplicitAndBounded() {
+        var values = parameters();
+        values.put(
+                "donorRegion",
+                Map.of(
+                        "source",
+                        "user_confirmed",
+                        "centerMm",
+                        List.of(-24, 0, 0),
+                        "radiusMm",
+                        1.5));
+        assertDoesNotThrow(() -> plans.validateParameters(draft(), values, analysis()));
+        for (var radius : List.of(0, -1, 1001, Double.NaN)) {
+            values.put(
+                    "donorRegion",
+                    Map.of(
+                            "source",
+                            "user_confirmed",
+                            "centerMm",
+                            List.of(-24, 0, 0),
+                            "radiusMm",
+                            radius));
+            assertThrows(
+                    ResponseStatusException.class,
+                    () -> plans.validateParameters(draft(), values, analysis()));
+        }
+    }
+
+    @Test
     void rejectsWrongScopeUnknownFieldsUnavailableMethodsAndUnboundedNumbers() {
         for (var changes :
                 List.of(

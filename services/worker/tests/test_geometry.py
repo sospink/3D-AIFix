@@ -190,6 +190,8 @@ def test_isolated_repair_accepts_bounded_large_chinese_reference_snapshot(tmp_pa
 def test_complexity_is_refused_before_trimesh_allocates(monkeypatch):
     import aifix_worker.geometry.pipeline as pipeline
     monkeypatch.setattr(pipeline, "MAX_FACES", 2)
+    monkeypatch.setattr(pipeline, "MAX_GLB_FACES", 2)
+    monkeypatch.setattr(pipeline, "MAX_BINARY_STL_FACES", 2)
 
     def must_not_parse(*args, **kwargs):
         raise AssertionError("Parser must not be reached for declared oversize geometry")

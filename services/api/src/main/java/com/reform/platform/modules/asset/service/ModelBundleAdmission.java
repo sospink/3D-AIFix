@@ -17,13 +17,15 @@ public final class ModelBundleAdmission {
     private ModelBundleAdmission() {}
 
     public static void validate(byte[] raw) {
-        if (raw.length < 4 || raw[0] != 'P' || raw[1] != 'K' || raw[2] != 3 || raw[3] != 4)
-            throw Values.bad("ZIP必须包含一个OBJ及其材质资源");
+        validate(new ByteArrayInputStream(raw), raw.length);
+    }
+
+    public static void validate(java.io.InputStream raw, long length) {
         Set<String> names = new HashSet<>();
         long expanded = 0;
         int entries = 0, models = 0;
         byte[] block = new byte[8192];
-        try (var zip = new ZipInputStream(new ByteArrayInputStream(raw))) {
+        try (var zip = new ZipInputStream(raw)) {
             java.util.zip.ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
                 if (++entries > 256) throw Values.bad("ZIP资源数量超过256项");
@@ -48,7 +50,7 @@ public final class ModelBundleAdmission {
                 }
                 for (int read; (read = zip.read(block)) != -1; ) {
                     expanded += read;
-                    if (expanded > MAX_EXPANDED_BYTES || expanded > Math.max(1L, raw.length) * 200)
+                    if (expanded > MAX_EXPANDED_BYTES || expanded > Math.max(1L, length) * 200)
                         throw Values.bad("ZIP解压规模或压缩比例超过处理限制");
                 }
                 zip.closeEntry();

@@ -80,11 +80,11 @@ def test_empty_export_waits_oversize_is_explained_and_safe_files_continue(tmp_pa
     (tmp_path / "empty.ply").write_bytes(b"")
     (tmp_path / "okay.obj").write_bytes(b"valid")
     with (tmp_path / "large.stl").open("wb") as stream:
-        stream.truncate(100 * 1024 * 1024 + 1)
+        stream.truncate(256 * 1024 * 1024 + 1)
     stable, waiting, rejected = stable_files(tmp_path, sleep=lambda _: None)
     assert [item.relative for item in stable] == ["okay.obj"]
     assert waiting == ["empty.ply"]
-    assert rejected[0][0] == "large.stl" and "100MiB" in rejected[0][1]
+    assert rejected[0][0] == "large.stl" and "256MiB" in rejected[0][1]
 
 
 def test_private_state_account_project_endpoint_and_root_isolation_and_lock(tmp_path):

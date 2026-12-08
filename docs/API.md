@@ -1,5 +1,7 @@
 # API 入口与运行约定
 
+`multi_boundary_patch_v1` 沿用资产分析、保存选区、方案批准及候选评审接口。批准时须给出已保存为 REPAIR 的全部目标 ID 和退化面清理参数。每个其余实测环须保存为 OPENING，候选及重新导入的导出模型均复核这些开口。质量字段及范围见 [CONTRACTS.md](CONTRACTS.md)。
+
 2026-12-07追加：现有规划/批准/执行/采用/归档接口支持受限研究策略
 `local_symmetry_patch_v1`，须有保存的REPAIR范围、人工确认平面及RESEARCH_HYPOTHESIS用途。
 局部/导出检查不通过不可采用；参数边界和精度限制见CONTRACTS。
@@ -48,7 +50,7 @@ Worker下载绑定输入时用Header `X-Task-Lease`，上传产物时带当前le
 
 ## 模型与数据限制
 
-支持OBJ/STL/GLB/有面PLY及单OBJ+MTL+贴图ZIP，100MiB上传限制；Worker最多50万三角面、100万顶点，复杂输入先预检，不静默降精度。规范化工作数据为mm/Y-Up；GLB源始终按标准m/Y-Up，预览GLB也为m/Y-Up。
+支持 OBJ、STL、静态 GLB、有面 PLY 及单 OBJ 材质 ZIP。GLB、STL 单文件最大 256 MiB，其他源文件最大 200 MiB。超限返回 HTTP 413。静态 GLB 和二进制 STL 接受最多 500 万个源三角面，其他格式最多 50 万面。来自已验证工作版本的内部几何输入可达 506 万面和 512 MiB。规范化工作数据为 mm/Y-Up，GLB 源及预览均为 m/Y-Up。
 
 规划使用MESH_ANALYSIS及每条边界的实算methodEligibility。平面/圆柱需要测量符合前提，镜像只能以conditionalStrategies加具体人工确认平面提出。不能把EXPERIMENTAL目录项直接视为方法已适用。
 

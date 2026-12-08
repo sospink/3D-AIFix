@@ -50,10 +50,14 @@ class Mesh:
                     self.appearance.subset(face_mask) if self.appearance else None)
 
     def triangle_areas(self):
-        t = self.vertices[self.faces]
-        return np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1) / 2
+        from .dense_geometry import blocks
+        areas = np.empty(len(self.faces))
+        for sl in blocks(len(self.faces)):
+            a, b, c = self.vertices[self.faces[sl]].transpose(1, 0, 2)
+            areas[sl] = np.linalg.norm(np.cross(b-a, c-a), axis=1) / 2
+        return areas
 
-    def write_glb(self, path: Path, patch_face_start: int | None = None):
+    def write_glb(self, path: Path, patch_face_start: int | None = None, *, geometry_only=False):
         if self.appearance is not None:
             from .appearance_export import write_textured_glb
             write_textured_glb(self, path, patch_face_start)
@@ -61,10 +65,13 @@ class Mesh:
         # glTF 2.0 binary, a real mesh rather than a rendered image.
         vertices = (self.vertices * .001).astype("<f4")
         normals = np.zeros_like(self.vertices)
-        t = self.vertices[self.faces]
-        fn = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
-        for i in range(3):
-            np.add.at(normals, self.faces[:, i], fn)
+        from .dense_geometry import blocks
+        for sl in blocks(len(self.faces)):
+            faces = self.faces[sl]
+            a, b, c = self.vertices[faces].transpose(1, 0, 2)
+            fn = np.cross(b-a, c-a)
+            for i in range(3):
+                np.add.at(normals, faces[:, i], fn)
         normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-30)
         normals = normals.astype("<f4")
         blob = bytearray()
@@ -99,26 +106,35 @@ class Mesh:
             if end <= start:
                 continue
             index = add(self.faces[start:end].astype("<u4").reshape(-1), 5125, "SCALAR", 34963)
-            primitives.append({"attributes": {"POSITION": pos, "NORMAL": normal}, "indices": index, "material": material})
+            primitive = {"attributes": {"POSITION": pos, "NORMAL": normal}, "indices": index}
+            if not geometry_only:
+                primitive["material"] = material
+            primitives.append(primitive)
         document = {
             "asset": {"version": "2.0", "generator": "REFORM CPU geometry worker v1"},
             "scene": 0, "scenes": [{"nodes": [0]}],
             "nodes": [{"mesh": 0}],
-            "meshes": [{"primitives": primitives}], "materials": materials,
+            "meshes": [{"primitives": primitives}],
             "buffers": [{"byteLength": len(blob)}], "bufferViews": views, "accessors": accessors,
             "extras": {"units": "metres", "sourceUnits": "millimetres", "sourceUpAxis": "Y"},
         }
+        if not geometry_only:
+            document["materials"] = materials
         js = json.dumps(document, separators=(",", ":")).encode()
         js += b" " * ((-len(js)) % 4)
         blob.extend(b"\x00" * ((-len(blob)) % 4))
-        data = struct.pack("<III", 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(blob))
-        data += struct.pack("<II", len(js), 0x4E4F534A) + js
-        data += struct.pack("<II", len(blob), 0x004E4942) + blob
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
+        with path.open("wb") as stream:
+            stream.write(struct.pack("<III", 0x46546C67, 2, 28 + len(js) + len(blob)))
+            stream.write(struct.pack("<II", len(js), 0x4E4F534A) + js)
+            stream.write(struct.pack("<II", len(blob), 0x004E4942))
+            stream.write(blob)
 
 
 def oriented_boundary_edges(mesh: Mesh):
+    if len(mesh.faces) > 200_000:
+        from .dense_geometry import boundary_edges
+        return boundary_edges(mesh)
     directed = mesh.faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
     _, inverse, counts = np.unique(np.sort(directed, axis=1), axis=0, return_inverse=True, return_counts=True)
     return directed[counts[inverse] == 1]
@@ -154,6 +170,9 @@ def boundary_loops(mesh: Mesh):
 
 
 def topology(mesh: Mesh):
+    if len(mesh.faces) > 200_000:
+        from .dense_geometry import topology_stats
+        return topology_stats(mesh)
     directed = mesh.faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
     edges, inverse, counts = np.unique(np.sort(directed, axis=1), axis=0, return_inverse=True, return_counts=True)
     signs = np.where(directed[:, 0] < directed[:, 1], 1, -1)

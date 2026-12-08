@@ -5,6 +5,7 @@ import { MagneticItem } from '../../components/MagneticItem';
 import { OrientationGizmo } from '../../components/OrientationGizmo';
 import { SlidingTabs } from '../../components/SlidingTabs';
 import { StudioSelect } from '../../components/StudioSelect';
+import { supportsTopologyCleanup } from '../analysis/analysisDiagnostics';
 import { InputQualityPanel } from '../analysis/InputQualityPanel';
 import { TaskFailureNotice } from '../production/TaskFailureNotice';
 import {
@@ -40,7 +41,14 @@ export interface StudioViewportContext {
   onQuaternion: (value: [number, number, number, number]) => void;
   onAnchorProject: (anchor: ProjectedAnchor) => void;
 }
+import { GuidedRepairPanel } from './GuidedRepairPanel';
+import { RepairParameterEvidence } from './RepairParameterEvidence';
+
 export interface StudioBackendBinding {
+  measuredPlane?: boolean;
+  parameterOptions?: import('./parameterEvidence').RepairOption[];
+  executionParameters?: import('../production/types').RepairPlan | null;
+  guided?: import('./useGuidedRepair').GuidedRepair;
   renderViewport: (context: StudioViewportContext) => React.ReactNode;
   statusLabel: string;
   currentVersionKind: string;
@@ -63,10 +71,13 @@ export interface StudioBackendBinding {
   analysisRunning: boolean;
   analysisFailure?: { code: string; taskId: string };
   hasCandidate: boolean;
+  batchSaved?: boolean;
   hasPatch: boolean;
   confirmed: boolean;
   onConfirmedChange: (confirmed: boolean) => void;
   symmetryConfirmed: boolean;
+  donor?: { picking: boolean; point: [number, number, number] | null; radius: string;
+    pick: () => void; clear: () => void; changeRadius: (value: string) => void };
   onSymmetryConfirmedChange: (confirmed: boolean) => void;
   planeNormal: string;
   onPlaneNormalChange: (normal: string) => void;
@@ -172,6 +183,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
 
   // Ephemeral local UI toggles
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [advancedWorkflow, setAdvancedWorkflow] = useState(false);
   const [projectedAnchor, setProjectedAnchor] = useState<ProjectedAnchor | null>(null);
   const [resetSignal, setResetSignal] = useState(0);
   const [gizmoQuat, setGizmoQuat] = useState<[number, number, number, number]>([0, 0, 0, 1]);
@@ -812,7 +824,12 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                       animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -3 }}
                       transition={{ duration: prefersReducedMotion ? .01 : .18 }}
                       className="flex flex-col gap-sm backend-studio-content">
-                      <ActualStudioContent binding={backend} stage={stage} planStale={planStale} />
+                      {backend.guided && stage === 'plan' && !advancedWorkflow && !backend.readOnlyReason ?
+                        <GuidedRepairPanel flow={backend.guided} focus={backend.boundaryId} onFocus={backend.onBoundaryChange}
+                          analysisReady={!!backend.analysis} analysisRunning={backend.analysisRunning} analysisFailed={!!backend.analysisFailure}
+                          onAnalyze={backend.onAnalyze} onAdvanced={() => setAdvancedWorkflow(true)} /> :
+                        <>{advancedWorkflow && stage === 'plan' && <button type="button" className="self-start text-caption text-primary" onClick={() => setAdvancedWorkflow(false)}>← 返回快捷修复</button>}
+                        <ActualStudioContent binding={backend} stage={stage} planStale={planStale} /></>}
                     </motion.div></AnimatePresence> : <AnimatePresence mode="wait" initial={false}>
                     {/* ================= TAB 1: PLAN ================= */}
                     {stage === 'plan' && (
@@ -1439,7 +1456,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                     compactHeight ? 'py-sm' : 'py-md'
                   } border-t border-[#2B3136] bg-[#1C1F21] shrink-0`}
                 >
-                  {backend ? <ActualStudioActions binding={backend} stage={stage} planStale={planStale} /> : <>
+                  {backend ? (backend.guided && stage === 'plan' && !advancedWorkflow && !backend.readOnlyReason ? <span className="text-caption text-text-muted">输入版本 {backend.inputVersionId.slice(0,8)}</span> : <ActualStudioActions binding={backend} stage={stage} planStale={planStale} />) : <>
                   {stage === 'plan' && (
                     <div className="flex flex-col gap-1.5">
                       {planStale ? (
@@ -1724,6 +1741,7 @@ const actualWarningLabels: Record<string, string> = {
   GEOMETRY_ONLY_PREVIEW_MATERIALS_NOT_PRESERVED: '当前工作版本仅包含几何，未保留原始材质与贴图。',
 };
 const actualMethodNames: Record<string, string> = {
+  multi_boundary_patch_v1: '多边界补片与退化面清理', topology_cleanup_v1: '退化面清理',
   planar_patch_v1: '平面局部补洞', cylindrical_patch_v1: '圆柱曲面补全',
   mirror_patch_v1: '对称结构补全', radial_shell_patch_v1: '环向内外壳补全', freeform_patch_v1: '局部自由曲面补全', local_symmetry_patch_v1: '局部对应部件补建 · 研究', manual_review: '人工复核',
 };
@@ -1765,28 +1783,32 @@ function ActualStudioContent({ binding: b, stage, planStale }: { binding: Studio
     })}</div>}</>;
   if (stage === 'review') return <>{notices}<section className="flex flex-col gap-1.5"><div className="flex justify-between items-center"><span className={muted}>同相机版本切换</span><button type="button" onClick={b.onOpenCompare} disabled={!b.hasCandidate} className="text-[11.5px] text-primary hover:underline disabled:opacity-40">双视口对比</button></div>
     <div className="grid grid-cols-2 gap-1.5">{[{ id: b.inputVersionId, label: '输入工作版本' }, { id: b.candidateVersionId, label: '真实候选' }].map(item => <button key={item.label} disabled={!item.id} onClick={() => item.id && b.onSelectVersion(item.id)} className={`h-[32px] rounded-[6px] border text-[12px] disabled:opacity-40 ${item.id === b.selectedVersionId ? 'bg-[#2C241A] border-[#EDB263]/60 text-[#EDB263]' : 'bg-[#171A1C] border-[#2B3136] text-[#929CA5]'}`}>{item.label}</button>)}</div></section>
+    {b.hasCandidate && !b.decisionState && <p role="status" className="text-success text-[12px]">已送审，可查看修复前后对比。</p>}
     <ActualQualityEvidence quality={b.quality} />
+    <RepairParameterEvidence approved parameters={b.executionParameters?.approvedParameters} options={b.executionParameters?.autoRecognition?.options} strategy={b.executionParameters?.draft?.strategy} />
     {b.canFeedback && b.feedbackTaskId && b.onFeedback && <button type="button" className="live-btn secondary"
       disabled={b.busy || b.hasActiveTask || b.planning} onClick={() => b.onFeedback?.(b.feedbackTaskId!)}>依据检查改进方案</button>}</>;
   const loop = b.analysis?.boundaryLoops.find(item => item.id === b.boundaryId);
+  const meshScope = supportsTopologyCleanup(b.analysis) && !b.boundaryId;
   return <>{notices}
     {b.feedbackSummary && <p className="p-sm rounded-sm border border-border-subtle text-[12px] text-text-secondary">
       质量反馈草案 · 第 {b.feedbackSummary.round} / 2 轮 · 依据任务 {b.feedbackSummary.parentTaskId.slice(0, 8)} 的已保存检查。新草案仍需人工确认，效果以新候选实测为准。
     </p>}
     {b.readOnlyReason && <p className="p-sm rounded-[6px] border border-[#6D5836] bg-[#2A241A] text-[12px] text-warning leading-relaxed">{b.readOnlyReason}<button type="button" onClick={b.onFocusCurrent} className="block mt-1 text-primary hover:underline">切回当前输入版本</button></p>}
     {b.repairContext && <RepairContextPanel binding={b.repairContext} />}
-    <section className="flex flex-col gap-1.5"><div className="flex items-center justify-between gap-xs"><span className={muted}>{b.repairContext ? '当前规划边界' : `选区上下文 · ${b.inputVersionId.slice(0, 8) || '待分析'}`}</span><button type="button" onClick={b.onOpenAnalysis} className="text-[11.5px] text-primary hover:underline">模型分析</button></div>
-      <div className={`${block} flex flex-col gap-1`}><span className="text-[13px] text-[#F0EEE9]">{loop ? `${loop.id} · 实算待修复边界` : b.analysis ? '请选择实际边界' : '原始文件已接入'}</span><span className="text-[11.5px] text-[#929CA5]">{loop ? `${loop.edgeCount} 条开放边 · 周长 ${loop.perimeterMm.toFixed(2)} mm` : b.analysis ? '选择一条实际边界，再制定该区域的修复方案。' : '先完成真实网格分析，再制定修复方案'}</span></div>
+    <section className="flex flex-col gap-1.5"><div className="flex items-center justify-between gap-xs"><span className={muted}>{b.repairContext ? '当前处理范围' : `选区上下文 · ${b.inputVersionId.slice(0, 8) || '待分析'}`}</span><button type="button" onClick={b.onOpenAnalysis} className="text-[11.5px] text-primary hover:underline">模型分析</button></div>
+      <div className={`${block} flex flex-col gap-1`}><span className="text-[13px] text-[#F0EEE9]">{loop ? `${loop.id} · 实算待修复边界` : meshScope ? '整网格 · 退化面清理' : b.analysis ? '请选择实际边界' : '原始文件已接入'}</span><span className="text-[11.5px] text-[#929CA5]">{loop ? `${loop.edgeCount} 条开放边 · 周长 ${loop.perimeterMm.toFixed(2)} mm` : meshScope ? '当前分析允许移除已判定的退化面，并复查保留面与顶点。' : b.analysis ? '选择一条实际边界，再制定该区域的修复方案。' : '先完成真实网格分析，再制定修复方案'}</span></div>
       {!!b.analysis?.boundaryLoops.length && <div className="flex flex-wrap gap-1">{b.analysis.boundaryLoops.map(item => <button key={item.id} type="button" aria-pressed={b.boundaryId === item.id} disabled={!!b.readOnlyReason} onClick={() => b.onBoundaryChange(item.id)} className={`px-2 py-[3px] rounded-full font-technical text-[11px] border transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${b.boundaryId === item.id ? 'bg-[#342B20] text-[#EDB263] border-[#EDB263]/40' : 'bg-[#141617] text-[#929CA5] border-[#2B3136] hover:text-[#F0EEE9]'}`}>{item.id} · {item.edgeCount} 边</button>)}</div>}
     </section>
     {b.analysis && <details className={`${block} text-[12px]`}><summary className="cursor-pointer text-[#BBC0C5]">实算分析 · {b.analysis.faceCount.toLocaleString()} 面 / {b.analysis.boundaryEdgeCount} 条开放边</summary><dl className="grid grid-cols-[auto_1fr] gap-x-sm gap-y-1 mt-2 text-[#929CA5]"><dt>输入尺寸 mm</dt><dd className="text-right font-technical">{b.analysis.bounds.dimensions.map(value => value.toFixed(2)).join(' × ')}</dd><dt>规范化顶点</dt><dd className="text-right">{b.analysis.vertexCount.toLocaleString()}</dd><dt>连通分量</dt><dd className="text-right">{b.analysis.connectedComponents}</dd><dt>非流形 / 退化面</dt><dd className="text-right">{b.analysis.nonManifoldEdgeCount} / {b.analysis.degenerateFaceCount}</dd></dl></details>}
     {b.analysis && <InputQualityPanel analysis={b.analysis} boundary={loop} />}
     {b.analysis?.warnings.map((warning, index) => <p key={index} className="text-[11.5px] text-[#BBC0C5] leading-relaxed px-sm py-1.5 rounded-[6px] bg-[#192128]/60 border border-[#34424C]">{actualWarningLabels[warning] ?? '存在需人工核对的网格情况，请查看分析报告。'}</p>)}
-    <section className="flex flex-col gap-1.5"><label htmlFor="repair-goal-input" className={muted}>修复目标</label><textarea id="repair-goal-input" rows={2} value={b.goal} maxLength={2000} disabled={!b.canOperate || b.planning || b.hasActiveTask} onChange={event => b.onGoalChange(event.target.value)} placeholder="描述待补部分、必须保留的开口和形状依据…" className={`${field} resize-none disabled:opacity-60`} />{b.templates && <StudioTemplateControls binding={b.templates} />}</section>
-    <section className="flex flex-col gap-1.5"><span className={muted}>约束摘要</span><div className="flex flex-wrap gap-1.5"><span className="h-[28px] px-2.5 rounded-full border border-[#69737C] bg-[#24282B] text-[#F0EEE9] text-[12px] inline-flex items-center gap-1"><AppIcon name="check" size={12} className="text-success" />原始文件只读</span><span className="h-[28px] px-2.5 rounded-full border border-[#33393E] bg-[#171A1C] text-[#BBC0C5] text-[12px] inline-flex items-center">仅补选定边界</span></div><p className="text-[11.5px] text-[#929CA5]">保护区绘制尚未开放；输入顶点和面是否保留，以独立质量报告为准。</p></section>
+    <section className="flex flex-col gap-1.5"><label htmlFor="repair-goal-input" className={muted}>修复目标</label><textarea id="repair-goal-input" rows={2} value={b.goal} maxLength={2000} disabled={!b.canOperate || b.planning || b.hasActiveTask} onChange={event => b.onGoalChange(event.target.value)} placeholder={meshScope ? '例如：清理退化面，保留有效三角面及全部顶点…' : '描述待补部分、必须保留的开口和形状依据…'} className={`${field} resize-none disabled:opacity-60`} />{b.templates && <StudioTemplateControls binding={b.templates} />}</section>
+    <section className="flex flex-col gap-1.5"><span className={muted}>约束摘要</span><div className="flex flex-wrap gap-1.5"><span className="h-[28px] px-2.5 rounded-full border border-[#69737C] bg-[#24282B] text-[#F0EEE9] text-[12px] inline-flex items-center gap-1"><AppIcon name="check" size={12} className="text-success" />原始文件只读</span><span className="h-[28px] px-2.5 rounded-full border border-[#33393E] bg-[#171A1C] text-[#BBC0C5] text-[12px] inline-flex items-center">{meshScope ? '仅清理退化面' : '仅补选定边界'}</span></div><p className="text-[11.5px] text-[#929CA5]">保护区绘制尚未开放；输入顶点和面是否保留，以独立质量报告为准。</p></section>
     {b.planning ? <div className={`${block} flex items-center gap-2 text-[12px] text-[#EDB263]`}><AppIcon name="autorenew" size={15} className="animate-spin" />正在基于真实分析生成结构化方案</div> : b.draft ? <section className={`${block} flex flex-col gap-1.5`}>
       <div className="flex justify-between gap-sm items-center"><span className="font-label text-[13px] text-[#F0EEE9]">{actualMethodNames[b.draft.strategy] ?? b.draft.strategy}</span><span className="font-technical text-[11px] text-[#EDB263]">{b.planStatus === 'APPROVED' ? '已确认' : '草案'}</span></div>
       <PlanDraftSummary draft={b.draft} boundaryId={b.boundaryId} stale={planStale} status={b.planStatus} onOpenTrace={b.onOpenConsole} />
+      <RepairParameterEvidence parameters={b.draft.parameters} options={b.parameterOptions} strategy={b.draft.strategy} modelPlanned />
       {planStale && <p className="text-[12px] text-warning">输入、目标或边界已变化，请重新生成方案。</p>}
       {b.draft.strategy === 'manual_review' && <p className="text-[12px] text-warning">当前证据不足，需要人工复核。该草案不能直接执行，可补充目标后重新规划。</p>}
       {b.draft.strategy === 'freeform_patch_v1' && b.freeformValues && b.onFreeformChange && <section className={`${block} flex flex-col gap-2`}>
@@ -1808,8 +1830,21 @@ function ActualStudioContent({ binding: b, stage, planStale }: { binding: Studio
       </div>}
       {b.executionBlockedReason && <p className="text-[12px] text-warning">{b.executionBlockedReason}</p>}
       {b.draft.strategy === 'local_symmetry_patch_v1' && <p className="p-sm rounded-sm border border-border-subtle text-[12px] text-warning">研究用途 · 推测补建。只复制局部已观测对应部件并调整新增连接区，不证明真实物体整体对称或已达到精细原貌还原。候选需按研究用途评审。</p>}
-      {requiresConfirmedSymmetryPlane(b.draft.strategy) && !b.readOnlyReason && <div className="border-t border-[#2B3136] pt-sm flex flex-col gap-1.5"><span className={muted}>人工确认的对应平面</span><div className="grid grid-cols-2 gap-xs"><StudioSelect aria-label="指向缺失侧的法向" value={b.planeNormal} disabled={!b.canOperate} onValueChange={b.onPlaneNormalChange} className={field} options={['X+', 'X-', 'Y+', 'Y-', 'Z+', 'Z-'].map(value => ({ value, label: value }))} /><input aria-label="对称平面偏移毫米" type="number" step="any" disabled={!b.canOperate} value={b.planeOffset} onChange={event => b.onPlaneOffsetChange(event.target.value)} className={field} /></div><label className="flex gap-2 text-[12px] text-[#BBC0C5]"><input type="checkbox" className="accent-[#EDB263] mt-1" checked={b.symmetryConfirmed} disabled={!b.canOperate} onChange={event => b.onSymmetryConfirmedChange(event.target.checked)} />我已核实对应平面与缺失侧方向。</label></div>}
-      <label className="flex items-start gap-2 text-[12px] text-[#BBC0C5] mt-1"><input type="checkbox" className="accent-[#EDB263] mt-1 shrink-0" checked={b.confirmed} disabled={!b.canOperate || planStale || b.draft.strategy === 'manual_review'} onChange={event => b.onConfirmedChange(event.target.checked)} /><span>我确认上述前提、选定边界及处理范围；候选仍需人员评审。</span></label>
+      {b.draft.strategy === 'local_symmetry_patch_v1' && !b.measuredPlane && b.donor && b.canOperate && !b.readOnlyReason && b.planStatus === 'DRAFT' && <section className={`${block} flex flex-col gap-xs text-[12px]`}>
+        <span className={muted}>完好部件参照</span>
+        <button type="button" className={field} aria-pressed={b.donor.picking} disabled={b.busy || b.currentVersionKind !== 'CANONICAL'}
+          onClick={b.donor.pick}>{b.donor.picking ? '取消点选' : b.donor.point ? '重新点选参照点' : '在模型上点选参照点'}</button>
+        {b.donor.picking && <span role="status">点击缺损对侧的完好部件表面。</span>}
+        {b.donor.point && <><span>点位（mm） {b.donor.point.map(value => value.toFixed(2)).join(' / ')}</span>
+          <label>搜索半径（mm）<input aria-label="参照搜索半径" className={field} type="number" min=".01" max="1000" step="any"
+            value={b.donor.radius} onChange={event => b.donor?.changeRadius(event.target.value)} /></label>
+          <button type="button" className={muted} onClick={b.donor.clear}>清除参照点</button></>}
+      </section>}
+      {requiresConfirmedSymmetryPlane(b.draft.strategy) && !b.readOnlyReason && <div className="border-t border-[#2B3136] pt-sm flex flex-col gap-1.5">
+        <span className={muted}>{b.measuredPlane ? '使用方案中的实测对应平面与参照区域' : '人工确认的对应平面'}</span>
+        {!b.measuredPlane && <div className="grid grid-cols-2 gap-xs"><StudioSelect aria-label="指向缺失侧的法向" value={b.planeNormal} disabled={!b.canOperate} onValueChange={b.onPlaneNormalChange} className={field} options={['X+', 'X-', 'Y+', 'Y-', 'Z+', 'Z-'].map(value => ({ value, label: value }))} /><input aria-label="对称平面偏移毫米" type="number" step="any" disabled={!b.canOperate} value={b.planeOffset} onChange={event => b.onPlaneOffsetChange(event.target.value)} className={field} /></div>}
+        <label className="flex gap-2 text-[12px] text-[#BBC0C5]"><input type="checkbox" className="accent-[#EDB263] mt-1" checked={b.symmetryConfirmed} disabled={!b.canOperate} onChange={event => b.onSymmetryConfirmedChange(event.target.checked)} />我已核实对应平面与缺失侧方向。</label></div>}
+      <label className="flex items-start gap-2 text-[12px] text-[#BBC0C5] mt-1"><input type="checkbox" className="accent-[#EDB263] mt-1 shrink-0" checked={b.confirmed} disabled={!b.canOperate || planStale || b.draft.strategy === 'manual_review'} onChange={event => b.onConfirmedChange(event.target.checked)} /><span>{b.draft.strategy === 'topology_cleanup_v1' ? '我确认移除已判定的退化面，保留有效面及顶点；候选仍需人员评审。' : '我确认上述前提、选定边界及处理范围；候选仍需人员评审。'}</span></label>
     </section> : <p className="text-[12px] text-[#929CA5]">尚未生成方案。规划只读取实算摘要，不提前生成或展示虚构补片。</p>}
     <section className="flex flex-col gap-1"><button type="button" onClick={() => setAdvanced(value => !value)} aria-expanded={advanced} className="py-1 flex justify-between items-center text-[11.5px] text-[#929CA5] hover:text-[#F0EEE9]"><span>高级参数、执行位置与数据去向</span><AppIcon name="chevron_down" size={13} className={advanced ? 'rotate-180' : ''} /></button>
       {advanced && <div className={`${block} flex flex-col gap-1.5 text-[12px]`}><div className="flex justify-between"><span className="text-[#929CA5]">几何执行</span><span>本机 CPU Worker</span></div><div className="flex justify-between gap-sm"><span className="text-[#929CA5]">规划数据</span><span>分析、目标、选区、参考与模板来源（不传图片字节）</span></div><div className="flex justify-between"><span className="text-[#929CA5]">费用</span><span className="text-[#929CA5]">未获供应商费用回传</span></div><button type="button" onClick={b.onOpenFiles} className="text-primary text-left">查看输入文件与版本</button>{b.onOpenConsole && <button type="button" onClick={b.onOpenConsole} className="text-primary text-left">Agent 运行台 · 全局只读诊断</button>}</div>}
@@ -1820,14 +1855,16 @@ function ActualStudioContent({ binding: b, stage, planStale }: { binding: Studio
 function ActualStudioActions({ binding: b, stage, planStale }: { binding: StudioBackendBinding; stage: WorkbenchStage; planStale: boolean }) {
   const primary = 'w-full h-[38px] px-md rounded-[6px] btn-primary-craft font-label text-[13px] font-medium inline-flex items-center justify-center gap-xs disabled:opacity-45 disabled:cursor-not-allowed';
   const executeReady = b.draft && b.planStatus === 'DRAFT' && !planStale && b.draft.strategy !== 'manual_review';
-  const canExecuteNow = b.canOperate && !b.planningBlockedReason && !b.executionBlockedReason && !b.busy && !b.hasActiveTask && b.confirmed && !!b.boundaryId &&
+  const meshScope = supportsTopologyCleanup(b.analysis) && !b.boundaryId;
+  const validScope = b.draft?.strategy === 'multi_boundary_patch_v1' ? b.batchSaved : b.draft?.strategy === 'topology_cleanup_v1' ? meshScope : !!b.boundaryId;
+  const canExecuteNow = b.canOperate && !b.planningBlockedReason && !b.executionBlockedReason && !b.busy && !b.hasActiveTask && b.confirmed && validScope &&
     (!requiresConfirmedSymmetryPlane(b.draft?.strategy) || b.symmetryConfirmed && Number.isFinite(Number(b.planeOffset)));
   if (stage === 'plan' && b.projectReadOnlyReason) return <p className="text-[11.5px] leading-relaxed text-warning">{b.projectReadOnlyReason}</p>;
   if (stage === 'plan' && b.readOnlyReason) return <div className="flex flex-col gap-1.5"><button type="button" onClick={b.onFocusCurrent} className={primary}>切回当前输入版本</button><span className="text-[11.5px] text-[#929CA5]">当前所选版本只读，不会据此执行另一版本的方案。</span></div>;
   return <div className="flex flex-col gap-1.5">
     {stage === 'plan' ? !b.analysis ? <button type="button" disabled={b.busy || b.analysisRunning || !b.canOperate} onClick={b.onAnalyze} className={primary}>{b.analysisRunning ? '正在分析网格' : '开始真实网格分析'}</button> :
       executeReady ? <button type="button" disabled={!canExecuteNow} onClick={b.onExecute} className={primary}>确认方案并执行</button> :
-        <button type="button" disabled={!b.canOperate || !!b.planningBlockedReason || b.busy || b.hasActiveTask || b.planning || !b.goal.trim() || !b.boundaryId} onClick={b.onGenerate} className={primary}><AppIcon name="auto_fix_high" size={15} />{b.planning ? '正在生成方案…' : b.draft ? '重新生成方案' : '生成修复方案'}</button> :
+        <button type="button" disabled={!b.canOperate || !!b.planningBlockedReason || b.busy || b.hasActiveTask || b.planning || !b.goal.trim() || (!b.boundaryId && !meshScope && !b.batchSaved)} onClick={b.onGenerate} className={primary}><AppIcon name="auto_fix_high" size={15} />{b.planning ? '正在生成方案…' : b.draft ? '重新生成方案' : '生成修复方案'}</button> :
       <button type="button" disabled={!b.hasCandidate} onClick={b.onOpenCompare} className={primary}>{b.hasCandidate ? '对比与评审候选' : '等待真实计算产物'}</button>}
     <div className="flex justify-between gap-sm text-[11.5px] pt-0.5"><span className="text-[#929CA5]">{b.decisionState === 'ADOPT' ? '该结果已采用归档，决定只读' : b.decisionState === 'REJECT' ? '该候选已驳回，决定只读' : b.readOnlyReason ? '当前版本只读' : !b.canOperate ? '当前角色仅可查看' : b.inputVersionId ? `绑定输入 ${b.inputVersionId.slice(0, 8)}` : '等待网格分析'}</span>{stage === 'plan' && <button type="button" onClick={b.onSaveGoal} className="text-[#BBC0C5] hover:text-[#F0EEE9]">保留本机草稿</button>}</div>
     {stage === 'plan' && b.planningBlockedReason && <p className="text-[11px] text-warning">{b.planningBlockedReason}</p>}
@@ -1837,25 +1874,42 @@ function ActualStudioActions({ binding: b, stage, planStale }: { binding: Studio
 
 /** Real evidence uses the original report-card typography; no inferred truth metrics. */
 export function ActualQualityEvidence({ quality }: { quality: QualityReport | null }) {
-  const labels: Record<string, string> = { observed_geometry_preserved: '保留区域检查', boundary_reduced: '目标边界检查',
+  const labels: Record<string, string> = { zero_area_face_cleanup: '退化面清理', closed_manifold_export: '导出闭合拓扑', observed_geometry_preserved: '保留区域检查', boundary_reduced: '目标边界检查',
     nonmanifold_and_winding: '非流形与绕序', duplicate_triangles: '重复三角面', shape_accuracy: '缺失形状真实误差', self_intersection_wall_thickness: '自交与壁厚' };
   if (!quality) return <p className="text-[12px] text-[#929CA5]">尚无已发布的候选质量报告。</p>;
   return <section className="p-md rounded-[8px] bg-[#171A1C] border border-[#2B3136] flex flex-col gap-2 text-[12px]">
     <span className="font-label text-[12.5px] text-[#F0EEE9]">独立检查证据</span>
+    {quality.fit?.donorProvenance && <section className="rounded-sm border border-border-subtle p-sm text-text-secondary">
+      <h4 className="text-text-primary">完好部件参照来源</h4>
+      <p>输入模型点位（mm） {quality.fit.donorProvenance.selection.centerMm.map(x => x.toFixed(2)).join(' / ')}</p>
+      <p>搜索半径 {quality.fit.donorProvenance.selection.radiusMm} mm，命中 {quality.fit.donorProvenance.selectionHitFaceCount} 面，取用连通部件 {quality.fit.donorProvenance.selectedClippedFaceCount} 面。</p>
+      <details><summary>参照几何 SHA-256</summary><code className="break-all">{quality.fit.donorProvenance.selectedReflectedGeometrySha256}</code></details>
+    </section>}
     {quality.reconstructionMode === 'RESEARCH_HYPOTHESIS' && <p className="text-warning">研究用途推测补建；归档保存的是该方法、输入、结果和人员决定，不代表精细原貌还原验收。</p>}
     <div className="flex justify-between gap-sm"><span className="text-[#929CA5]">拓扑开放边界</span><span className="font-technical text-[#BBC0C5]">{quality.before.boundaryEdgeCount ?? '—'} → {quality.after.boundaryEdgeCount ?? '—'}</span></div>
     <div className="flex justify-between gap-sm"><span className="text-[#929CA5]">原始顶点最大位移</span><span className="font-technical text-[#BBC0C5]">{quality.observedVerticesMaxDeltaMm === 0 ? '0' : Number(quality.observedVerticesMaxDeltaMm.toPrecision(4)).toString()} mm</span></div>
-    <div className="flex justify-between gap-sm"><span className="text-[#929CA5]">原始面保留</span><span className={quality.observedFacesPreserved ? 'text-success' : 'text-error'}>{quality.observedFacesPreserved ? '已保留' : '未通过'}</span></div>
-    <div className="flex justify-between gap-sm"><span className="text-[#929CA5]">新增补片</span><span className="font-technical text-[#BBC0C5]">{quality.patchFaceCount} 面</span></div>
+    {quality.strategy === 'multi_boundary_patch_v1' ? <>
+      <div className="flex justify-between gap-sm"><span>已修复边界</span><span>{quality.multiBoundaryPatch?.closedBoundaryLoopIds?.join('、') || '—'}</span></div>
+      {!!quality.multiBoundaryPatch?.preservedOpeningIds?.length && <div className="flex justify-between gap-sm"><span>已保留开口</span><span>{quality.multiBoundaryPatch.preservedOpeningIds.join('、')}</span></div>}
+      <div className="flex justify-between gap-sm"><span>新增补片</span><span>{quality.patchFaceCount} 面</span></div>
+      <div className="flex justify-between gap-sm"><span>移除退化面</span><span>{quality.multiBoundaryPatch?.removedDegenerateFaceCount ?? '—'} 面</span></div>
+      <div className="flex justify-between gap-sm"><span>原有效面 / 原顶点</span><span>{quality.multiBoundaryPatch?.retainedFacesPreserved ? '已保留' : '待核验'} / {quality.multiBoundaryPatch?.allVerticesPreserved ? '已保留' : '待核验'}</span></div>
+    </> : quality.strategy === 'topology_cleanup_v1' ? <>
+      <div className="flex justify-between gap-sm"><span>清理的退化面</span><span>{quality.topologyCleanup?.removedFaceCount ?? '—'} 面</span></div>
+      <div className="flex justify-between gap-sm"><span>非流形边</span><span>{quality.before.nonManifoldEdgeCount ?? '—'} → {quality.after.nonManifoldEdgeCount ?? '—'}</span></div>
+      <div className="flex justify-between gap-sm"><span>保留面 / 全部顶点</span><span>{quality.topologyCleanup?.retainedFacesPreserved ? '已保留' : '待核验'} / {quality.topologyCleanup?.allVerticesPreserved ? '已保留' : '待核验'}</span></div>
+    </> : <><div className="flex justify-between gap-sm"><span className="text-[#929CA5]">原始面保留</span><span className={quality.observedFacesPreserved ? 'text-success' : 'text-error'}>{quality.observedFacesPreserved ? '已保留' : '未通过'}</span></div>
+    <div className="flex justify-between gap-sm"><span className="text-[#929CA5]">新增补片</span><span className="font-technical text-[#BBC0C5]">{quality.patchFaceCount} 面</span></div></>}
     {quality.localPatchQuality && <>
-      <div className="flex justify-between gap-sm"><span className="text-text-muted">接缝法向夹角 P95</span><span className="font-technical">{quality.localPatchQuality.seam.normalAngleDegrees.p95?.toFixed(2) ?? '—'}°</span></div>
-      {quality.localPatchQuality.seam.reviewRecommended && <p className="text-warning">接缝变化较大，请对比观察；夹角不是原貌误差。</p>}
+      {quality.localPatchQuality.seam && <div className="flex justify-between gap-sm"><span className="text-text-muted">接缝法向夹角 P95</span><span className="font-technical">{quality.localPatchQuality.seam.normalAngleDegrees.p95?.toFixed(2) ?? '—'}°</span></div>}
+      {quality.localPatchQuality.perLoop?.map(loop => <div key={loop.boundaryLoopId} className="flex justify-between gap-sm"><span className="text-text-muted">{loop.boundaryLoopId} 接缝法向夹角 P95</span><span className="font-technical">{loop.seam?.normalAngleDegrees.p95?.toFixed(2) ?? '—'}°</span></div>)}
+      {(quality.localPatchQuality.seam?.reviewRecommended || quality.localPatchQuality.perLoop?.some(loop => loop.seam?.reviewRecommended)) && <p className="text-warning">接缝变化较大，请对比观察；夹角不是原貌误差。</p>}
       <div className="flex justify-between gap-sm"><span className="text-text-muted">新增面局部交叉</span><span className="font-technical">{quality.localPatchQuality.localIntersection.status === 'PASS' ? '范围内通过' : quality.localPatchQuality.localIntersection.status === 'FAIL' ? '发现交叉' : '未完整检查'}</span></div>
       <p className="text-[11px] text-text-muted">检测 {quality.localPatchQuality.localIntersection.testedPairCount.toLocaleString()} 对非相邻面；排除共享顶点及原面之间的检查。</p>
-      <div className="flex justify-between gap-sm"><span className="text-text-muted">采样邻面间距最小值</span><span className="font-technical">{quality.localPatchQuality.sampledClearance.distanceMm?.min?.toFixed(3) ?? '—'} mm</span></div>
-      <p className="text-[11px] text-text-muted">仅对补片中心采样与有限邻面测距，不是全局最小间距或壁厚。</p>
+      {quality.localPatchQuality.sampledClearance && <><div className="flex justify-between gap-sm"><span className="text-text-muted">采样邻面间距最小值</span><span className="font-technical">{quality.localPatchQuality.sampledClearance.distanceMm?.min?.toFixed(3) ?? '—'} mm</span></div>
+      <p className="text-[11px] text-text-muted">仅对补片中心采样与有限邻面测距，不是全局最小间距或壁厚。</p></>}
     </>}
-    {quality.appearance?.texturesPreserved && <>
+    {quality.appearance?.texturesPreserved && quality.strategy !== 'topology_cleanup_v1' && <>
       <div className="flex justify-between gap-sm"><span className="text-[#929CA5]">已有贴图与UV</span><span className="text-success">已保留</span></div>
       <div className="flex justify-between gap-sm"><span className="text-[#929CA5]">补片外观</span><span className="text-warning">邻域或对称先验推断</span></div>
       <p className="text-[11.5px] text-[#929CA5] leading-relaxed">补片纹理为推断外观，不代表缺失部分原始纹理。</p>

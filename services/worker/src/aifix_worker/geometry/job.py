@@ -2,6 +2,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,11 +14,35 @@ class GeometryFailure(ValueError):
     pass
 
 
-def execute_task(api, task: dict, lost: threading.Event, timeout_seconds=120) -> dict:
+MAX_GROUP_RSS_KIB = 4 * 1024 * 1024
+
+
+def process_group_rss_kib(group):
+    """Include native helpers spawned by the geometry child on Linux and macOS."""
+    if sys.platform.startswith("linux"):
+        rss_pages = 0
+        for entry in Path("/proc").glob("[0-9]*/stat"):
+            try:
+                # The command field may contain spaces and parentheses.
+                fields = entry.read_text().rsplit(")", 1)[1].split()
+            except (FileNotFoundError, ProcessLookupError, PermissionError):
+                continue
+            if int(fields[2]) == group:
+                rss_pages += int(fields[21])
+        return rss_pages * os.sysconf("SC_PAGE_SIZE") // 1024
+    result = subprocess.run(["ps", "-axo", "pgid=,rss="], capture_output=True,
+                            timeout=3, check=True)
+    rows = (line.split() for line in result.stdout.splitlines())
+    return sum(int(rss) for pgid, rss in rows if int(pgid) == group)
+
+
+def execute_task(api, task: dict, lost: threading.Event, timeout_seconds=420) -> dict:
     with tempfile.TemporaryDirectory(prefix="aifix-mesh-") as temporary:
         root = Path(temporary)
         source = root / "input.model"
         api.download_input(task, source)
+        if shutil.disk_usage(root).free < max(256 * 1024**2, source.stat().st_size * 4):
+            raise GeometryFailure("INSUFFICIENT_WORKER_DISK")
         env = {key: os.environ[key] for key in ("PATH", "LANG", "LC_ALL", "TMPDIR")
                if key in os.environ}
         env.update(HOME=temporary, OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
@@ -34,11 +59,16 @@ def execute_task(api, task: dict, lost: threading.Event, timeout_seconds=120) ->
                 }).encode())
                 child.stdin.close()
                 deadline = time.monotonic() + timeout_seconds
+                next_memory_check = time.monotonic() + 1
                 while child.poll() is None:
                     if lost.wait(.1):
                         raise GeometryFailure("TASK_LEASE_LOST")
                     if time.monotonic() >= deadline:
                         raise GeometryFailure("GEOMETRY_TIMEOUT")
+                    if time.monotonic() >= next_memory_check:
+                        if process_group_rss_kib(child.pid) > MAX_GROUP_RSS_KIB:
+                            raise GeometryFailure("GEOMETRY_MEMORY_LIMIT")
+                        next_memory_check = time.monotonic() + 1
                     if stdout.tell() > 2 * 1024 * 1024 or stderr.tell() > 1024 * 1024:
                         raise GeometryFailure("GEOMETRY_OUTPUT_LIMIT")
                 stdout.seek(0)

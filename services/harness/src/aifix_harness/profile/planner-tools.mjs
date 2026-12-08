@@ -38,6 +38,7 @@ export function apply(ctx, config) {
         ...(typeof config.context.analysisSummary === 'string'
           ? { analysisSummary: config.context.analysisSummary } : {}),
         ...(config.context.analysis ? {analysis: config.context.analysis} : {}),
+        ...(config.context.autoRecognition ? {autoRecognition: config.context.autoRecognition} : {}),
         selectionContext: config.context.selectionContext ?? {},
         references: config.context.references ?? [],
         ...(config.context.referenceConsistency

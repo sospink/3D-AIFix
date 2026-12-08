@@ -1,6 +1,8 @@
 package com.reform.platform.modules.repair.service;
 
 import com.reform.platform.common.Values;
+import com.reform.platform.modules.asset.domain.MultiBoundaryPatch;
+import com.reform.platform.modules.asset.domain.TopologyCleanup;
 import com.reform.platform.modules.asset.mapper.AssetMapper;
 import com.reform.platform.modules.asset.service.AssetQueryService;
 import com.reform.platform.modules.asset.service.WorkflowQueueService;
@@ -72,13 +74,19 @@ public class RepairPlanService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public PlanRequested createPlan(
             String assetId, String goal, String templateId, Object templateRevision, String user) {
-        return queuePlan(assetId, goal, templateId, templateRevision, null, user);
+        return queuePlan(assetId, goal, templateId, templateRevision, null, null, user);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public PlanRequested createFeedbackPlan(
             String assetId, String goal, Map<String, Object> feedback, String user) {
-        return queuePlan(assetId, goal, null, null, feedback, user);
+        return queuePlan(assetId, goal, null, null, feedback, null, user);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public PlanRequested createRecognizedPlan(
+            String assetId, String goal, Map<String, Object> recognition, String user) {
+        return queuePlan(assetId, goal, null, null, null, recognition, user);
     }
 
     private PlanRequested queuePlan(
@@ -87,6 +95,7 @@ public class RepairPlanService {
             String templateId,
             Object templateRevision,
             Map<String, Object> feedback,
+            Map<String, Object> recognition,
             String user) {
         if (!harnessEnabled)
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Harness尚未启用");
@@ -121,6 +130,12 @@ public class RepairPlanService {
         payload.put("selectionContext", contextSnapshot.get("selectionContext"));
         payload.put("references", contextSnapshot.get("references"));
         if (feedback != null) payload.put("repairFeedback", feedback);
+        if (recognition != null) {
+            var contract = new LinkedHashMap<>(recognition);
+            var snapshot = contract.remove("recognitionSnapshot");
+            payload.put("autoRecognition", contract);
+            if (snapshot != null) payload.put("recognitionSnapshot", snapshot);
+        }
         if (templateSnapshot != null) payload.put("templateSnapshot", templateSnapshot);
         String task =
                 queueService.queue(
@@ -163,6 +178,17 @@ public class RepairPlanService {
         Map<String, Object> draft = Values.object(p.get("draft_json"));
         Map<String, Object> chosen =
                 parameters == null ? Values.object(draft.get("parameters")) : parameters;
+        var planning = taskRunMapper.findTask((String) p.get("task_id"));
+        var recognition =
+                planning.isEmpty()
+                        ? Map.<String, Object>of()
+                        : Values.object(
+                                Values.object(planning.getFirst().get("payload"))
+                                        .get("autoRecognition"));
+        if (!recognition.isEmpty()
+                && !com.reform.platform.modules.repair.domain.MeasuredPlanOptions.allows(
+                        recognition, draft.get("strategy"), chosen))
+            throw Values.conflict("批准参数超出本次识别方案的实测范围");
         validateParameters(
                 draft,
                 chosen,
@@ -170,8 +196,7 @@ public class RepairPlanService {
                         queries.versionRow(p.get("input_version_id").toString())
                                 .get("analysis_json")));
         if (p.get("status").equals("APPROVED")) {
-            if (!Values.encode(chosen)
-                    .equals(Values.encode(Values.object(p.get("approved_parameters_json")))))
+            if (!chosen.equals(Values.object(p.get("approved_parameters_json"))))
                 throw Values.conflict("已批准方案参数不可更改");
             var tasks = taskRunMapper.findRepairTasks(planId);
             if (!tasks.isEmpty())
@@ -200,6 +225,12 @@ public class RepairPlanService {
         payload.put("planId", planId);
         payload.put("strategy", draft.get("strategy"));
         payload.put("parameters", chosen);
+        if (!recognition.isEmpty()) {
+            payload.put("autoRecognition", recognition);
+            var snapshot =
+                    Values.object(planning.getFirst().get("payload")).get("recognitionSnapshot");
+            if (snapshot != null) payload.put("recognitionSnapshot", snapshot);
+        }
         payload.put("assumptionsConfirmed", true);
         payload.put("contextRevision", contextSnapshot.get("revision"));
         payload.put("selectionContext", contextSnapshot.get("selectionContext"));
@@ -225,6 +256,20 @@ public class RepairPlanService {
             Map<String, Object> draft,
             Map<String, Object> parameters,
             Map<String, Object> analysis) {
+        if (MultiBoundaryPatch.STRATEGY.equals(draft.get("strategy"))) {
+            MultiBoundaryPatch.requireEligible(analysis, parameters);
+            if (!Boolean.TRUE.equals(draft.get("requiresHumanConfirmation"))
+                    || !Boolean.FALSE.equals(draft.get("usesGPU"))) throw Values.bad("多孔修复需要人工确认");
+            return;
+        }
+        if (TopologyCleanup.STRATEGY.equals(draft.get("strategy"))) {
+            TopologyCleanup.requireEligible(analysis);
+            if (!TopologyCleanup.PARAMETERS.equals(parameters)
+                    || !Boolean.TRUE.equals(draft.get("requiresHumanConfirmation"))
+                    || !Boolean.FALSE.equals(draft.get("usesGPU")))
+                throw Values.bad("网格拓扑清理仅允许已确认的退化面移除操作");
+            return;
+        }
         if (analysis.get("automaticRepairBlockers") instanceof List<?> blockers
                 && !blockers.isEmpty()) throw Values.conflict("当前网格存在阻止自动修复的结构问题，请查看分析诊断并先处理输入");
         if (analysis.get("diagnostics") instanceof List<?> diagnostics
@@ -262,7 +307,8 @@ public class RepairPlanService {
                                 "boundaryLoopId",
                                 "symmetryPlane",
                                 "reconstructionMode",
-                                "localSymmetry")
+                                "localSymmetry",
+                                "donorRegion")
                         : strategy.equals("freeform_patch_v1")
                                 ? Set.of("boundaryLoopId", "freeform")
                                 : Set.of("boundaryLoopId", "symmetryPlane");
@@ -296,7 +342,29 @@ public class RepairPlanService {
             if (!localSymmetry && loops.size() != 1)
                 throw Values.bad("镜像条件候选必须来自单个简单边界，不能自动封闭其他开口");
             Map<String, Object> plane = Values.object(parameters.get("symmetryPlane"));
-            if (!"user_confirmed".equals(plane.get("source"))
+            boolean measured = "measured_candidate".equals(plane.get("source"));
+            var donor = Values.object(parameters.get("donorRegion"));
+            if (measured || "measured_candidate".equals(donor.get("source"))) {
+                var id = parameters.get("boundaryLoopId");
+                if (!measured
+                        || (!donor.isEmpty() && !"measured_candidate".equals(donor.get("source")))
+                        || !(id instanceof String loopId)
+                        || selectedLoop == null) throw Values.conflict("对称面与参照区必须来自当前版本的同一实测候选");
+                var evidence =
+                        Values.object(
+                                Values.object(selectedLoop.get("methodEligibility")).get(strategy));
+                var options = new java.util.ArrayList<Map<String, Object>>();
+                if (evidence.get("parameterCandidates") instanceof List<?> rows)
+                    for (var row : rows) {
+                        var option = Values.object(row);
+                        option.put("strategy", strategy);
+                        options.add(option);
+                    }
+                if (!com.reform.platform.modules.repair.domain.MeasuredPlanOptions.allows(
+                        Map.of("options", options), strategy, parameters))
+                    throw Values.conflict("当前版本没有匹配该对称平面与参照区的候选");
+            }
+            if ((!measured && !"user_confirmed".equals(plane.get("source")))
                     || !(plane.get("normal") instanceof List<?> normal)
                     || normal.size() != 3
                     || normal.stream()
@@ -317,6 +385,24 @@ public class RepairPlanService {
     }
 
     private static void validateLocalSymmetry(Map<String, Object> parameters) {
+        if (parameters.containsKey("donorRegion")) {
+            if (!(parameters.get("donorRegion") instanceof Map<?, ?> region)
+                    || !region.keySet().equals(Set.of("centerMm", "radiusMm", "source"))
+                    || !("user_confirmed".equals(region.get("source"))
+                            || "measured_candidate".equals(region.get("source")))
+                    || !(region.get("centerMm") instanceof List<?> center)
+                    || center.size() != 3
+                    || center.stream()
+                            .anyMatch(
+                                    v ->
+                                            !(v instanceof Number n)
+                                                    || !Double.isFinite(n.doubleValue())
+                                                    || Math.abs(n.doubleValue()) > 1e6)
+                    || !(region.get("radiusMm") instanceof Number radius)
+                    || !Double.isFinite(radius.doubleValue())
+                    || radius.doubleValue() < .01
+                    || radius.doubleValue() > 1000) throw Values.bad("参照区须包含原模型上的毫米坐标及有效搜索半径");
+        }
         if (!"RESEARCH_HYPOTHESIS".equals(parameters.get("reconstructionMode"))
                 || !(parameters.get("boundaryLoopId") instanceof String text)
                 || text.isBlank()) throw Values.bad("局部对应部件补建必须明确研究用途与目标边界");

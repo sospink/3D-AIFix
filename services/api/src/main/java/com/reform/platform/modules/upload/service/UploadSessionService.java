@@ -2,6 +2,7 @@ package com.reform.platform.modules.upload.service;
 
 import com.reform.platform.common.Values;
 import com.reform.platform.infrastructure.storage.ObjectStorageService;
+import com.reform.platform.modules.asset.domain.ModelLimits;
 import com.reform.platform.modules.auth.service.Access;
 import com.reform.platform.modules.repair.service.WorkflowService;
 import com.reform.platform.modules.upload.domain.UploadStatus;
@@ -9,8 +10,6 @@ import com.reform.platform.modules.upload.dto.UploadCreateRequest;
 import com.reform.platform.modules.upload.entity.UploadChunkEntity;
 import com.reform.platform.modules.upload.entity.UploadSessionEntity;
 import com.reform.platform.modules.upload.mapper.UploadSessionMapper;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -41,7 +40,7 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class UploadSessionService {
     public static final int CHUNK_BYTES = 8 * 1024 * 1024;
-    public static final long MAX_BYTES = 100L * 1024 * 1024;
+    public static final long MAX_BYTES = ModelLimits.MAX_FILE_BYTES;
     private static final Set<String> STATUSES =
             java.util.stream.Stream.concat(
                             java.util.stream.Stream.of("ALL"),
@@ -224,37 +223,63 @@ public class UploadSessionService {
         var chunks = mapper.findChunks(id);
         if (chunks.size() != ((Number) row.get("chunk_count")).intValue())
             throw Values.conflict("尚有分块未上传，请先继续上传");
-        int length = ((Number) row.get("size_bytes")).intValue();
-        ByteArrayOutputStream assembled = new ByteArrayOutputStream(length);
-        for (int index = 0; index < chunks.size(); index++) {
-            var item = chunks.get(index);
-            if (((Number) item.get("chunk_index")).intValue() != index)
-                throw Values.conflict("分块清单不完整");
-            byte[] data = storage.get(item.get("object_key").toString());
-            if (data.length != ((Number) item.get("size_bytes")).intValue()
-                    || !digest(data).equals(item.get("sha256")))
-                throw Values.conflict("已存储分块完整性检查失败，请取消本次会话并重新上传");
-            if ((long) assembled.size() + data.length > length)
-                throw Values.conflict("分块总长度超过声明文件大小");
-            assembled.writeBytes(data);
+        long length = ((Number) row.get("size_bytes")).longValue();
+        java.nio.file.Path temp = null;
+        try {
+            temp = Files.createTempFile("reform-upload-", ".mesh");
+            var digest = MessageDigest.getInstance("SHA-256");
+            try (var out =
+                    new java.security.DigestOutputStream(Files.newOutputStream(temp), digest)) {
+                long offset = 0;
+                for (int index = 0; index < chunks.size(); index++) {
+                    var item = chunks.get(index);
+                    if (((Number) item.get("chunk_index")).intValue() != index)
+                        throw Values.conflict("分块清单不完整");
+                    long expected = ((Number) item.get("size_bytes")).longValue();
+                    if (expected < 1 || expected > CHUNK_BYTES || expected > length - offset)
+                        throw Values.conflict("分块长度不符合声明");
+                    try (var stored = storage.open(item.get("object_key").toString())) {
+                        var actual =
+                                com.reform.platform.common.StreamDigest.copy(stored, out, expected);
+                        if (actual.size() != expected
+                                || !actual.sha256().equals(item.get("sha256")))
+                            throw Values.conflict("已存储分块完整性检查失败，请取消本次会话并重新上传");
+                        offset += actual.size();
+                    } catch (com.reform.platform.common.StreamDigest.ExcessLength e) {
+                        throw Values.conflict("已存储分块长度校验失败");
+                    }
+                }
+                if (offset != length
+                        || !HexFormat.of().formatHex(digest.digest()).equals(row.get("sha256")))
+                    throw Values.bad("完整文件SHA-256校验失败，未创建资产");
+            }
+            var asset =
+                    flow.upload(
+                            row.get("project_id").toString(),
+                            row.get("asset_name").toString(),
+                            row.get("units").toString(),
+                            row.get("up_axis").toString(),
+                            new DiskFile(row.get("filename").toString(), temp, length),
+                            row.get("source_type") == null
+                                    ? "LOCAL_IMPORT"
+                                    : row.get("source_type").toString(),
+                            user);
+            mapper.markCompleted(
+                    asset.get("id").toString(), asset.get("taskId").toString(), now(), id);
+            access.audit(user, "UPLOAD_SESSION_COMPLETED", id);
+            return asset;
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        } finally {
+            if (temp != null)
+                try {
+                    Files.deleteIfExists(temp);
+                } catch (IOException e) {
+                    temp.toFile().deleteOnExit();
+                }
         }
-        byte[] bytes = assembled.toByteArray();
-        if (bytes.length != length || !digest(bytes).equals(row.get("sha256")))
-            throw Values.bad("完整文件SHA-256校验失败，未创建资产");
-        var asset =
-                flow.upload(
-                        row.get("project_id").toString(),
-                        row.get("asset_name").toString(),
-                        row.get("units").toString(),
-                        row.get("up_axis").toString(),
-                        new MemoryFile(row.get("filename").toString(), bytes),
-                        row.get("source_type") == null
-                                ? "LOCAL_IMPORT"
-                                : row.get("source_type").toString(),
-                        user);
-        mapper.markCompleted(asset.get("id").toString(), asset.get("taskId").toString(), now(), id);
-        access.audit(user, "UPLOAD_SESSION_COMPLETED", id);
-        return asset;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -429,7 +454,8 @@ public class UploadSessionService {
         }
     }
 
-    private record MemoryFile(String filename, byte[] bytes) implements MultipartFile {
+    private record DiskFile(String filename, java.nio.file.Path path, long size)
+            implements MultipartFile {
         public String getName() {
             return "file";
         }
@@ -443,23 +469,23 @@ public class UploadSessionService {
         }
 
         public boolean isEmpty() {
-            return bytes.length == 0;
+            return size == 0;
         }
 
         public long getSize() {
-            return bytes.length;
+            return size;
         }
 
-        public byte[] getBytes() {
-            return bytes;
+        public byte[] getBytes() throws IOException {
+            return Files.readAllBytes(path);
         }
 
-        public InputStream getInputStream() {
-            return new ByteArrayInputStream(bytes);
+        public InputStream getInputStream() throws IOException {
+            return Files.newInputStream(path);
         }
 
         public void transferTo(File target) throws IOException {
-            Files.write(target.toPath(), bytes);
+            Files.copy(path, target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         }
     }
 }

@@ -7,6 +7,7 @@ import { Asset, ScreenId } from '../../types';
 import { canAdopt, canReview } from '../../domain/workflow';
 import type { QualityReport } from '../production/types';
 import { ActualQualityEvidence } from '../studio/StudioPage';
+import { RepairParameterEvidence } from '../studio/RepairParameterEvidence';
 
 export interface CompareViewportContext {
   side: 'input' | 'candidate' | 'overlay';
@@ -16,6 +17,7 @@ export interface CompareViewportContext {
   onQuaternion: (value: [number, number, number, number]) => void;
 }
 export interface CompareBackendBinding {
+  executionParameters?: import('../production/types').RepairPlan | null;
   renderViewport: (context: CompareViewportContext) => React.ReactNode;
   candidates: { id: string; label: string; method: string }[];
   selectedCandidateId: string;
@@ -80,8 +82,9 @@ export const ComparePage: React.FC<ComparePageProps> = ({
   };
 
   if (backend ? !backend.candidateAvailable : !canReview(asset)) return <div className="p-xl text-body">当前输入尚无可评审候选。<button onClick={() => onNavigate('s08')} className="ml-md text-primary">返回工作台</button></div>;
+  const meshCleanup = backend?.quality?.strategy === 'topology_cleanup_v1';
   const actualViewport = (side: CompareViewportContext['side']) => backend?.renderViewport({
-    side, wireframe: renderMode === 'wireframe', patchOnly, patchOpacity: patchOpacityPct / 100,
+    side, wireframe: renderMode === 'wireframe', patchOnly: !meshCleanup && patchOnly, patchOpacity: patchOpacityPct / 100,
     camera: syncCamera ? syncedPose : null, cameraSource: syncSource, resetSignal,
     onCamera: handleViewportPoseChange, onQuaternion: setGizmoQuat,
   });
@@ -157,6 +160,8 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                   </button>
                   <button
                     type="button"
+                    disabled={meshCleanup}
+                    title={meshCleanup ? '退化面清理通过并排视图比较' : undefined}
                     onClick={() => setCompareLayout('overlay')}
                     className={`px-sm py-xs rounded-xs font-label text-caption transition-colors duration-state-change ${
                       compareLayout === 'overlay'
@@ -191,7 +196,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                     线框
                   </button>
                 </div>
-                <button
+                {!meshCleanup && <><button
                   type="button"
                   onClick={() => setPatchOnly((v) => !v)}
                   className={`h-[30px] px-sm rounded-sm border font-label text-caption transition-colors duration-state-change ${
@@ -218,7 +223,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                   <span className="font-technical text-caption text-primary tabular-nums w-[34px]">
                     {patchOpacityPct}%
                   </span>
-                </div>
+                </div></>}
               </div>
 
               <div className="flex items-center gap-sm shrink-0">
@@ -249,7 +254,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
               <button aria-pressed={mobileVersion === 'candidate'} onClick={() => setMobileVersion('candidate')} className="px-md py-xs rounded-sm border border-primary text-primary">{backend ? '真实候选' : '示例候选'} {asset.candidateVersion}</button>
             </div>
             {/* Dual Synchronized Real 3D Viewports or Overlay Mode */}
-            {compareLayout === 'side-by-side' ? (
+            {meshCleanup || compareLayout === 'side-by-side' ? (
               <div className="compare-grid flex-1 min-h-0 grid grid-cols-2 gap-[1px] bg-border-subtle">
                 {/* Left: Input v02 (Damaged only, coral boundary) */}
                 <section className={`${mobileVersion === 'input' ? '' : 'hidden md:block'} bg-[#15181A] relative overflow-hidden`}>
@@ -393,7 +398,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                 </button>
               </div>}
 
-              {backend ? <ActualQualityEvidence quality={backend.quality} /> : <div className="p-md rounded-sm bg-background border border-border-subtle flex flex-col gap-xs">
+              {backend ? <><ActualQualityEvidence quality={backend.quality} /><RepairParameterEvidence approved parameters={backend.executionParameters?.approvedParameters} options={backend.executionParameters?.autoRecognition?.options} strategy={backend.executionParameters?.draft?.strategy} /></> : <div className="p-md rounded-sm bg-background border border-border-subtle flex flex-col gap-xs">
                 <span className="font-label text-label text-text-secondary">
                   检查摘要 · 报告 {asset.reportId}
                 </span>

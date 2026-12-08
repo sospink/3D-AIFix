@@ -53,6 +53,13 @@ def validate_repair_selection(payload: dict, analysis: dict) -> None:
             repair_ids.add(boundary_id)
     if selections:
         params = payload.get("parameters") or {}
+        if payload.get("strategy") == "multi_boundary_patch_v1":
+            pair = params.get("boundaryLoopIds") if isinstance(params, dict) else None
+            if (not isinstance(pair, list) or not pair or any(not isinstance(item, str) for item in pair)
+                    or len(set(pair)) != len(pair) or set(pair) != repair_ids
+                    or selected != boundary_ids):
+                raise ValueError("MULTI_BOUNDARY_ALL_LOOPS_MUST_BE_SAVED")
+            return
         if payload.get("strategy") == "radial_shell_patch_v1":
             pair = params.get("boundaryLoopIds") if isinstance(params, dict) else None
             if (not isinstance(pair, list) or len(pair) != 2

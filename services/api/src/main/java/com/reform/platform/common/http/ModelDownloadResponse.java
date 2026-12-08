@@ -12,7 +12,8 @@ import org.springframework.http.ResponseEntity;
 public final class ModelDownloadResponse {
     private ModelDownloadResponse() {}
 
-    public static ResponseEntity<byte[]> of(WorkflowService.Download file) {
+    public static ResponseEntity<org.springframework.core.io.InputStreamResource> of(
+            WorkflowService.Download file) {
         String contentType =
                 switch (file.format()) {
                     case "glb" -> "model/gltf-binary";
@@ -29,6 +30,7 @@ public final class ModelDownloadResponse {
                                 .build()
                                 .toString())
                 .header("X-Content-Type-Options", "nosniff")
-                .body(file.bytes());
+                .contentLength(file.size())
+                .body(new org.springframework.core.io.InputStreamResource(file.input()));
     }
 }

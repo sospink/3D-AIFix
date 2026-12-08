@@ -16,8 +16,8 @@ spring:
       initialize-schema: never
   servlet:
     multipart:
-      max-file-size: 100MB
-      max-request-size: 110MB
+      max-file-size: 512MB
+      max-request-size: 514MB
 server:
   address: ${APP_BIND_ADDRESS:127.0.0.1}
   port: ${APP_PORT:8080}

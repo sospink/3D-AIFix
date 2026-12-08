@@ -33,9 +33,8 @@ def local_patch_quality(source, candidate, pair_budget=PAIR_BUDGET):
     if len(candidate.faces) > 200_000 and len(candidate.faces) > len(source.faces):
         added = candidate.vertices[candidate.faces[len(source.faces):]]
         minimum, maximum = added.min(axis=(0, 1))-1e-8, added.max(axis=(0, 1))+1e-8
-        original = source.vertices[source.faces]
-        selected = np.all(original.max(axis=1) >= minimum, axis=1) & np.all(
-            original.min(axis=1) <= maximum, axis=1)
+        from .spatial_index import overlapping_faces
+        selected = overlapping_faces(source, minimum, maximum)
         small_source = source.faces[selected]
         if len(small_source)+len(added) <= 200_000:
             from .mesh_core import Mesh

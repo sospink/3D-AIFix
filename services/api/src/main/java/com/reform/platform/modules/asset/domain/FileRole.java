@@ -25,7 +25,9 @@ public enum FileRole {
         return Set.of(CANONICAL.wireValue, PREVIEW.wireValue, REPORT.wireValue);
     }
 
-    public static Set<String> repairArtifacts() {
+    public static Set<String> repairArtifacts(Object strategy) {
+        if (TopologyCleanup.STRATEGY.equals(strategy))
+            return Set.of(CANDIDATE.wireValue, PREVIEW.wireValue, REPORT.wireValue);
         return Set.of(CANDIDATE.wireValue, PATCH.wireValue, PREVIEW.wireValue, REPORT.wireValue);
     }
 

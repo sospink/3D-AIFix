@@ -5,6 +5,7 @@ import unicodedata
 from datetime import datetime
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from .parameter_options import Method, ParameterOption, explicit_cap_goal
 
 HARNESS_VERSION = "0.2.3a3"
 METHODS = [
@@ -20,6 +21,10 @@ METHODS = [
      "requires": "目标边界freeform_patch_v1.eligible=true且已保存为REPAIR；只适用单值局部曲面，依据邻域薄板样条和四折观测留出；不是任意大缺失生成器"},
     {"id": "local_symmetry_patch_v1", "state": "EXPERIMENTAL",
      "requires": "conditionalStrategies登记；明确的局部对应部件与平面先验、REPAIR边界、RESEARCH_HYPOTHESIS研究用途；仅无贴图单材质；执行再量测并检查，不证明精细原貌"},
+    {"id": "multi_boundary_patch_v1", "state": "EXPERIMENTAL",
+     "requires": "multiBoundaryPatch.eligible实测通过，1至8个边界均已标记REPAIR或OPENING，仅修补REPAIR；先移除重复索引退化面，再在批准的全部边界补片。"},
+    {"id": "topology_cleanup_v1", "state": "AVAILABLE",
+     "requires": "仅在topologyCleanup.eligible与supportedStrategies均证实可用时清理实测退化面；保留全部顶点和非退化面；无选区，参数removeDegenerateFaces:true。"},
     {"id": "manual_review", "state": "AVAILABLE", "requires": "证据不足或不满足方法前提"},
 ]
 
@@ -164,6 +169,12 @@ class RepairFeedback(StrictModel):
     templateSnapshot: dict | None = None
 
 
+class AutoRecognition(StrictModel):
+    strategy: Method
+    parameters: dict
+    options: list[ParameterOption] = Field(default_factory=list,max_length=24)
+
+
 class PlanInput(StrictModel):
     projectId: str = Field(min_length=1, max_length=64)
     assetVersionId: str = Field(min_length=1, max_length=100)
@@ -178,6 +189,7 @@ class PlanInput(StrictModel):
     projectName: str | None = Field(default=None, max_length=120)
     planId: str | None = Field(default=None, min_length=1, max_length=64)
     repairFeedback: RepairFeedback | None = None
+    autoRecognition: AutoRecognition | None = None
 
     @field_validator("selectionContext", mode="before")
     @classmethod
@@ -186,6 +198,13 @@ class PlanInput(StrictModel):
 
     @model_validator(mode="after")
     def verify_analysis(self):
+        supported = set((self.analysis or {}).get("supportedStrategies", []))
+        if self.autoRecognition and self.autoRecognition.options:
+            supported.update((self.analysis or {}).get("conditionalStrategies", []))
+        if self.autoRecognition and (self.evidenceSource != "MESH_ANALYSIS" or
+                self.autoRecognition.strategy not in supported or
+                any(option.strategy not in supported for option in self.autoRecognition.options)):
+            raise ValueError("AUTO_RECOGNITION_REQUIRES_SUPPORTED_ANALYSIS")
         if self.repairFeedback and (
                 self.repairFeedback.assetVersionId != self.assetVersionId
                 or self.repairFeedback.contextRevision != self.contextRevision
@@ -222,7 +241,7 @@ class PlanInput(StrictModel):
 class SymmetryPlane(StrictModel):
     normal: list[float | int] = Field(min_length=3, max_length=3)
     offsetMm: float | int
-    source: Literal["user_confirmed"]
+    source: Literal["user_confirmed", "measured_candidate"]
 
     @model_validator(mode="after")
     def finite_unit_normal(self):
@@ -247,17 +266,19 @@ class LocalSymmetryOptions(StrictModel):
 
 
 class Parameters(StrictModel):
+    removeDegenerateFaces: bool | None = None
     boundaryLoopId: str | None = Field(default=None, pattern=r"^B[0-9]{3,6}$")
     symmetryPlane: SymmetryPlane | None = None
-    boundaryLoopIds: list[str] | None = Field(default=None, min_length=2, max_length=2)
+    boundaryLoopIds: list[str] | None = Field(default=None, min_length=1, max_length=8)
     freeform: FreeformOptions | None = None
     reconstructionMode: Literal["RESEARCH_HYPOTHESIS"] | None = None
     localSymmetry: LocalSymmetryOptions | None = None
+    donorRegion: dict | None = None
 
     @model_validator(mode="after")
     def valid_pair(self):
         if self.boundaryLoopIds is not None:
-            if (len(set(self.boundaryLoopIds)) != 2
+            if (len(set(self.boundaryLoopIds)) != len(self.boundaryLoopIds)
                     or any(not re.fullmatch(r"B[0-9]{3,6}", item) for item in self.boundaryLoopIds)
                     or self.boundaryLoopId is not None or self.symmetryPlane is not None
                     or self.freeform is not None or self.reconstructionMode is not None
@@ -269,7 +290,7 @@ class Parameters(StrictModel):
 class Draft(StrictModel):
     assetVersionId: str = Field(min_length=1, max_length=100)
     strategy: Literal["planar_patch_v1", "cylindrical_patch_v1", "mirror_patch_v1",
-                      "radial_shell_patch_v1", "freeform_patch_v1", "local_symmetry_patch_v1", "manual_review"]
+                      "radial_shell_patch_v1", "freeform_patch_v1", "local_symmetry_patch_v1", "topology_cleanup_v1", "multi_boundary_patch_v1", "manual_review"]
     assumptions: list[str] = Field(min_length=1, max_length=10)
     requiresHumanConfirmation: Literal[True]
     usesGPU: Literal[False]
@@ -279,11 +300,21 @@ class Draft(StrictModel):
 
     @model_validator(mode="after")
     def strategy_scope(self):
+        if self.strategy == "topology_cleanup_v1":
+            if (self.parameters.model_fields_set != {"removeDegenerateFaces"}
+                    or self.parameters.removeDegenerateFaces is not True):
+                raise ValueError("TOPOLOGY_CLEANUP_PARAMETERS_REQUIRED")
+        elif self.strategy == "multi_boundary_patch_v1":
+            if (self.parameters.model_fields_set != {"removeDegenerateFaces", "boundaryLoopIds"}
+                    or self.parameters.removeDegenerateFaces is not True or not self.parameters.boundaryLoopIds):
+                raise ValueError("MULTI_BOUNDARY_PARAMETERS_REQUIRED")
+        elif "removeDegenerateFaces" in self.parameters.model_fields_set:
+            raise ValueError("TOPOLOGY_CLEANUP_PARAMETER_OUT_OF_SCOPE")
         pair = self.parameters.boundaryLoopIds
         if self.strategy == "radial_shell_patch_v1":
-            if pair is None:
+            if pair is None or len(pair) != 2:
                 raise ValueError("RADIAL_PAIR_PARAMETERS_REQUIRED")
-        elif pair is not None:
+        elif self.strategy != "multi_boundary_patch_v1" and pair is not None:
             raise ValueError("BOUNDARY_PAIR_ONLY_FOR_RADIAL_METHOD")
         if self.strategy == "freeform_patch_v1":
             if self.parameters.boundaryLoopId is None or self.parameters.symmetryPlane is not None:
@@ -296,6 +327,8 @@ class Draft(StrictModel):
                 raise ValueError("LOCAL_SYMMETRY_RESEARCH_PRIOR_REQUIRED")
         elif self.parameters.reconstructionMode is not None or self.parameters.localSymmetry is not None:
             raise ValueError("LOCAL_SYMMETRY_PARAMETERS_ONLY_FOR_LOCAL_METHOD")
+        if self.parameters.donorRegion is not None and self.strategy != "local_symmetry_patch_v1":
+            raise ValueError("DONOR_REGION_REQUIRES_LOCAL_SYMMETRY")
         return self
 
     @field_validator("requiresHumanConfirmation", "usesGPU", mode="before")
@@ -345,12 +378,35 @@ def reference_consistency(payload: PlanInput) -> dict:
 
 def enforce_context_constraints(draft: dict, payload: PlanInput) -> dict:
     """Explicitly downgrade unsafe executable suggestions; original SDK events stay intact."""
+    locked = payload.autoRecognition
+    options = (locked.options or [ParameterOption(strategy=locked.strategy, parameters=locked.parameters)]) if locked else []
+    if locked and (not any(option.matches(draft["strategy"], draft["parameters"]) for option in options)
+                   or draft["candidateCount"] != 1):
+        return {**draft, "strategy":"manual_review", "candidateCount":1, "parameters":{},
+                "assumptions":["请核对已识别的部位和保存的用途后重新规划。"],
+                "rationale":"AI 草案未匹配当前输入允许的修复方法、参数或范围，已转交人工复核。"}
     if draft["strategy"] == "manual_review":
         return draft
     reasons = []
+    if (locked and locked.strategy == "local_symmetry_patch_v1"
+            and any(opt.strategy == locked.strategy and
+                    opt.parameters.get("donorRegion", {}).get("source") == "measured_candidate"
+                    for opt in options)
+            and draft["strategy"] in ("planar_patch_v1","cylindrical_patch_v1","freeform_patch_v1","multi_boundary_patch_v1")
+            and not explicit_cap_goal(payload.goal)):
+        reasons.append("已测得缺失部件的对侧参照。当前目标需要恢复立体部件，封口方案不能代替对应部件补建")
+    parameters = draft.get("parameters", {})
+    if ((parameters.get("symmetryPlane") or {}).get("source") == "measured_candidate" or parameters.get("donorRegion")) and not (locked and locked.options):
+        reasons.append("实测参照必须匹配当前版本提供的候选")
     if reference_consistency(payload)["status"] == "CONFLICT":
         reasons.append("用户参考资料中的同名尺寸声明冲突，需人工核实，不能改变已有扫描几何")
     selections = payload.selectionContext.selections if payload.selectionContext else []
+    if draft["strategy"] == "topology_cleanup_v1":
+        analysis = payload.analysis or {}
+        if (payload.evidenceSource != "MESH_ANALYSIS" or selections
+                or analysis.get("topologyCleanup", {}).get("eligible") is not True
+                or "topology_cleanup_v1" not in analysis.get("supportedStrategies", [])):
+            reasons.append("需要当前版本实算可清理的退化面及空的边界选区")
     if draft["strategy"] == "local_symmetry_patch_v1":
         parameters = draft.get("parameters", {})
         if ("local_symmetry_patch_v1" not in (payload.analysis or {}).get("conditionalStrategies", [])
@@ -365,7 +421,19 @@ def enforce_context_constraints(draft: dict, payload: PlanInput) -> dict:
         if (not checked.get("eligible")
                 or not any(item.boundaryLoopId == target and item.role == "REPAIR" for item in selections)):
             reasons.append("局部自由曲面需要实际拟合通过及已保存的REPAIR边界")
-    if draft["strategy"] == "radial_shell_patch_v1":
+    if draft["strategy"] == "multi_boundary_patch_v1":
+        analysis = payload.analysis or {}
+        evidence = analysis.get("multiBoundaryPatch", {})
+        targets = set(draft.get("parameters", {}).get("boundaryLoopIds", []))
+        measured = set(evidence.get("boundaryLoopIds", []))
+        marked = {item.boundaryLoopId for item in selections if item.role == "REPAIR"}
+        if (payload.evidenceSource != "MESH_ANALYSIS" or evidence.get("eligible") is not True
+                or "multi_boundary_patch_v1" not in analysis.get("supportedStrategies", [])
+                or not targets or targets != marked or len(selections) != len(measured)
+                or measured != {item.boundaryLoopId for item in selections}
+                or any(item.role not in ("REPAIR", "OPENING") for item in selections)):
+            reasons.append("须标记每个实测边界的用途，只能补全已保存的REPAIR，OPENING必须保留")
+    elif draft["strategy"] == "radial_shell_patch_v1":
         repair_ids = {item.boundaryLoopId for item in selections if item.role == "REPAIR"}
         pair = draft.get("parameters", {}).get("boundaryLoopIds")
         if (not isinstance(pair, list) or len(pair) != 2 or len(set(pair)) != 2

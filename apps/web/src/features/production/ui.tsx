@@ -13,7 +13,7 @@ export const labels: Record<string, string> = {
   ADMIN: '团队管理员', MEMBER: '团队成员', ANALYZE_MODEL: '网格分析', REPAIR_MODEL: '几何修复',
   AGENT_PLAN: 'AI 方案规划', REFERENCE_VISION: '参考图AI理解', SYSTEM_PROBE: '运行探针', ADOPT: '采用', REJECT: '驳回',
   GENERATING: '方案生成中', SUCCEEDED: '已完成',
-  planar_patch_v1: '平面局部补洞', cylindrical_patch_v1: '圆柱曲面补全',
+  multi_boundary_patch_v1: '多边界补片与退化面清理', topology_cleanup_v1: '退化面清理', planar_patch_v1: '平面局部补洞', cylindrical_patch_v1: '圆柱曲面补全',
   mirror_patch_v1: '对称结构补全', radial_shell_patch_v1: '环向内外壳补全', freeform_patch_v1: '局部自由曲面补全', local_symmetry_patch_v1: '局部对应部件补建 · 研究', manual_review: '人工复核',
 };
 export const label = (value: string | undefined) => value ? labels[value] ?? value : '—';

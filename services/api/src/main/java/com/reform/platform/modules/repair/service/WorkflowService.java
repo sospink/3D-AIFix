@@ -41,7 +41,15 @@ public class WorkflowService {
         this.reviews = reviews;
     }
 
-    public record Download(String name, String format, byte[] bytes) {}
+    public record Download(String name, String format, long size, java.io.InputStream input) {
+        public byte[] bytes() {
+            try (input) {
+                return input.readAllBytes();
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        }
+    }
 
     public Map<String, Object> asset(String id, String user) {
         return queries.asset(id, user);

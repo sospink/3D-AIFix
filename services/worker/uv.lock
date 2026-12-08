@@ -282,6 +282,10 @@ dev = [
     { name = "pytest" },
     { name = "ruff" },
 ]
+infill = [
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
 radial = [
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
@@ -296,11 +300,12 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'dev'", specifier = "==8.4.1" },
     { name = "python-dotenv", specifier = "==1.1.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = "==0.12.2" },
+    { name = "scipy", marker = "extra == 'infill'", specifier = ">=1.16,<2" },
     { name = "scipy", marker = "extra == 'radial'", specifier = ">=1.16,<2" },
     { name = "triangle", marker = "extra == 'radial'", specifier = "==20250106" },
     { name = "trimesh", specifier = "==4.12.2" },
 ]
-provides-extras = ["dev", "radial"]
+provides-extras = ["dev", "infill", "radial"]
 
 [[package]]
 name = "ruff"

@@ -43,6 +43,8 @@ export interface SpatialViewport3DProps {
   cameraSyncSourceId?: string;
   viewportId?: string;
   onSelectRegion?: (region: 'R-01' | 'O-01' | 'F-01') => void;
+  onPickObservedPoint?: (point: [number, number, number]) => void;
+  onPickBoundary?: (id: string) => void;
   onCameraPoseChange?: (pose: CameraPose, sourceId: string) => void;
   onQuaternionChange?: (q: [number, number, number, number]) => void;
   onAnchorProject?: (anchor: ProjectedAnchor) => void;
@@ -91,6 +93,8 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
   cameraSyncSourceId,
   viewportId = 'main',
   onSelectRegion,
+  onPickObservedPoint,
+  onPickBoundary,
   onCameraPoseChange,
   onQuaternionChange,
   onAnchorProject,
@@ -106,6 +110,8 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
 
   // Store latest props & callbacks in refs so scene never tears down on UI updates
   const callbacksRef = useRef({
+    onPickBoundary,
+    onPickObservedPoint,
     onSelectRegion,
     onCameraPoseChange,
     onQuaternionChange,
@@ -113,6 +119,8 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
     onPreviewImage,
   });
   callbacksRef.current = {
+    onPickBoundary,
+    onPickObservedPoint,
     onSelectRegion,
     onCameraPoseChange,
     onQuaternionChange,
@@ -224,10 +232,10 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
     controls.rotateSpeed = 0.78;
     controls.zoomSpeed = 0.9;
     controls.panSpeed = 0.75;
-    controls.minDistance = 5.2;
+    controls.minDistance = viewportId.startsWith('studio-server-') ? .35 : 5.2;
     controls.maxDistance = 22.0;
     controls.minPolarAngle = 0.12;
-    controls.maxPolarAngle = Math.PI / 2 - 0.04;
+    controls.maxPolarAngle = viewportId.startsWith('studio-server-') ? Math.PI - .04 : Math.PI / 2 - .04;
     controls.update();
 
     // 3. Sculpted three-point studio lighting rig with directional side-key, cool rim, and restrained fill
@@ -596,8 +604,17 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
       if (!h) return;
       getCanvasNDC(e);
       _raycaster.setFromCamera(_ndc, camera);
+      if (callbacksRef.current.onPickObservedPoint) {
+        const hit = _raycaster.intersectObject(h.model.observedGroup, true)[0];
+        if (hit) callbacksRef.current.onPickObservedPoint(h.model.root.worldToLocal(hit.point.clone()).toArray());
+        return;
+      }
       const hits = _raycaster.intersectObjects(h.model.interactables, false);
       if (hits.length > 0) {
+        if (hits[0].object.userData.boundaryId && callbacksRef.current.onPickBoundary) {
+          callbacksRef.current.onPickBoundary(hits[0].object.userData.boundaryId);
+          return;
+        }
         const regionId = hits[0].object.userData.regionId as
           | 'R-01'
           | 'O-01'

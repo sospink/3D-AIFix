@@ -1,5 +1,8 @@
 package com.reform.platform.modules.agent.service;
 
+import com.reform.platform.common.Values;
+import com.reform.platform.modules.asset.domain.MultiBoundaryPatch;
+import com.reform.platform.modules.asset.domain.TopologyCleanup;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -18,6 +21,8 @@ public final class PlanResultValidator {
                     "radial_shell_patch_v1",
                     "freeform_patch_v1",
                     "local_symmetry_patch_v1",
+                    TopologyCleanup.STRATEGY,
+                    MultiBoundaryPatch.STRATEGY,
                     "manual_review");
 
     public static void validate(Map<String, Object> result, String assetVersionId) {
@@ -78,6 +83,13 @@ public final class PlanResultValidator {
                                                                 "get_asset_analysis",
                                                                 "get_repair_methods")
                                                         .contains(name))) reject();
+        if (MultiBoundaryPatch.STRATEGY.equals(draft.get("strategy"))) {
+            if (!"MESH_ANALYSIS".equals(evidenceSource)) reject();
+            MultiBoundaryPatch.parameterIds(Values.object(draft.get("parameters")));
+        }
+        if (TopologyCleanup.STRATEGY.equals(draft.get("strategy"))
+                && (!"MESH_ANALYSIS".equals(evidenceSource)
+                        || !TopologyCleanup.PARAMETERS.equals(draft.get("parameters")))) reject();
         if (draft.containsKey("parameters") && !(draft.get("parameters") instanceof Map<?, ?>))
             reject();
     }

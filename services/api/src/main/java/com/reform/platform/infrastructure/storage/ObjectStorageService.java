@@ -13,5 +13,20 @@ public interface ObjectStorageService {
 
     byte[] get(String key);
 
+    default java.io.InputStream open(String key) {
+        return new java.io.ByteArrayInputStream(get(key));
+    }
+
+    default void put(
+            String key,
+            org.springframework.core.io.InputStreamSource source,
+            long size,
+            String contentType)
+            throws java.io.IOException {
+        try (var input = source.getInputStream()) {
+            put(key, input.readAllBytes(), contentType);
+        }
+    }
+
     void delete(String key);
 }

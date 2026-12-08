@@ -131,7 +131,8 @@ def _accessor(document, binary, index, kind, components, integer=False):
         raise ValueError("TEXTURED_GLB_ACCESSOR_UNSUPPORTED")
     types = {5121: "<u1", 5123: "<u2", 5125: "<u4"} if integer else {5126: "<f4"}
     dtype = types.get(accessor.get("componentType"))
-    if dtype is None or count < 1 or count > 1_500_000 or accessor.get("normalized"):
+    from ..model_limits import MAX_DENSE_VERTICES, MAX_CANDIDATE_FACES
+    if dtype is None or count < 1 or count > (3 * MAX_CANDIDATE_FACES if integer else MAX_DENSE_VERTICES) or accessor.get("normalized"):
         raise ValueError("TEXTURED_GLB_ACCESSOR_UNSUPPORTED")
     view = _index(document.get("bufferViews", []), accessor.get("bufferView"),
                   "INVALID_TEXTURED_GLB_BUFFER_VIEW")

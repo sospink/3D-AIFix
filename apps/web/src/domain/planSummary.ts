@@ -1,5 +1,5 @@
 import type { PlanDraft } from '../features/production/types';
-import { radialBoundaryPair } from './repairTargets';
+import { batchBoundaryIds, radialBoundaryPair } from './repairTargets';
 
 function object(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -27,7 +27,7 @@ export function planSummary(draft: PlanDraft, fallbackBoundary?: string, stale =
   }
   const parameterBoundary = draft.parameters?.boundaryLoopId;
   return {
-    boundary: radialBoundaryPair(draft.parameters)?.join(' + ') || draft.boundaryLoopId || (typeof parameterBoundary === 'string' ? parameterBoundary : '') || fallbackBoundary || '未指定，需核对当前边界',
+    boundary: draft.strategy === 'multi_boundary_patch_v1' ? batchBoundaryIds(draft.parameters?.boundaryLoopIds)?.join(' + ') ?? '待核对边界组' : draft.strategy === 'topology_cleanup_v1' ? '整网格 · 仅移除退化面' : radialBoundaryPair(draft.parameters)?.join(' + ') || draft.boundaryLoopId || (typeof parameterBoundary === 'string' ? parameterBoundary : '') || fallbackBoundary || '未指定，需核对当前边界',
     basis: basis.length > 280 ? basis.slice(0, 280).trimEnd() + '…' : basis || '本草案未提供方法依据，请查看原文并补充核对。',
     assumptions: draft.assumptions,
     next: stale ? '输入或上下文已变化，保存当前边界后重新生成方案。'

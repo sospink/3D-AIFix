@@ -1,3 +1,4 @@
+import { uploadLimitFor } from '../../domain/modelInputLimits';
 import type { UploadDraft } from './uploadSession';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -12,7 +13,7 @@ function valid(value: unknown, projectId: string): value is UploadDraft {
   const draft = value as UploadDraft;
   return draft.projectId === projectId && typeof draft.name === 'string' && draft.name.length <= 160 &&
     typeof draft.filename === 'string' && draft.filename.length <= 512 && /^[a-f0-9]{64}$/i.test(draft.sha256) &&
-    Number.isSafeInteger(draft.sizeBytes) && draft.sizeBytes > 0 && draft.sizeBytes <= 100 * 1024 * 1024 &&
+    Number.isSafeInteger(draft.sizeBytes) && draft.sizeBytes > 0 && draft.sizeBytes <= uploadLimitFor(draft.filename) &&
     ['mm', 'cm', 'm'].includes(draft.units) && ['Y', 'Z'].includes(draft.upAxis) &&
     (draft.sourceType === undefined || ['SCAN', 'LOCAL_IMPORT'].includes(draft.sourceType)) &&
     typeof draft.idempotencyKey === 'string' && /^[a-zA-Z0-9_-]{8,80}$/.test(draft.idempotencyKey) &&

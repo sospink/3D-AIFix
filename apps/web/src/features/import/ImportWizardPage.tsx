@@ -7,6 +7,7 @@ import { canCreateAsset, normalizedBounds } from '../../domain/workflow';
 import { bindLocalModel, parseModelFile, releaseServerModel } from '../../three/localModels';
 import type { ImportFileItem, ImportWizardState, ScreenId, SourceType } from '../../types';
 import type { UploadDraft, UploadProgress } from './uploadSession';
+import { EAGER_IMPORT_BYTES, validateMeshUpload } from '../../domain/modelInputLimits';
 import { hasImportInput, inspectPackageInput, PACKAGE_INPUT_GUIDANCE } from './packageInput';
 
 interface Props {
@@ -46,12 +47,14 @@ export function ImportWizardPage({ step, wizard, onUpdateWizard, onNavigate, onC
   const index = Number(step.slice(-1)) - 1;
   const model = wizard.parsedModel;
   const packaged = wizard.packageInput;
+  const deferred = wizard.deferredModel;
+  const serverInput = packaged ?? deferred;
   const inputReady = hasImportInput(wizard);
   const locked = !!production?.busy || production?.canUpload === false;
-  const glbConvention = !!production && model?.format === 'glb';
+  const glbConvention = !!production && (model?.format === 'glb' || /\.glb$/i.test(deferred?.fileName ?? ''));
   const resumeSettings = !!production?.selectedUpload;
   const bounds = normalizedBounds(model?.bounds ?? { x: 0, y: 0, z: 0 }, wizard.unit, wizard.upAxis);
-  const dimensions = packaged ? '尺寸待服务端解包分析' : `${bounds.x.toFixed(3)} × ${bounds.y.toFixed(3)} × ${bounds.z.toFixed(3)} mm`;
+  const dimensions = serverInput ? '尺寸待服务端分析' : `${bounds.x.toFixed(3)} × ${bounds.y.toFixed(3)} × ${bounds.z.toFixed(3)} mm`;
   const navigateStep = (next: number) => {
     if (locked) return;
     if (next >= 2 && (!inputReady || parsing)) return setError('请先选择有效主模型或ZIP资源包。');
@@ -71,7 +74,7 @@ export function ImportWizardPage({ step, wizard, onUpdateWizard, onNavigate, onC
     }
     const generation = ++parseGeneration.current;
     setParsing(true); setError('');
-    onUpdateWizard({ parsedModel: undefined, packageInput: undefined, unitConfirmed: false, files: [] });
+    onUpdateWizard({ parsedModel: undefined, packageInput: undefined, deferredModel: undefined, unitConfirmed: false, files: [] });
     try {
       if (/\.zip$/i.test(primary[0].name)) {
         if (!production) throw new Error('ZIP需由正式服务解包分析，不能在本地预览中伪造解析结果。');
@@ -83,11 +86,25 @@ export function ImportWizardPage({ step, wizard, onUpdateWizard, onNavigate, onC
           unit: 'mm', upAxis: 'Y-Up', assetName: primary[0].name.replace(/\.[^.]+$/, '') });
         return;
       }
+      if (production) {
+        const file = primary[0];
+        validateMeshUpload(file);
+        // Binary STL stores three independent coordinates per face. Let the worker
+        // count unique positions before enforcing its vertex budget.
+        const deferStl = /\.stl$/i.test(file.name) && file.size > 84 + 50 * Math.floor(1_000_000 / 3);
+        if (file.size > EAGER_IMPORT_BYTES || deferStl) {
+          onUpdateWizard({ deferredModel: { fileName: file.name, sizeBytes: file.size },
+            files: [{ id: randomUuid(), file, fileName: file.name, role: '主模型', status: 'ready', meta: '服务端分析' }],
+            unit: /\.glb$/i.test(file.name) ? 'm' : 'mm', upAxis: 'Y-Up', assetName: file.name.replace(/\.[^.]+$/, '') });
+          return;
+        }
+      }
       const parsed = await parseModelFile(primary[0]);
       if (generation !== parseGeneration.current) { if (production) releaseServerModel('', [parsed.id]); return; }
-      if (production && (parsed.faceCount > 500_000 || parsed.vertexCount > 1_000_000)) {
+      const faceLimit = parsed.format === 'glb' ? 1_000_000 : 500_000;
+      if (production && (parsed.faceCount > faceLimit || parsed.vertexCount > 1_000_000)) {
         releaseServerModel('', [parsed.id]);
-        throw new Error('当前计算上限为50万三角面 / 100万预览顶点，请先在扫描软件生成轻量模型。');
+        throw new Error(`此格式最多支持 ${faceLimit.toLocaleString()} 个三角面和 100 万个顶点。`);
       }
       bindLocalModel(parsed.id, parsed.id, 'Y-Up');
       const items: ImportFileItem[] = batch.map((file) => ({
@@ -108,7 +125,7 @@ export function ImportWizardPage({ step, wizard, onUpdateWizard, onNavigate, onC
     <SpatialViewport3D assetId={model.id} showPatch={false} showBoundary={false} patchOpacity={0}
       patchOnly={false} wireframe={false} measureMode={false} selectedRegion={null}
       interactionMode="orbit" viewportId={`import-${model.id}-${wizard.upAxis}`} />
-  </div> : <div className="min-h-[200px] grid place-items-center text-text-muted p-lg text-center"><div>{packaged ? <><AppIcon name="inventory_2" size={30} className="mx-auto mb-md" /><p>资源包等待服务端规范化</p><p className="text-caption mt-sm">上传后核验OBJ、材质引用与贴图，再生成实际模型预览。当前未计算尺寸或缺损。</p></> : '尚未选择模型'}</div></div>;
+  </div> : <div className="min-h-[200px] grid place-items-center text-text-muted p-lg text-center"><div>{packaged ? <><AppIcon name="inventory_2" size={30} className="mx-auto mb-md" /><p>资源包等待服务端规范化</p><p className="text-caption mt-sm">上传后核验OBJ、材质引用与贴图，再生成实际模型预览。当前未计算尺寸或缺损。</p></> : deferred ? <p>大模型将分块上传，提交后由服务端生成分析报告和预览。</p> : '尚未选择模型'}</div></div>;
   return <div className="flex-1 min-h-0 flex flex-col overflow-y-auto bg-background">
     <header className="shrink-0 p-md md:px-xl border-b border-border-subtle bg-surface flex flex-wrap items-center gap-md">
       <button disabled={locked} className="text-label text-text-secondary disabled:opacity-40" onClick={() => index ? navigateStep(index - 1) : onNavigate('s04')}>← {index ? '上一步' : '返回资产库'}</button>
@@ -124,7 +141,7 @@ export function ImportWizardPage({ step, wizard, onUpdateWizard, onNavigate, onC
       {index === 0 && <>
         <div className={panelClass}><h2 className="text-heading">上传模型文件</h2>
           <p className="text-body text-text-secondary">{production ? '请先在扫描软件完成采集与导出。完成四步核对后，原始文件将上传至项目存储，并排队进行实际网格分析。' : '请先在扫描软件完成采集与导出。文件仅在当前浏览器会话解析，不上传服务器；未连接扫描仪或 AI 服务。'}</p>
-          <p className="text-caption text-text-muted">{production ? '主模型或OBJ资源ZIP上限100MiB；计算上限50万三角面 / 100万顶点。GLB支持静态多网格、多材质和内嵌PNG/JPEG基础色贴图。PLY必须带面，不支持纯点云。' : '支持 GLB 内嵌资源、OBJ 几何、STL / PLY 网格；上限 100MB / 100 万三角面。'}</p>
+          <p className="text-caption text-text-muted">{production ? '静态 GLB 和二进制 STL 上限 256 MiB、500 万面；其他格式上限 200 MiB。大于32 MiB时分块上传后由服务端分析。可用修复方法随实际拓扑、规模和选区确定。GLB支持静态多网格、多材质和内嵌PNG/JPEG基础色贴图。PLY必须带面，不支持纯点云。' : '支持 GLB 内嵌资源、OBJ 几何、STL / PLY 网格；上限 100MB / 100 万三角面。'}</p>
           {production && <p className="text-caption text-text-muted">{PACKAGE_INPUT_GUIDANCE}完整限制由服务端核验，ZIP不会在浏览器中提前生成模型。</p>}
           {production && <details className="text-caption text-text-muted"><summary className="cursor-pointer">查看资源与材质限制</summary><p className="mt-sm leading-relaxed">ZIP最多256个条目，解压合计150MiB、压缩比不超过200:1。GLB最多32个材质、32张图片和256个活动网格实例；只保留不透明基础色、粗糙度与金属度。贴图限PNG/JPEG，单张8MiB/4096像素，独立图像合计32MiB。动画、骨骼、外链资源与特殊材质扩展需先在原软件转换。</p></details>}
           {production && <p className="text-caption text-text-muted">按8MiB分块上传，逐块与整文件校验。已确认分块保留24小时，暂停或刷新后重新选择原文件即可续传；可选本机目录同步工具见“采集与接入”。</p>}</div>
@@ -167,24 +184,25 @@ export function ImportWizardPage({ step, wizard, onUpdateWizard, onNavigate, onC
         {model && <div className={panelClass}><h2 className="text-heading">实际文件解析结果</h2><p className="text-body text-text-secondary">{model.faceCount.toLocaleString()} 三角面 · {model.vertexCount.toLocaleString()} 顶点 · {model.format.toUpperCase()}</p>
           {wizard.files.map((file) => <div key={file.id} className="py-sm border-t border-border-subtle flex justify-between gap-md"><span className="truncate text-label">{file.fileName}</span><span className="text-caption text-text-muted">{file.meta}</span></div>)}
         </div>}
+        {deferred && <div className={panelClass}><h2 className="text-heading">服务端分析</h2><p>{deferred.fileName} · {(deferred.sizeBytes / 1024 / 1024).toFixed(1)} MiB</p><p className="text-caption text-text-muted">上传前请核对导出单位与上方向。面数、尺寸及可用修复方法在服务端分析完成后显示。</p></div>}
         {packaged && <div className={panelClass}><h2 className="text-heading">OBJ资源包</h2><p className="text-body break-words">{packaged.fileName} · {(packaged.sizeBytes / 1024 / 1024).toFixed(2)} MiB</p><p className="text-caption text-text-muted">{PACKAGE_INPUT_GUIDANCE} 尚未解包，不显示虚构面数、尺寸或预览。</p></div>}
         <button disabled={!inputReady || parsing || locked} onClick={() => navigateStep(2)} className="self-end px-lg h-10 rounded-sm btn-primary-craft disabled:opacity-40">下一步 · 单位与方向</button>
       </>}
       {index === 2 && <div className="grid md:grid-cols-[1fr_340px] gap-lg flex-1 min-h-[400px]">{preview}<section className={panelClass}>
-        <h2 className="text-heading">源网格单位</h2><p className="text-caption text-text-secondary">{model?.format === 'glb' ? 'GLB 按规范默认米，请核对真实尺寸。' : 'OBJ / STL / PLY 不可靠声明单位，请核对实物尺寸。'}</p>
+        <h2 className="text-heading">源网格单位</h2><p className="text-caption text-text-secondary">{glbConvention ? 'GLB 按规范默认米，请核对真实尺寸。' : 'OBJ / STL / PLY 不可靠声明单位，请核对实物尺寸。'}</p>
         <StudioSelect disabled={locked || glbConvention || resumeSettings} aria-label="源网格单位" className={fieldClass} value={wizard.unit} onValueChange={value => onUpdateWizard({ unit: value as ImportWizardState['unit'], unitConfirmed: false })} options={[{ value: 'mm', label: '毫米 mm' }, { value: 'cm', label: '厘米 cm' }, { value: 'm', label: '米 m' }]} />
         <label className="text-label flex flex-col gap-sm">源网格上方向<StudioSelect aria-label="源网格上方向" disabled={locked || glbConvention || resumeSettings} className={fieldClass} value={wizard.upAxis} onValueChange={value => { if (model) bindLocalModel(model.id, model.id, value); onUpdateWizard({ upAxis: value as ImportWizardState['upAxis'], unitConfirmed: false }); }} options={['Y-Up', 'Z-Up'].map(value => ({ value, label: value }))} /></label>
         {resumeSettings && <p className="text-caption text-text-muted">续传沿用原会话的单位、方向和资产名称。若要修改，请先取消原上传会话再重新导入。</p>}
         {glbConvention && <p className="text-caption text-text-muted">GLB遵循米 / Y-Up约定；若尺寸异常，请回原厂软件修正导出设置。</p>}
         <div className="text-body text-primary break-words" data-testid="normalized-dimensions">规范化尺寸：{dimensions}</div>
         <p className="text-caption text-text-muted">{packaged ? '请按原OBJ导出设置声明单位与方向。服务端解包后才会显示实算尺寸；发现尺寸异常可上传新源版本，原始文件不被覆盖。' : '按原始坐标计算，统一存为毫米；Z-Up 转为 Y-Up。显示缩放只为适配视口，不改原始文件。'}</p>
-        <label className="flex gap-sm text-label"><input disabled={locked} type="checkbox" checked={!!wizard.unitConfirmed} onChange={(e) => onUpdateWizard({ unitConfirmed: e.target.checked })} />{packaged ? '我已按原OBJ导出设置确认单位和上方向，尺寸待分析' : '我已核对单位、尺寸和上方向'}</label>
+        <label className="flex gap-sm text-label"><input disabled={locked} type="checkbox" checked={!!wizard.unitConfirmed} onChange={(e) => onUpdateWizard({ unitConfirmed: e.target.checked })} />{serverInput ? '我已根据导出设置核对单位和上方向，尺寸待服务端分析' : '我已核对单位、尺寸和上方向'}</label>
         <button disabled={!inputReady || !wizard.unitConfirmed || locked} onClick={() => navigateStep(3)} className="mt-auto h-10 rounded-sm btn-primary-craft disabled:opacity-40">确认单位并下一步</button>
       </section></div>}
       {index === 3 && <><div className="grid md:grid-cols-[1fr_1.2fr] gap-lg min-h-[300px]">{preview}<section className={panelClass}>
         <label className="text-label flex flex-col gap-sm">资产名称<input disabled={locked || resumeSettings} maxLength={120} className={fieldClass} value={wizard.assetName} onChange={(e) => onUpdateWizard({ assetName: e.target.value })} /></label>
         <p className="text-body">{wizard.project} · {wizard.sourceType}（用户登记）</p><p className="text-body" data-testid="review-dimensions">{dimensions}</p>
-        <p className="text-caption text-text-secondary">{packaged ? `${packaged.fileName} · 面数与尺寸待服务端分析` : `${model?.fileName} · ${model?.faceCount.toLocaleString()} 三角面`}</p><p className="text-caption text-warning">{production ? '创建后保存原始字节与校验值，并分析边界、拓扑和尺寸；AI方案及实际修复需人工确认。受支持GLB/OBJ资源包保留已有贴图，补片外观由邻域推断，不代表恢复真实纹理。' : '只完成文件解析与尺寸读取。边界、壁厚、缺损识别和修复未执行；本地文件刷新后需重新导入。'}</p>
+        <p className="text-caption text-text-secondary">{serverInput ? `${serverInput.fileName} · 面数与尺寸待服务端分析` : `${model?.fileName} · ${model?.faceCount.toLocaleString()} 三角面`}</p><p className="text-caption text-warning">{production ? '创建后保存原始字节与校验值，并分析边界、拓扑和尺寸；AI方案及实际修复需人工确认。受支持GLB/OBJ资源包保留已有贴图，补片外观由邻域推断，不代表恢复真实纹理。' : '只完成文件解析与尺寸读取。边界、壁厚、缺损识别和修复未执行；本地文件刷新后需重新导入。'}</p>
       </section></div>
       {production?.progress && <section className={panelClass} aria-label="模型上传进度" aria-busy={production.busy}>
         <div className="flex flex-wrap items-center justify-between gap-sm"><h2 className="text-heading">{({

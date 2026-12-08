@@ -95,8 +95,14 @@ public class AssetCatalogService {
                         .toList();
         var preview =
                 candidates.stream()
-                        .filter(file -> "glb".equals(file.get("format_name")))
-                        .findFirst()
+                        .min(
+                                java.util.Comparator.comparingInt(
+                                        file ->
+                                                "preview".equals(file.get("file_role"))
+                                                        ? 0
+                                                        : ("glb".equals(file.get("format_name"))
+                                                                ? 1
+                                                                : 2)))
                         .orElse(candidates.isEmpty() ? null : candidates.getFirst());
         AssetCatalogSummary.PreviewFile model =
                 preview == null

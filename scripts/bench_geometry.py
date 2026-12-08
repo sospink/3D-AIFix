@@ -73,7 +73,7 @@ def generate_case(name, folder):
     target = folder / "synthetic-input.ply"
     if config["kind"] == "reject-bytes":
         with target.open("wb") as stream:
-            stream.truncate(100 * 1024 * 1024 + 1)
+            stream.truncate(200 * 1024 * 1024 + 1)
         metadata = {"synthetic": True, "parameters": config, "format": "ply",
                     "expectedError": config["reason"]}
     elif config["kind"] == "reject":

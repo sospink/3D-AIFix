@@ -21,6 +21,9 @@ def mesh_input_quality(mesh: Mesh):
     opposedWindingDuplicateFaceGroupCount counts unordered triangles represented
     in both directions, not all pair combinations (which can be quadratic).
     """
+    if len(mesh.faces) > 200_000:
+        from .dense_geometry import quality_stats
+        return quality_stats(mesh)
     faces = mesh.faces
     undirected = np.sort(faces, axis=1)
     _, triangle_groups = np.unique(undirected, axis=0, return_inverse=True)

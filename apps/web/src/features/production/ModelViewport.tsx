@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { MAX_LOCAL_PREVIEW_BYTES } from '../../domain/modelInputLimits';
 import { randomUuid } from '../../shared/runtime/browserCrypto';
 import { SpatialViewport3D, type ProjectedAnchor, type SpatialInteractionMode } from '../../components/SpatialViewport3D';
 import { bindServerModel, parseModelFile, releaseServerModel } from '../../three/localModels';
@@ -10,6 +11,8 @@ import type { DownloadCategory } from '../../domain/downloadPolicy';
 import { useDownloadAccess } from '../projects/DownloadPolicyProvider';
 
 interface Props {
+  regions?: { id: string; points: number[][]; color: string; active: boolean }[];
+  onPickBoundary?: (id: string) => void;
   file: ModelFile | null; patch?: ModelFile | null; viewportId: string;
   category: DownloadCategory; patchCategory?: DownloadCategory;
   referenceBounds?: { min: number[]; max: number[] }; boundary?: BoundaryLoop | null;
@@ -24,12 +27,13 @@ interface Props {
   interactionMode?: SpatialInteractionMode;
   measureMode?: boolean;
   onSelectRegion?: () => void;
+  onPickObservedPoint?: (point: [number, number, number]) => void;
   onQuaternion?: (value: [number, number, number, number]) => void;
   onAnchorProject?: (anchor: ProjectedAnchor) => void;
   onPreviewImage?: (dataUrl: string) => void;
 }
 /** Reuse the existing spatial lighting/camera while binding authorized server files. */
-export function ModelViewport({ file, patch, category, patchCategory, viewportId, referenceBounds, boundary, upAxis = 'Y', coordinateScale = 1, wireframe = false, patchOpacity = .8, patchOnly = false, showPatch = true, resetSignal, camera, cameraSource, homeCamera, presentation, emptyLabel, onCamera, interactionMode = 'orbit', measureMode = false, onSelectRegion, onQuaternion, onAnchorProject, onPreviewImage }: Props) {
+export function ModelViewport({ file, patch, category, patchCategory, viewportId, referenceBounds, boundary, regions, onPickBoundary, upAxis = 'Y', coordinateScale = 1, wireframe = false, patchOpacity = .8, patchOnly = false, showPatch = true, resetSignal, camera, cameraSource, homeCamera, presentation, emptyLabel, onCamera, interactionMode = 'orbit', measureMode = false, onSelectRegion, onPickObservedPoint, onQuaternion, onAnchorProject, onPreviewImage }: Props) {
   const access = useDownloadAccess();
   const blockedCategory = !access.allowed(category) ? category : patch && !access.allowed(patchCategory ?? category) ? patchCategory ?? category : null;
   const allowed = access.ready && !blockedCategory;
@@ -41,6 +45,7 @@ export function ModelViewport({ file, patch, category, patchCategory, viewportId
   const parsed = useRef<{ key: string; modelIds: string[] } | null>(null);
   const [rebind, setRebind] = useState(0);
   const boundsKey = JSON.stringify(referenceBounds), boundaryKey = boundary?.id ?? '';
+  const regionKey = JSON.stringify(regions?.map(({ id, color, active }) => [id, color, active]));
   const anchorPoint = useMemo<[number, number, number] | null>(() => {
     if (!boundary || !referenceBounds) return null;
     const dimensions = referenceBounds.max.map((value, index) => value - referenceBounds.min[index]);
@@ -62,7 +67,7 @@ export function ModelViewport({ file, patch, category, patchCategory, viewportId
       if (response.status === 401) window.dispatchEvent(new Event('aifix:session-expired'));
       if (!response.ok) throw new Error(response.status === 403 || response.status === 404 ? '当前账号无法读取此模型文件。' : '模型文件读取失败，请重新加载。');
       const declared = Number(response.headers.get('content-length') || 0);
-      if (declared > 100 * 1024 * 1024) throw new Error('模型超过浏览器预览上限，文件仍可按权限下载。');
+      if (declared > MAX_LOCAL_PREVIEW_BYTES) throw new Error('模型超过浏览器预览上限，文件仍可按权限下载。');
       const blob = await response.blob();
       const result = await parseModelFile(new File([blob], record.name || `model.${record.format.toLowerCase()}`));
       if (abort.signal.aborted) {
@@ -93,13 +98,15 @@ export function ModelViewport({ file, patch, category, patchCategory, viewportId
     });
     // A model key change swaps geometry in the same Three scene and keeps the camera.
     const next = `${current.key}-${randomUuid()}`;
-    bindServerModel(next, { modelId: current.modelIds[0], patchModelId: current.modelIds[1], referenceBounds, boundaryPoints: boundary?.points, upAxis, coordinateScale, neutralMaterial: presentation === 'object' });
+    bindServerModel(next, { modelId: current.modelIds[0], patchModelId: current.modelIds[1], referenceBounds, boundaryPoints: boundary?.points, regions, upAxis, coordinateScale, neutralMaterial: presentation === 'object' });
     setAssetKey(next);
-    return () => releaseServerModel(next, []);
-  }, [boundsKey, boundaryKey, rebind, upAxis, coordinateScale, presentation]);
+  }, [boundsKey, boundaryKey, regionKey, rebind, upAxis, coordinateScale, presentation]);
+  // Keep the displayed composition alive until React actually commits its replacement.
+  // A focus update can change both the measured rings and camera during the same frame.
+  useEffect(() => () => { if (assetKey) releaseServerModel(assetKey, []); }, [assetKey]);
   if (!file) return <div className="live-viewport"><div className="live-pending">{emptyLabel ?? '选择模型版本后在这里查看真实几何。'}</div></div>;
   if (!allowed) return <div className="live-viewport"><div className="live-error-state"><Notice tone="info">{access.reason(blockedCategory ?? category)}</Notice>{!!access.error && <button type="button" className="live-btn secondary" onClick={() => void access.reload()}>重新核对文件权限</button>}</div></div>;
   if (error) return <div className="live-viewport"><div className="live-error-state"><Notice>{error}</Notice><button className="live-btn secondary" onClick={() => setRetry(n => n + 1)}>重新加载模型</button></div></div>;
   if (!assetKey || loadedScope !== modelScope) return <div className="live-viewport"><Pending label="正在读取和准备三维模型" /></div>;
-  return <div className="live-viewport"><SpatialViewport3D assetId={assetKey} showPatch={showPatch} showBoundary={!!boundary} patchOpacity={patchOpacity} patchOnly={patchOnly} wireframe={wireframe} measureMode={measureMode} boundingBoxMeasurement anchorPoint={anchorPoint} selectedRegion={boundary ? 'R-01' : null} interactionMode={interactionMode} resetSignal={resetSignal} externalCameraPose={camera} homeCameraPose={homeCamera} presentation={presentation} cameraSyncSourceId={cameraSource} viewportId={viewportId} onCameraPoseChange={onCamera} onSelectRegion={onSelectRegion} onQuaternionChange={onQuaternion} onAnchorProject={onAnchorProject} onPreviewImage={onPreviewImage} /></div>;
+  return <div className="live-viewport"><SpatialViewport3D assetId={assetKey} showPatch={showPatch} showBoundary={!!boundary || !!regions?.length} patchOpacity={patchOpacity} patchOnly={patchOnly} wireframe={wireframe} measureMode={measureMode} boundingBoxMeasurement anchorPoint={anchorPoint} selectedRegion={boundary ? 'R-01' : null} interactionMode={interactionMode} resetSignal={resetSignal} externalCameraPose={camera} homeCameraPose={homeCamera} presentation={presentation} cameraSyncSourceId={cameraSource} viewportId={viewportId} onCameraPoseChange={onCamera} onSelectRegion={onSelectRegion} onPickBoundary={onPickBoundary} onPickObservedPoint={onPickObservedPoint} onQuaternionChange={onQuaternion} onAnchorProject={onAnchorProject} onPreviewImage={onPreviewImage} /></div>;
 }

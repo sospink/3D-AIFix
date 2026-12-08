@@ -10,6 +10,14 @@ public final class CandidateQuality {
     private CandidateQuality() {}
 
     public static void requireUsable(Map<String, Object> quality) {
+        if (MultiBoundaryPatch.STRATEGY.equals(quality.get("strategy"))) {
+            MultiBoundaryPatch.requireQuality(quality);
+            return;
+        }
+        if (TopologyCleanup.STRATEGY.equals(quality.get("strategy"))) {
+            TopologyCleanup.requireQuality(quality);
+            return;
+        }
         if ("local_symmetry_patch_v1".equals(quality.get("strategy"))) {
             var local = Values.object(quality.get("localPatchQuality"));
             var exported = Values.object(quality.get("exportRoundtrip"));

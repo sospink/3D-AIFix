@@ -117,8 +117,9 @@ def snapshot(root: Path, relative: str) -> StableFile | None:
         before = os.fstat(stream.fileno())
         if before.st_size == 0:
             return None  # exporter may have just created the destination
-        if before.st_size > MAX_BYTES:
-            raise UnsafeFile("文件超过100MiB平台上限，请在原厂软件分件导出。")
+        limit = 256 * 1024**2 if Path(relative).suffix.lower() in {".stl", ".glb"} else MAX_BYTES
+        if before.st_size > limit:
+            raise UnsafeFile(f"文件超过{limit // 1024**2}MiB平台上限，请在原厂软件分件导出。")
         sha = digest(stream)
         after = os.fstat(stream.fileno())
         if identity(before) != identity(after):

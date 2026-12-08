@@ -14,6 +14,7 @@ import { referenceVisionEnabled } from './referenceVision';
 
 export interface RepairContextBinding {
   bundle: RepairContextBundle | null; loading: boolean; error: string; busy: boolean; readOnly: boolean;
+  batchBoundaryIds?: string[];
   boundaries: BoundaryLoop[]; focused: 'REPAIR' | 'OBSERVED' | 'OPENING';
   draft: RepairContextDraft | null; onDraftChange: (draft: RepairContextDraft) => void;
   onFocus: (kind: 'REPAIR' | 'OBSERVED' | 'OPENING', boundaryId?: string) => void;
@@ -91,6 +92,14 @@ export function RepairContextPanel({ binding: b }: { binding: RepairContextBindi
               const role = b.focused === 'OPENING' ? 'OPENING' : 'REPAIR';
               setSelections(previous => [...previous, { boundaryLoopId: id, role, note: '' }]); setEditingBoundary(id); setSaved(''); b.onFocus(b.focused, id);
             }} className={`${field} flex-1`} disabled={!b.boundaries.length || selections.length >= 20} /></div>}
+            {b.batchBoundaryIds && b.focused === 'REPAIR' && <div className="flex flex-col gap-1.5">
+              <p className={small}>实算边界组：{b.batchBoundaryIds.join('、')}。将缺损标为待修复，保留的开口标为保留开口，然后保存。</p>
+              {!disabled && <button type="button" className={button} disabled={b.batchBoundaryIds.every(id => selections.some(item => item.boundaryLoopId === id))} onClick={() => {
+                const ids = b.batchBoundaryIds!.filter(id => !selections.some(item => item.boundaryLoopId === id));
+                setSaved(''); setSelections(previous => [...previous, ...ids.filter(id => !previous.some(item => item.boundaryLoopId === id)).map(id => ({ boundaryLoopId: id, role: 'REPAIR' as const, note: '' }))]);
+                setEditingBoundary(ids[0]); b.onFocus('REPAIR', ids[0]);
+              }}>将未标记边界设为待修复</button>}
+            </div>}
             {current && <div className="flex flex-col gap-1.5 border-t border-[#30363B] pt-2"><label className={small}>区域名称<input value={current.name ?? ''} disabled={disabled} maxLength={80} onChange={event => edit({ name: event.target.value })} className={`${field} mt-1`} placeholder="人工命名，例如侧壁缺口" /></label><label className={small}>人工说明<textarea rows={2} value={current.note} disabled={disabled} maxLength={1000} onChange={event => edit({ note: event.target.value })} className={`${field} mt-1`} placeholder="说明该区域用途、修复依据或为什么必须保持开口。" /></label>
               {!disabled && <button type="button" onClick={() => { setSelections(previous => previous.filter(item => item.boundaryLoopId !== editingBoundary)); setEditingBoundary(''); }} className="text-[11px] text-error self-start">移除此标记</button>}</div>}
             {!selections.some(item => item.role === (b.focused === 'REPAIR' ? 'REPAIR' : 'OPENING')) && <p className={small}>尚无{b.focused === 'REPAIR' ? '待修复' : '保留开口'}标记。</p>}

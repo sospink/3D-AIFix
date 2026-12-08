@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MAX_LOCAL_PREVIEW_BYTES } from '../domain/modelInputLimits';
 import { randomUuid } from '../shared/runtime/browserCrypto';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
@@ -16,18 +17,18 @@ interface ServerComposition {
   patchModelId?: string;
   referenceBounds?: { min: number[]; max: number[] };
   boundaryPoints?: number[][];
+  regions?: { id: string; points: number[][]; color: string; active: boolean }[];
   upAxis?: 'Y' | 'Z';
   coordinateScale?: number;
   neutralMaterial?: boolean;
 }
 const serverModels = new Map<string, ServerComposition>();
-const MAX_FILE_BYTES = 100 * 1024 * 1024;
 const MAX_TRIANGLES = 1_000_000;
 
 export function validateModelFile(file: Pick<File, 'name' | 'size'>) {
   if (!/\.(glb|obj|stl|ply)$/i.test(file.name)) throw new Error('请选择 GLB、OBJ、STL 或 PLY 网格主模型。');
   if (!file.size) throw new Error('模型文件为空。');
-  if (file.size > MAX_FILE_BYTES) throw new Error('当前本地预览上限为 100MB，请先生成轻量版本。');
+  if (file.size > MAX_LOCAL_PREVIEW_BYTES) throw new Error('当前本地预览上限为 100 MiB，请先生成轻量版本。');
 }
 
 export async function parseModelFile(file: File): Promise<Metadata> {
@@ -160,8 +161,7 @@ function buildServerModel(composition: ServerComposition): BuiltRepairModel | nu
   root.updateMatrixWorld(true);
   observedGroup.traverse(child => {
     if (!(child instanceof THREE.Mesh)) return;
-    const wire = new THREE.LineSegments(new THREE.WireframeGeometry(child.geometry),
-      new THREE.LineBasicMaterial({ color: '#BBC0C5', transparent: true, opacity: .28 }));
+    const wire = wireOverlay(child.geometry, .28);
     wire.applyMatrix4(child.matrixWorld);
     wireframeGroup.add(wire);
   });
@@ -171,11 +171,15 @@ function buildServerModel(composition: ServerComposition): BuiltRepairModel | nu
   const maxSize = Math.max(size.x, size.y, size.z);
   const points = composition.boundaryPoints;
   const interactables: THREE.Object3D[] = [];
-  if (points && points.length > 2 && points.length <= 10000) {
-    const curve = new THREE.CatmullRomCurve3(points.map(point => new THREE.Vector3(...point as [number, number, number])), true, 'centripetal');
-    const material = new THREE.MeshStandardMaterial({ color: '#F28F85', emissive: '#F28F85', emissiveIntensity: .25, roughness: .6 });
-    const loop = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.min(points.length * 2, 2000), maxSize * .0015, 5, true), material);
-    loop.userData.regionId = 'R-01'; boundaryGroup.add(loop); boundaryMaterials.push(material); interactables.push(loop);
+  const regions = composition.regions ?? (points ? [{ id: '', points, color: '#F28F85', active: true }] : []);
+  for (const region of regions) {
+    if (region.points.length <= 2 || region.points.length > 10000) continue;
+    const curve = new THREE.CatmullRomCurve3(region.points.map(point => new THREE.Vector3(...point as [number, number, number])), true, 'centripetal');
+    const material = new THREE.MeshStandardMaterial({ color: region.color, emissive: region.color, emissiveIntensity: region.active ? .7 : .22, roughness: .6 });
+    const loop = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.min(region.points.length * 2, 2000), maxSize * (region.active ? .003 : .002), 5, true), material);
+    loop.userData.regionId = 'R-01'; loop.userData.boundaryId = region.id;
+    boundaryGroup.add(loop); interactables.push(loop);
+    if (!region.id) boundaryMaterials.push(material);
   }
   const scale = 4 / maxSize;
   root.scale.setScalar(scale);
@@ -229,8 +233,7 @@ export function buildLocalModel(assetId: string): BuiltRepairModel | null {
   observedGroup.updateMatrixWorld(true);
   observedGroup.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return;
-    const wire = new THREE.LineSegments(new THREE.WireframeGeometry(child.geometry),
-      new THREE.LineBasicMaterial({ color: '#BBC0C5', transparent: true, opacity: 0.3 }));
+    const wire = wireOverlay(child.geometry, .3);
     wire.applyMatrix4(child.matrixWorld);
     wireframeGroup.add(wire);
   });
@@ -247,4 +250,13 @@ export function buildLocalModel(assetId: string): BuiltRepairModel | null {
         (Array.isArray(material) ? material : material ? [material] : []).forEach((m) => m.dispose());
       });
     } };
+}
+
+/** Let the renderer generate line indices for dense models; CPU edge hashing duplicates large coordinate arrays. */
+function wireOverlay(geometry: THREE.BufferGeometry, opacity: number) {
+  const parameters = { color: '#BBC0C5', transparent: true, opacity, depthWrite: false };
+  if ((geometry.index?.count ?? geometry.getAttribute('position').count) > 600_000) {
+    return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ ...parameters, wireframe: true }));
+  }
+  return new THREE.LineSegments(new THREE.WireframeGeometry(geometry), new THREE.LineBasicMaterial(parameters));
 }

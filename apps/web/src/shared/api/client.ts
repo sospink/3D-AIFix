@@ -1,3 +1,4 @@
+import { MAX_LOCAL_PREVIEW_BYTES } from '../../domain/modelInputLimits';
 /** Same-origin API access. Authentication stays in the HttpOnly server session. */
 const BASE = import.meta.env?.VITE_API_BASE_URL ?? '/api/v1';
 export class ApiClientError extends Error {
@@ -49,7 +50,7 @@ export async function apiModelFile(id: string, signal: AbortSignal): Promise<Blo
     if (response.status === 401) window.dispatchEvent(new Event('aifix:session-expired'));
     throw new ApiClientError(response.status, 'MODEL_READ_FAILED', '模型读取失败，请确认当前项目的候选文件权限。');
   }
-  const limit = 100 * 1024 * 1024;
+  const limit = MAX_LOCAL_PREVIEW_BYTES;
   if (Number(response.headers.get('content-length')) > limit) throw new Error('模型超过100MB预览上限，请下载归档包查看。');
   const blob = await response.blob();
   if (!blob.size || blob.size > limit) throw new Error('模型为空或超过100MB预览上限。');

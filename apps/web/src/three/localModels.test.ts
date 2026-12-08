@@ -28,7 +28,7 @@ test('real OBJ geometry determines bounds and face count; unknown assets never b
 test('empty, unsupported, oversized and malformed models are rejected', async () => {
   assert.throws(() => validateModelFile({ name: 'empty.obj', size: 0 }), /为空/);
   assert.throws(() => validateModelFile({ name: 'not-a-model.txt', size: 20 }), /GLB/);
-  assert.throws(() => validateModelFile({ name: 'huge.obj', size: 101 * 1024 * 1024 }), /100MB/);
+  assert.throws(() => validateModelFile({ name: 'huge.obj', size: 101 * 1024 * 1024 }), /100 MiB/);
   await assert.rejects(parseModelFile(new File(['# no mesh'], 'bad.obj')), /没有可显示/);
 });
 test('ASCII STL and self-contained GLB read real geometry', async () => {

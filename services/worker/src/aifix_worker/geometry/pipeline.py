@@ -19,13 +19,18 @@ from .appearance_repair import transfer_appearance
 from .obj_bundle import load_obj_bundle
 from .preprocessing import preprocess
 from .patch_quality import local_patch_quality
+from . import multi_boundary, topology_cleanup
+from .binary_stl import binary_face_count, decode_binary_stl
 
-MAX_INPUT_BYTES = 100 * 1024 * 1024
+from ..model_limits import MAX_CANDIDATE_FACES, MAX_DENSE_VERTICES, MAX_GENERATED_BYTES, source_byte_limit
 MAX_FACES = 500_000
+MAX_GLB_FACES = 5_000_000
+MAX_BINARY_STL_FACES = 5_000_000
 MAX_VERTICES = 1_000_000
-ALGORITHM_VERSION = "reform-cpu-geometry-1.6.1"
+ALGORITHM_VERSION = "reform-cpu-geometry-1.9"
 STRATEGIES = ("planar_patch_v1", "cylindrical_patch_v1", "mirror_patch_v1",
-              "radial_shell_patch_v1", "freeform_patch_v1", "local_symmetry_patch_v1")
+              "radial_shell_patch_v1", "freeform_patch_v1", "local_symmetry_patch_v1",
+              topology_cleanup.METHOD, multi_boundary.METHOD)
 
 
 @dataclass
@@ -34,7 +39,7 @@ class Output:
     files: dict[str, Path]
 
 
-def _validate_glb(raw):
+def _validate_glb(raw, face_limit=MAX_GLB_FACES):
     if len(raw) < 20 or struct.unpack_from("<III", raw)[:2] != (0x46546C67, 2):
         raise ValueError("INVALID_GLB")
     if struct.unpack_from("<I", raw, 8)[0] != len(raw):
@@ -47,7 +52,8 @@ def _validate_glb(raw):
         raise ValueError("COMPRESSED_OR_REQUIRED_GLB_EXTENSION_UNSUPPORTED")
     for accessor in document.get("accessors", []):
         count = accessor.get("count", 0)
-        if not isinstance(count, int) or count < 0 or count > MAX_FACES * 3:
+        limit = face_limit * 3 if accessor.get("type") == "SCALAR" else MAX_DENSE_VERTICES
+        if not isinstance(count, int) or count < 0 or count > limit:
             raise ValueError("GLB_ACCESSOR_COMPLEXITY_LIMIT")
     for view in document.get("bufferViews", []):
         length, offset = view.get("byteLength", 0), view.get("byteOffset", 0)
@@ -86,7 +92,7 @@ def _validate_glb(raw):
                 raise ValueError("INVALID_GLB_SCENE_TREE")
             parents.add(child)
         adjacency[index] = children
-    if (expanded_faces if nodes else sum(mesh_sizes)) > MAX_FACES:
+    if (expanded_faces if nodes else sum(mesh_sizes)) > face_limit:
         raise ValueError("GLB_EXPANDED_SCENE_COMPLEXITY_LIMIT")
     # The glTF node graph is a forest. Reject cycles before the loader traverses it.
     remaining = set(range(len(nodes)))
@@ -102,18 +108,13 @@ def _validate_glb(raw):
     for item in document.get("buffers", []) + document.get("images", []):
         if "uri" in item and not item["uri"].startswith("data:"):
             raise ValueError("EXTERNAL_GLB_RESOURCE_FORBIDDEN")
+    return expanded_faces if nodes else sum(mesh_sizes)
 
 
 def _preflight_stl(raw):
-    if len(raw) >= 84:
-        count = struct.unpack_from("<I", raw, 80)[0]
-        expected = 84 + count * 50
-        if expected == len(raw) or not raw.lstrip().lower().startswith(b"solid"):
-            if count > MAX_FACES:
-                raise ValueError("MODEL_COMPLEXITY_LIMIT")
-            if expected != len(raw):
-                raise ValueError("INVALID_BINARY_STL_LENGTH")
-            return
+    count = binary_face_count(raw, MAX_BINARY_STL_FACES)
+    if count is not None:
+        return count
     faces = vertices = 0
     for line in io.BytesIO(raw):
         keyword = line.split(maxsplit=1)[:1]
@@ -123,16 +124,15 @@ def _preflight_stl(raw):
             raise ValueError("MODEL_COMPLEXITY_LIMIT")
 
 
-def load_mesh(raw: bytes, input_format: str, units: str, up_axis: str):
+def load_mesh(raw: bytes, input_format: str, units: str, up_axis: str, *, candidate=False):
     fmt = input_format.lower().removeprefix(".")
     if fmt not in ("obj", "stl", "glb", "ply", "zip") or units not in ("mm", "cm", "m") or up_axis not in ("Y", "Z"):
         raise ValueError("UNSUPPORTED_FORMAT_OR_COORDINATES")
-    if not raw or len(raw) > MAX_INPUT_BYTES:
+    if not raw or len(raw) > (MAX_GENERATED_BYTES if candidate else source_byte_limit(fmt)):
         raise ValueError("EMPTY_OR_OVERSIZED_MODEL")
-    if fmt == "glb":
-        _validate_glb(raw)
-    if fmt == "stl":
-        _preflight_stl(raw)
+    glb_limit = MAX_CANDIDATE_FACES if candidate else MAX_GLB_FACES
+    dense_glb = fmt == "glb" and _validate_glb(raw, glb_limit) > 1_000_000
+    binary_stl_count = _preflight_stl(raw) if fmt == "stl" else None
     if fmt == "obj":
         text = raw.decode("utf-8-sig")
         vertices = triangles = 0
@@ -159,10 +159,15 @@ def load_mesh(raw: bytes, input_format: str, units: str, up_axis: str):
         raw_for_parser = raw
     format_metadata = {}
     appearance = None
-    textured = (load_textured_glb(raw) if fmt == "glb"
+    from .gltf_scene import load_glb_appearance
+    textured = (load_glb_appearance(raw, geometry_supported=True) if dense_glb
+                else load_textured_glb(raw) if fmt == "glb"
                 else load_obj_bundle(raw) if fmt == "zip" else None)
     if textured is not None:
         vertices, faces, appearance = textured
+    elif binary_stl_count is not None:
+        vertices, faces = decode_binary_stl(raw, binary_stl_count, MAX_DENSE_VERTICES)
+        format_metadata["stlEncoding"] = "binary"
     elif fmt == "ply":
         vertices, faces, format_metadata = load_ply(raw, MAX_VERTICES, MAX_FACES)
     else:
@@ -178,12 +183,14 @@ def load_mesh(raw: bytes, input_format: str, units: str, up_axis: str):
     # All format adapters enter the same float64 geometry pipeline. In particular,
     # glTF's float32 storage must not make fitting/refinement run in float32.
     vertices = np.asarray(vertices, dtype=np.float64)
-    faces = np.asarray(faces, dtype=np.int64)
+    faces = np.asarray(faces)
     if vertices.ndim != 2 or vertices.shape[1] != 3 or faces.ndim != 2 or faces.shape[1] != 3:
         raise ValueError("TRIANGLE_MESH_REQUIRED")
     if not len(faces) or not len(vertices):
         raise ValueError("EMPTY_MODEL")
-    if len(faces) > MAX_FACES or len(vertices) > MAX_VERTICES:
+    face_limit = MAX_BINARY_STL_FACES if binary_stl_count is not None else glb_limit if fmt == "glb" else MAX_FACES
+    vertex_limit = MAX_DENSE_VERTICES if fmt == "glb" or binary_stl_count is not None else MAX_VERTICES
+    if len(faces) > face_limit or len(vertices) > vertex_limit:
         raise ValueError("MODEL_COMPLEXITY_LIMIT")
     if not np.all(np.isfinite(vertices)) or np.any(faces < 0) or np.any(faces >= len(vertices)):
         raise ValueError("INVALID_VERTEX_OR_INDEX")
@@ -198,12 +205,19 @@ def load_mesh(raw: bytes, input_format: str, units: str, up_axis: str):
         raise ValueError("MODEL_DIMENSIONS_LIMIT_CHECK_UNITS")
     # STL and UV seams commonly repeat exact positions; weld exact duplicates only.
     # Original uploaded bytes remain immutable and independently hashable.
-    _, first, inverse = np.unique(vertices, axis=0, return_index=True, return_inverse=True)
-    order = np.argsort(first)
-    remap = np.empty(len(order), dtype=np.int64)
-    remap[order] = np.arange(len(order))
-    count_before = len(vertices)
-    mesh = Mesh(vertices[first[order]], remap[inverse][faces], appearance)
+    if binary_stl_count is not None:
+        count_before = binary_stl_count * 3
+        mesh = Mesh(vertices, faces)
+    else:
+        _, first, inverse = np.unique(vertices, axis=0, return_index=True, return_inverse=True)
+        order = np.argsort(first)
+        remap = np.empty(len(order), dtype=np.int64)
+        remap[order] = np.arange(len(order))
+        count_before = len(vertices)
+        if len(order) == len(vertices):
+            mesh = Mesh(vertices, faces, appearance)
+        else:
+            mesh = Mesh(vertices[first[order]], remap[inverse][faces], appearance)
     metadata = {
         "format": fmt, "sha256": hashlib.sha256(raw).hexdigest(),
         "units": source_units, "upAxis": source_axis, "scaleToMm": factor,
@@ -215,6 +229,10 @@ def load_mesh(raw: bytes, input_format: str, units: str, up_axis: str):
         **format_metadata,
     }
     return mesh, metadata
+
+
+def load_candidate_mesh(raw, fmt, units, up_axis):
+    return load_mesh(raw, fmt, units, up_axis, candidate=True)
 
 
 def _topology_summary(mesh: Mesh):
@@ -234,6 +252,7 @@ def analyze(mesh: Mesh, asset_version_id: str, source: dict | None = None):
     lower, upper = mesh.vertices.min(axis=0), mesh.vertices.max(axis=0)
     stats = _topology_summary(mesh)
     input_quality = mesh_input_quality(mesh)
+    multi = multi_boundary.prepare(mesh, stats, input_quality, _topology_summary)
     warnings, loops = [], []
     if stats["nonManifoldEdgeCount"]:
         warnings.append("NON_MANIFOLD_MESH_REQUIRES_MANUAL_REVIEW")
@@ -242,11 +261,18 @@ def analyze(mesh: Mesh, asset_version_id: str, source: dict | None = None):
     if not stats["consistentWinding"]:
         warnings.append("INCONSISTENT_WINDING_REQUIRES_MANUAL_REVIEW")
     try:
-        boundaries = boundary_loops(mesh)
+        boundaries = (multi[1] if multi else boundary_loops(mesh)) if 0 < stats["boundaryEdgeCount"] <= 20_000 or multi else []
+        if stats["boundaryEdgeCount"] > 20_000:
+            warnings.append("BOUNDARY_VISUALIZATION_LIMIT")
         if sum(len(loop) for loop in boundaries) > 20_000:
             warnings.append("BOUNDARY_VISUALIZATION_LIMIT")
         else:
+            from .recognition_evidence import measure_boundaries
+            recognition = measure_boundaries(multi[0] if multi else mesh, boundaries, upper-lower)
             for index, loop in enumerate(boundaries):
+                if len(loop) < 3:
+                    warnings.append("DEGENERATE_BOUNDARY_REQUIRES_MANUAL_REVIEW")
+                    continue
                 points = mesh.vertices[loop]
                 center = points.mean(axis=0)
                 _, _, vh = np.linalg.svd(points - center, full_matrices=False)
@@ -257,7 +283,8 @@ def analyze(mesh: Mesh, asset_version_id: str, source: dict | None = None):
                     "perimeterMm": float(np.linalg.norm(points - np.roll(points, -1, axis=0),
                                                        axis=1).sum()),
                     "edgeCount": len(loop), "planarityResidualMm": float(residual),
-                    "methodEligibility": boundary_method_eligibility(mesh, loop),
+                    "recognitionEvidence": recognition[index],
+                    "methodEligibility": {} if len(mesh.faces) > MAX_FACES else boundary_method_eligibility(multi[0] if multi else mesh, loop),
                     "sampling": boundary_sampling(points),
                 })
     except ValueError:
@@ -314,9 +341,9 @@ def analyze(mesh: Mesh, asset_version_id: str, source: dict | None = None):
                     "eligible": False, "reasonCode": "INPUT_TOPOLOGY_BLOCKED",
                     "automaticRepairBlockers": blockers,
                 })
-    repairable = bool(loops) and not blockers
+    repairable = bool(loops) and not blockers and len(mesh.faces) <= MAX_FACES
     radial = None
-    if repairable and len(loops) == 2:
+    if repairable and len(loops) == 2 and len(mesh.faces) <= MAX_FACES:
         try:
             from .radial import radial_eligibility
             radial = radial_eligibility(mesh)
@@ -325,20 +352,32 @@ def analyze(mesh: Mesh, asset_version_id: str, source: dict | None = None):
                       "requiresHumanConfirmation": True}
         for loop in loops:
             loop["methodEligibility"]["radial_shell_patch_v1"] = radial
+    cleanup = topology_cleanup.eligibility(mesh, stats, input_quality, _topology_summary)
+    multi_fit = {"eligible": multi is not None, "requiresHumanConfirmation": True,
+                 "boundaryLoopIds": [row["id"] for row in loops] if multi else []}
+    if multi:
+        multi_fit.update(removedDegenerateFaceCount=int(multi[2].sum()),
+                         scope="ALL_EXPLICITLY_SELECTED_RESEARCH_PATCHES")
+        for row in loops:
+            row["methodEligibility"][multi_boundary.METHOD] = multi_fit.copy()
+    from .parameter_candidates import attach
+    attach(mesh, loops, repairable, cleanup)
     return {
         "kind": "MESH_ANALYSIS", "schemaVersion": 1, "assetVersionId": asset_version_id,
         "units": "mm", "upAxis": "Y",
         "bounds": {"min": lower.tolist(), "max": upper.tolist(),
                    "center": ((lower + upper) / 2).tolist(), "dimensions": (upper - lower).tolist()},
-        **stats, "boundaryLoops": loops, "repairable": repairable,
+        **stats, "boundaryLoops": loops, "repairable": repairable or cleanup["eligible"] or bool(multi),
+        "topologyCleanup": cleanup, "multiBoundaryPatch": multi_fit,
         "inputQuality": input_quality, "diagnostics": diagnostics,
         "automaticRepairBlockers": blockers,
         "supportedStrategies": sorted({
             method for loop in loops for method, eligibility in loop["methodEligibility"].items()
             if repairable and eligibility["eligible"]
-        }),
+        } | ({topology_cleanup.METHOD} if cleanup["eligible"] else set())
+          | ({multi_boundary.METHOD} if multi else set())),
         "conditionalStrategies": (
-            (["mirror_patch_v1"] if repairable and len(loops) == 1 else []) +
+            (["mirror_patch_v1"] if repairable and len(loops) == 1 and len(mesh.faces) <= MAX_FACES else []) +
             (["local_symmetry_patch_v1"] if repairable
              and len(mesh.faces) <= 500_000 and len(mesh.vertices) <= 250_000
              and any(6 <= len(item["vertexIndices"]) <= 1500 for item in loops)
@@ -352,7 +391,8 @@ def analyze(mesh: Mesh, asset_version_id: str, source: dict | None = None):
 
 
 def analyze_file(raw: bytes, payload: dict, output_dir: Path) -> Output:
-    mesh, source = load_mesh(raw, payload["inputFormat"], payload["units"], payload["upAxis"])
+    mesh, source = load_mesh(raw, payload["inputFormat"], payload["units"], payload["upAxis"],
+                             candidate=payload.get("generatedInput") is True)
     preparation = None
     if payload.get("preprocessing") is not None:
         mesh, preparation = preprocess(mesh, payload["preprocessing"])
@@ -361,25 +401,44 @@ def analyze_file(raw: bytes, payload: dict, output_dir: Path) -> Output:
     if preparation is not None:
         analysis["preprocessing"] = preparation
     canonical, preview, report = (output_dir / name for name in (
-        "canonical.glb" if mesh.appearance else "canonical.obj", "preview.glb", "analysis.json"))
-    if mesh.appearance:
-        mesh.write_glb(canonical)
+        "canonical.glb" if mesh.appearance or len(mesh.faces) > MAX_FACES else "canonical.obj",
+        "preview.glb", "analysis.json"))
+    if canonical.suffix == ".glb":
+        mesh.write_glb(canonical, geometry_only=mesh.appearance is None)
     else:
         mesh.write_obj(canonical)
-    mesh.write_glb(preview)
+    from .preview_lod import add_preview, LOD_THRESHOLD
+    if len(mesh.faces) <= LOD_THRESHOLD:
+        mesh.write_glb(preview)
     report.write_text(json.dumps(analysis, ensure_ascii=False, indent=2))
     return Output({"kind": "MESH_ANALYSIS", "assetVersionId": payload["assetVersionId"],
-                   "analysis": analysis}, {"canonical": canonical, "preview": preview, "report": report})
+                   "analysis": analysis}, add_preview({"canonical": canonical, "preview": preview, "report": report}, "canonical", len(mesh.faces)))
 
 
 def repair_file(raw: bytes, payload: dict, output_dir: Path) -> Output:
     start = time.monotonic()
     if payload.get("assumptionsConfirmed") is not True:
         raise ValueError("APPROVED_PLAN_REQUIRED")
-    mesh, source = load_mesh(raw, payload["inputFormat"], payload["units"], payload["upAxis"])
+    mesh, source = load_mesh(raw, payload["inputFormat"], payload["units"], payload["upAxis"],
+                             candidate=payload.get("generatedInput") is True)
     before = analyze(mesh, payload["assetVersionId"], source)
+    from .parameter_candidates import verify_measured_prior
+    verify_measured_prior(before, payload)
     validate_repair_selection(payload, before)
-    if not before["repairable"]:
+    if payload.get("strategy") == multi_boundary.METHOD:
+        from .preview_lod import add_preview
+        quality, files = multi_boundary.execute(mesh, before, payload, output_dir, _topology_summary, load_candidate_mesh, ALGORITHM_VERSION)
+        files = add_preview(files, "candidate", quality["after"]["faceCount"])
+        return Output({"kind": "MESH_REPAIR", "assetVersionId": payload["assetVersionId"], "quality": quality}, files)
+
+    if payload.get("strategy") == topology_cleanup.METHOD:
+        quality, files = topology_cleanup.execute(mesh, before, payload, output_dir, _topology_summary,
+                                                 load_candidate_mesh, ALGORITHM_VERSION)
+        from .preview_lod import add_preview
+        files = add_preview(files, "candidate", quality["after"]["faceCount"])
+        return Output({"kind": "MESH_REPAIR", "assetVersionId": payload["assetVersionId"],
+                       "quality": quality}, files)
+    if not before["repairable"] or before["automaticRepairBlockers"]:
         raise ValueError("MESH_NOT_SUITABLE_FOR_AUTOMATIC_REPAIR")
     params = payload.get("parameters") or {}
     strategy = payload["strategy"]

@@ -125,6 +125,8 @@ public class WorkingVersionService {
         assets.updateCurrentSource(versionId, units, axis, now, assetId);
         plans.invalidateAssetPlans(assetId);
         var payload = queries.inputPayload(versionId);
+        if ("CANDIDATE".equals(kind) || "CANONICAL".equals(kind))
+            payload.put("generatedInput", true);
         payload.put("workingOperation", request.operation());
         payload.put("derivedFromVersionId", request.sourceVersionId());
         if (request.preprocessing() != null)
@@ -163,10 +165,10 @@ public class WorkingVersionService {
                                                 .contains(file.get("format_name")))
                         .toList();
         if (available.isEmpty()) throw Values.conflict("所选版本没有可处理的模型文件");
-        if (kind.equals("CANONICAL")) {
+        if (kind.equals("CANONICAL") || kind.equals("CANDIDATE")) {
             var canonical =
                     available.stream()
-                            .filter(file -> "canonical".equals(file.get("file_role")))
+                            .filter(file -> kind.equalsIgnoreCase(file.get("file_role").toString()))
                             .findFirst();
             if (canonical.isPresent()) return canonical.get();
         }

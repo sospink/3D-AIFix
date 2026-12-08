@@ -8,11 +8,13 @@ import { ModelViewport } from '../production/ModelViewport';
 import { StudioPage, ActualQualityEvidence, type StudioBackendBinding, type StudioSessionState } from './StudioPage';
 import { ComparePage, type CompareBackendBinding } from '../review/ComparePage';
 import { AnalysisPage } from '../analysis/AnalysisPage';
-import { automaticRepairBlocked } from '../analysis/analysisDiagnostics';
+import { automaticRepairBlocked, measuredBatch, geometryPreservationPassed, supportsTopologyCleanup } from '../analysis/analysisDiagnostics';
+import { useGuidedRepair } from './useGuidedRepair';
+import { focusRepairLoops } from '../../three/repairFocus';
 import type { Asset, RepairRun, ScreenId } from '../../types';
 import type { CameraPose } from '../../three/viewportMath';
 import { DEFAULT_STUDIO_CAMERA, isCompactViewportHeight } from '../../three/viewportMath';
-import { validateModelFile } from '../../three/localModels';
+import { validateMeshUpload } from '../../domain/modelInputLimits';
 import type { SpatialInteractionMode } from '../../components/SpatialViewport3D';
 import type { ContextSelection, ReferenceInput, RepairContextBundle, RepairContextDraft } from './contextTypes';
 import type { RepairContextBinding } from './RepairContextPanel';
@@ -31,7 +33,7 @@ import { AssetVersionFilesDialog } from './AssetVersionFilesDialog';
 import { WorkingVersionDialog } from './WorkingVersionDialog';
 import type { WorkingVersionOperation } from './workingVersionTypes';
 import { inspectPackageInput } from '../import/packageInput';
-import { radialBoundaryPair, radialPairIsSaved, savedRepairGoalMatches } from '../../domain/repairTargets';
+import { batchBoundaryIds, sameBoundarySet, savedBatchTargets, radialBoundaryPair, radialPairIsSaved, savedRepairGoalMatches } from '../../domain/repairTargets';
 import { displayedFreeformDraft, freeformDraft, freeformParameters, type FreeformDraft } from '../../domain/freeformParameters';
 import { randomUuid } from '../../shared/runtime/browserCrypto';
 import { repairFeedbackApi } from './repairFeedbackApi';
@@ -75,6 +77,9 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
   const [interactionMode, setInteractionMode] = useState<SpatialInteractionMode>('orbit');
   const [camera, setCamera] = useState<CameraPose>(DEFAULT_STUDIO_CAMERA), [cameraSource, setCameraSource] = useState(''), [compare, setCompare] = useState(false), [analysisOpen, setAnalysisOpen] = useState(initialAnalysisOpen);
   const [confirmed, setConfirmed] = useState(false), [symmetryConfirmed, setSymmetryConfirmed] = useState(false), [normal, setNormal] = useState('X+'), [offset, setOffset] = useState('0');
+  const [donorPoint, setDonorPoint] = useState<[number, number, number] | null>(null);
+  const [pickingDonor, setPickingDonor] = useState(false);
+  const [donorRadius, setDonorRadius] = useState('1');
   const [reviewNote, setReviewNote] = useState(''), [decision, setDecision] = useState<'ADOPT' | 'REJECT' | null>(null), [filesOpen, setFilesOpen] = useState(false), [rename, setRename] = useState(false), [reportOpen, setReportOpen] = useState(false);
   const [newSource, setNewSource] = useState(false), [removeAsset, setRemoveAsset] = useState(false);
   const [actionBusy, setActionBusy] = useState(false), [actionError, setActionError] = useState(''), [lastJob, setLastJob] = useState<Job | null>(null);
@@ -120,9 +125,10 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
   const draft = plan.data?.draft ?? null;
   const [freeformOverride, setFreeformOverride] = useState<{ planId: string; values: FreeformDraft } | null>(null);
   const freeformValues = freeformOverride?.planId === planId ? freeformOverride.values : freeformDraft(draft?.parameters);
+  const autoPlane = draft?.parameters?.symmetryPlane as {source?:string; normal?:number[]; offsetMm?:number} | undefined;
+  const measuredPlane = autoPlane?.source === 'measured_candidate' && !!plan.data?.autoRecognition;
   const feedbackRequest = useRef<{ key: string; id: string } | null>(null);
   const feedbackSubmitting = useRef(false);
-  const planningGoal = goal.trim() + (selectedBoundary ? GOAL_BOUNDARY_MARKER + selectedBoundary : '');
   const reviewCandidate = selectedVersion?.kind === 'CANDIDATE' ? selectedVersion : candidate;
   const initialCompareApplied = useRef(false);
   const reviewInput = reviewCandidate ? versions.find(version => version.id === reviewCandidate.sourceVersionId) : canonical ?? source;
@@ -145,11 +151,22 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
   const contextDirty = contextDraftDirty(contextBundle, contextDraft);
   const dirtySnapshot = useRef(false); dirtySnapshot.current = contextDirty || templateEditorDirty || visionNoteDirty || workingVersionDirty;
   useEffect(() => registerLeaveGuard?.(() => !dirtySnapshot.current || window.confirm('存在未保存编辑。草稿暂存在当前浏览器标签页，是否离开？')), [registerLeaveGuard]);
-  const goalMatches = savedRepairGoalMatches(plan.data?.goal, goal, planningGoal, selectedBoundary,
-    draft?.parameters, analysis?.boundaryLoops.length === 1 ? analysis.boundaryLoops[0].id : undefined);
-  const planStale = !!draft && (localPlanInvalidated || !sameTemplateAttribution(appliedTemplate, plan.data?.templateSnapshot) || plan.data?.assetVersionId !== canonical?.id || !goalMatches || plan.data?.status === 'STALE' || contextDirty || plan.data?.contextRevision !== undefined && plan.data.contextRevision !== context.data?.revision);
   const selectedSavedRole = context.data?.selectionContext.selections.find(item => item.boundaryLoopId === selectedBoundary)?.role;
-  const qualityFailed = reviewQuality?.checksPassed === false || reviewQuality?.checks?.some(check => check.status === 'FAIL') || reviewQuality?.observedFacesPreserved === false;
+  const meshScope = supportsTopologyCleanup(analysis) && !selectedBoundary && context.data?.selectionContext.selections.length === 0;
+  const batch = measuredBatch(analysis);
+  const saved = context.data?.selectionContext.selections ?? [];
+  const repairTargets = savedBatchTargets(batch, saved);
+  const batchSaved = !!repairTargets;
+  const targetLabel = repairTargets ? repairTargets.join('、') : selectedBoundary;
+  const planningGoal = goal.trim() + (targetLabel ? GOAL_BOUNDARY_MARKER + targetLabel : '');
+  const goalMatches = savedRepairGoalMatches(plan.data?.goal, goal, planningGoal, selectedBoundary,
+    draft?.parameters, analysis?.boundaryLoops.length === 1 ? analysis.boundaryLoops[0].id : undefined, repairTargets ?? undefined);
+  const planStale = !!draft && (localPlanInvalidated || !sameTemplateAttribution(appliedTemplate, plan.data?.templateSnapshot) || plan.data?.assetVersionId !== canonical?.id || !goalMatches || plan.data?.status === 'STALE' || contextDirty || plan.data?.contextRevision !== undefined && plan.data.contextRevision !== context.data?.revision);
+  const batchDraft = draft?.strategy === 'multi_boundary_patch_v1';
+  const proposedBatch = batchDraft ? batchBoundaryIds(draft.parameters?.boundaryLoopIds) : null;
+  const batchApproved = !!repairTargets && !!proposedBatch && sameBoundarySet(repairTargets, proposedBatch) && draft?.parameters?.removeDegenerateFaces === true;
+  const cleanupDraft = draft?.strategy === 'topology_cleanup_v1';
+  const qualityFailed = !!reviewQuality && (reviewQuality.checksPassed === false || reviewQuality.checks.some(check => check.status === 'FAIL') || !geometryPreservationPassed(reviewQuality));
 
   useEffect(() => {
     const resize = () => {
@@ -190,7 +207,7 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
       setSelectedBoundary(''); setConfirmed(false); setMeasure(false); setCompare(false);
       if (initialAnalysisOpen) { setSelectedVersionId(currentInput?.id ?? source?.id ?? ''); setStage('plan'); }
       else if (asset.data.status === 'ARCHIVED' && adopted) { setSelectedVersionId(adopted.id); setStage('check'); }
-      else if (candidate && asset.data.status === 'REVIEW_PENDING') { setSelectedVersionId(candidate.id); setStage('check'); }
+      else if (candidate && ['REVIEW_PENDING','AWAITING_REVIEW'].includes(asset.data.status)) { setSelectedVersionId(candidate.id); setStage('check'); }
       else setSelectedVersionId(currentInput?.id ?? source?.id ?? '');
     } else if (initialAnalysisOpen && !analysisOpen) {
       setSelectedVersionId(currentInput?.id ?? source?.id ?? ''); setStage('plan');
@@ -210,9 +227,10 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
   useEffect(() => { try { sessionStorage.setItem(`aifix-goal:${session.username}:${assetId}`, goal); } catch { /* The goal remains in memory if tab storage is unavailable. */ } setConfirmed(false); setSymmetryConfirmed(false); }, [goal]);
   useEffect(() => {
     if (!plan.data?.goal || goal) return;
-    const [text, bound] = plan.data.goal.split(GOAL_BOUNDARY_MARKER); setGoal(text); if (bound) setSelectedBoundary(bound.trim());
+    const [text, bound] = plan.data.goal.split(GOAL_BOUNDARY_MARKER); setGoal(text); if (bound) setSelectedBoundary(bound.split('、')[0].trim());
   }, [plan.data?.id]);
   useEffect(() => { setConfirmed(false); setSymmetryConfirmed(false); setActionError(''); }, [selectedBoundary, draft?.strategy, planId]);
+  useEffect(() => { setDonorPoint(null); setPickingDonor(false); setDonorRadius('1'); }, [assetId, selectedVersionId, selectedBoundary, planId]);
   useEffect(() => { if (plan.data?.status && !planning) { asset.reload(); setLastJob(null); } }, [plan.data?.status]);
   useEffect(() => { setReviewNote(candidateDecision?.note ?? ''); }, [reviewCandidate?.id, candidateDecision?.note]);
   useRefresh(asset.reload, running.length > 0 || planning || ['ANALYZING', 'PLANNING', 'REPAIRING'].includes(asset.data?.status ?? ''), 2500);
@@ -230,7 +248,12 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
     if (actionBusy) return; setActionBusy(true); setActionError('');
     try { if (projectArchived(project)) throw new Error(PROJECT_ARCHIVED_REASON); await callback(); asset.reload(); } catch (error) { setActionError(apiMessage(error)); } finally { setActionBusy(false); }
   };
-  const chooseBoundary = (id: string) => { setSelectedBoundary(id); setFocusedContext('REPAIR'); setFocusedBoundaryId(id); setSelectedVersionId(canonical?.id ?? ''); setCompare(false); setInteractionMode('select'); setPanelOpen(true); };
+  const frameBoundaries = (ids: string[]) => {
+    if (!analysis) return;
+    const pose = focusRepairLoops(analysis.bounds, ids.flatMap(id => analysis.boundaryLoops.filter(loop => loop.id === id)), viewport.width < 768);
+    if (pose) { setCamera(pose); setCameraSource('repair-region-focus'); }
+  };
+  const chooseBoundary = (id: string) => { setSelectedBoundary(id); setFocusedContext('REPAIR'); setFocusedBoundaryId(id); setSelectedVersionId(canonical?.id ?? ''); setCompare(false); setInteractionMode('select'); setPanelOpen(true); frameBoundaries([id]); };
   const updateContext = async (callback: () => Promise<RepairContextBundle>) => {
     if (!canEdit) throw new Error(projectArchived(project) ? PROJECT_ARCHIVED_REASON : '当前角色不能修改上下文。');
     if (contextBusy) throw new Error('上下文正在保存，请稍候。');
@@ -242,7 +265,7 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
   const generate = () => act(async () => {
     if (planningGoal.length > 2000) throw new Error('目标加本次边界标记超过2000字，请缩短目标后重试。');
     if (contextDirty || contextBusy || !context.data || context.error) throw new Error('请先加载并保存版本上下文，再生成修复方案。');
-    if (selectedSavedRole !== 'REPAIR') throw new Error('请将当前边界标记为待修复并保存，保留开口不能用于补洞。');
+    if ((!meshScope && !batchSaved && selectedSavedRole !== 'REPAIR') || (batch && automaticRepairBlocked(analysis) && !batchSaved)) throw new Error('请将当前边界标记为待修复并保存，保留开口不能用于补洞。');
     const result = await liveApi.plan(assetId, planningGoal, appliedTemplate); setSelectedPlanId(result.id); setLocalPlanInvalidated(false); setStage('plan'); setConfirmed(false); setSymmetryConfirmed(false); notify('规划任务已提交，离开页面不会取消后台执行');
   });
   const analyze = () => act(async () => { setLastJob({ ...await liveApi.analyze(assetId), type: 'ANALYZE_MODEL' }); setStage('execute'); });
@@ -265,8 +288,12 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
     }).finally(() => { feedbackSubmitting.current = false; });
   };
   const execute = () => act(async () => {
-    if (!planId || !confirmed || planStale || contextDirty || contextBusy || selectedSavedRole !== 'REPAIR' || !boundary || (requiresConfirmedSymmetryPlane(draft?.strategy) && !symmetryConfirmed)) return;
-    let parameters: Record<string, unknown> = { boundaryLoopId: selectedBoundary };
+    if (!planId || !confirmed || planStale || contextDirty || contextBusy) return;
+    if (batchDraft && !batchApproved) return;
+    if (!batchDraft && (cleanupDraft ? !meshScope : selectedSavedRole !== 'REPAIR' || !boundary)) return;
+    if (requiresConfirmedSymmetryPlane(draft?.strategy) && !symmetryConfirmed) return;
+    let parameters: Record<string, unknown> = cleanupDraft ? { removeDegenerateFaces: true } : { boundaryLoopId: selectedBoundary };
+    if (batchDraft) parameters = { boundaryLoopIds: proposedBatch, removeDegenerateFaces: true };
     if (draft?.strategy === 'freeform_patch_v1') {
       parameters.freeform = freeformParameters(freeformValues);
     }
@@ -279,6 +306,12 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
     if (draft?.strategy === 'local_symmetry_patch_v1') {
       if (draft.parameters?.reconstructionMode !== 'RESEARCH_HYPOTHESIS') throw new Error('局部对应补建必须明确研究用途，不能作为精细原貌恢复执行。');
       parameters.reconstructionMode = 'RESEARCH_HYPOTHESIS';
+      if (pickingDonor) throw new Error('请在工作模型上点选完好部件，或取消点选。');
+      if (donorPoint) {
+        const radius = Number(donorRadius);
+        if (!Number.isFinite(radius) || radius < .01 || radius > 1000) throw new Error('参照搜索半径应为 0.01 至 1000 毫米。');
+        parameters.donorRegion = { centerMm: donorPoint, radiusMm: radius, source: 'user_confirmed' };
+      }
       if (draft.parameters.localSymmetry) parameters.localSymmetry = draft.parameters.localSymmetry;
     }
     if (requiresConfirmedSymmetryPlane(draft?.strategy)) {
@@ -286,6 +319,7 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
       if (normal.endsWith('-')) vector.forEach((value, index) => { vector[index] = -value; });
       parameters.symmetryPlane = { normal: vector, offsetMm: Number(offset), source: 'user_confirmed' };
     }
+    if (measuredPlane && draft?.parameters) parameters = { ...draft.parameters };
     setLastJob({ ...await liveApi.approve(planId, parameters), type: 'REPAIR_MODEL' }); setStage('execute'); notify('已确认方案并提交真实几何修复任务');
   });
   const cancelTask = (id: string) => act(async () => { await liveApi.cancel(id); notify('取消请求已保存，等待执行端确认'); });
@@ -315,6 +349,25 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
     if (patch.stage !== undefined) setStage(patch.stage === 'run' ? 'execute' : patch.stage === 'review' ? 'check' : 'plan');
   };
 
+  const guided = useGuidedRepair({
+    asset: assetId, username: session.username, version: asset.data?.projectId === project.id && isCurrentInput && analysis ? canonical?.id : undefined,
+    canWrite: canEdit && !projectArchived(project) && !readonlyVersion,
+    revision: context.data?.revision, jobs, blocked: contextDirty || contextBusy || !!activeRepair || actionBusy,
+    onPlan: id => { setSelectedPlanId(id); setLocalPlanInvalidated(false); setStage('plan'); context.reload(); asset.reload(); },
+    onRun: job => { setLastJob({ ...job, type: 'REPAIR_MODEL' }); setStage('execute'); asset.reload(); },
+  });
+  const focusedProposal = useRef('');
+  const reviewedPlanId = jobs.find(task => task.id === reviewCandidate?.taskId)?.planId;
+  const reviewPlanRecord = useRemote(`review:${assetId}:${reviewedPlanId ?? ''}`,
+    () => reviewedPlanId ? liveApi.getPlan(reviewedPlanId) : Promise.resolve(null));
+  const repairIds = guided.selections.filter(item => item.role === 'REPAIR').map(item => item.boundaryLoopId);
+  const focusKey = `${guided.suggestion?.id ?? ''}/${repairIds.join(',')}`;
+  useEffect(() => {
+    if (!isCurrentInput || !guided.suggestion || focusedProposal.current === focusKey) return;
+    focusedProposal.current = focusKey;
+    setSelectedBoundary(repairIds[0] ?? ''); setFocusedBoundaryId(repairIds[0] ?? ''); setFocusedContext('REPAIR');
+    if (repairIds.length) frameBoundaries(repairIds);
+  }, [isCurrentInput, focusKey]);
   if (asset.error) return <ErrorState error={asset.error} retry={asset.reload} />;
   if (!asset.data) return <Pending label="正在读取资产与版本记录" />;
   if (asset.data.projectId !== project.id) return <Empty title="资产不属于当前项目" action={<button className="live-btn secondary" onClick={onBack}>返回当前项目资产库</button>}>请从正确的项目空间打开该模型。</Empty>;
@@ -344,7 +397,7 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
     bundle: contextBundle, loading: !readonlyVersion && context.loading,
     error: readonlyVersion && !frozenContext ? '该历史方案未保存上下文快照，不能借用当前版本的参考资料。' : context.error ? apiMessage(context.error) : '',
     busy: contextBusy, readOnly: contextReadOnly,
-    boundaries: visibleAnalysis?.boundaryLoops ?? [], focused: focusedContext,
+    boundaries: visibleAnalysis?.boundaryLoops ?? [], batchBoundaryIds: measuredBatch(visibleAnalysis) ?? undefined, focused: focusedContext,
     onFocus: (kind, id) => {
       setFocusedContext(kind); setFocusedBoundaryId(id ?? ''); setInteractionMode(kind === 'OBSERVED' ? 'orbit' : 'select'); setPanelOpen(true);
       if (kind === 'REPAIR' && id && !readonlyVersion) setSelectedBoundary(id);
@@ -378,19 +431,27 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
   };
   const focusedLoop = visibleAnalysis?.boundaryLoops.find(item => item.id === (focusedContext === 'REPAIR' ? selectedBoundary : focusedBoundaryId));
   const focusedSelection = contextBundle?.selectionContext.selections.find(item => item.boundaryLoopId === focusedLoop?.id);
-  const planningBlockedReason = automaticRepairBlocked(analysis) ? '当前输入未通过网格结构检查，请先处理诊断项并重新分析。' : planningGoal.length > 2000 ? '目标加本次边界标记超过2000字，请缩短目标。' : contextBusy ? '正在保存上下文，请稍候。' : contextDirty ? '上下文尚未保存，请先保存后重新生成方案。' :
+  const planningBlockedReason = automaticRepairBlocked(analysis) && !meshScope && !batchSaved ? (batch ? '请核对每个边界用途，再标记并保存本次成组处理范围。' : '当前输入未通过网格结构检查，请先处理诊断项并重新分析。') : planningGoal.length > 2000 ? '目标加本次边界标记超过2000字，请缩短目标。' : contextBusy ? '正在保存上下文，请稍候。' : contextDirty ? '上下文尚未保存，请先保存后重新生成方案。' :
     context.loading ? '正在读取版本上下文。' : context.error || !context.data ? '版本上下文未加载，暂不能生成方案。' :
-      selectedSavedRole !== 'REPAIR' ? '将当前规划边界标记为待修复并保存；保留开口不可执行补洞。' : undefined;
+      !meshScope && !batchSaved && selectedSavedRole !== 'REPAIR' ? '将当前规划边界标记为待修复并保存；保留开口不可执行补洞。' : undefined;
   const displayedPlan = readonlyVersion ? viewedHistoricalPlan : plan.data;
   const binding: StudioBackendBinding = {
-    executionBlockedReason: draft?.strategy === 'radial_shell_patch_v1' &&
+    guided,
+    measuredPlane, parameterOptions: plan.data?.autoRecognition?.options,
+    executionBlockedReason: batchDraft && !batchApproved ? '本次方案必须与实算边界组及已保存的待修复范围一致。' : draft?.strategy === 'radial_shell_patch_v1' &&
       !radialPairIsSaved(draft.parameters, context.data?.selectionContext.selections ?? [])
       ? '成对修复需要两个边界都已保存为待修复，请核对范围后重新规划。' : undefined,
     renderViewport: context => <ModelViewport file={file} patch={patch} category={selectedVersion && file ? modelDownloadCategory(selectedVersion, file) : 'WORKING'} viewportId={`studio-server-${assetId}`} referenceBounds={normalizedBounds}
       emptyLabel={selectedVersion?.files.some(value => value.role === 'source' && value.format === 'zip') ? 'ZIP原始资源包不直接显示三维预览。请切换已发布的工作版本；分析失败时可在版本与资料中修正输入。' : selectedVersion?.status === 'ANALYZING' ? '正在建立并分析新工作输入，预览将在真实产物发布后显示。' : undefined}
       coordinateScale={canonicalCoordinates && file?.format === 'glb' ? 1000 : 1} upAxis={canonicalCoordinates ? 'Y' : selectedVersion?.sourceUpAxis ?? asset.data!.upAxis}
       boundary={selectedVersion?.id === canonical?.id && focusedContext !== 'OBSERVED' ? focusedLoop : null} wireframe={wireframe} patchOnly={patchOnly} patchOpacity={patchOpacity / 100} showPatch={!!patch}
+      regions={isCurrentInput && guided.suggestion ? analysis?.boundaryLoops.flatMap(loop => {
+        const selection = guided.selections.find(item => item.boundaryLoopId === loop.id);
+        return selection ? [{ id: loop.id, points: loop.points, active: selectedBoundary === loop.id, color: selection.role === 'REPAIR' ? '#F28F85' : '#83B4DE' }] : [];
+      }) : undefined} onPickBoundary={isCurrentInput ? chooseBoundary : undefined}
       interactionMode={interactionMode} measureMode={measure && selectedVersion?.kind === 'CANONICAL'} resetSignal={context.resetSignal}
+      onPickObservedPoint={pickingDonor && canEdit && selectedVersion?.kind === 'CANONICAL' && draft?.strategy === 'local_symmetry_patch_v1'
+        ? point => { setDonorPoint(point); setPickingDonor(false); setConfirmed(false); notify('已选定完好部件上的参照点'); } : undefined}
       camera={camera} cameraSource={cameraSource} onCamera={onCamera} onSelectRegion={context.onSelectRegion} onQuaternion={context.onQuaternion} onAnchorProject={context.onAnchorProject}
       onPreviewImage={image => selectedVersion && saveThumbnail(selectedVersion.id, image)} />,
     statusLabel: candidateDecision?.decision === 'ADOPT' ? '已采用归档' : candidateDecision?.decision === 'REJECT' ? '候选已驳回' : selectedVersion?.kind === 'CANDIDATE' ? '候选待评审' : readonlyVersion ? '历史版本 · 只读' : planning ? '方案生成中' : activeRepair ? '真实执行中' : label(asset.data.status),
@@ -406,8 +467,12 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
     planError: readonlyVersion ? '' : plan.error ? apiMessage(plan.error) : plan.data?.status === 'FAILED' ? `方案生成失败：${plan.data.errorCode ?? '请查看执行记录'}` : '', actionError,
     planning: !readonlyVersion && planning, busy: actionBusy || contextBusy, canOperate: canEdit && !readonlyVersion, hasActiveTask: running.length > 0, analysisRunning: !!activeAnalysis,
     analysisFailure: readonlyVersion ? undefined : analysisFailure,
-    hasCandidate: !!reviewCandidate, hasPatch: !!patch, confirmed, onConfirmedChange: setConfirmed,
+    batchSaved, hasCandidate: !!reviewCandidate, hasPatch: !!patch, confirmed, onConfirmedChange: setConfirmed,
     symmetryConfirmed, onSymmetryConfirmedChange: setSymmetryConfirmed, planeNormal: normal,
+    donor: { picking: pickingDonor, point: donorPoint, radius: donorRadius,
+      pick: () => { setPickingDonor(!pickingDonor); setConfirmed(false); },
+      clear: () => { setDonorPoint(null); setPickingDonor(false); setConfirmed(false); },
+      changeRadius: value => { setDonorRadius(value); setConfirmed(false); } },
     onPlaneNormalChange: value => { setNormal(value); setSymmetryConfirmed(false); }, planeOffset: offset,
     onPlaneOffsetChange: value => { setOffset(value); setSymmetryConfirmed(false); }, onAnalyze: analyze, onGenerate: generate, onExecute: execute,
     freeformValues: displayedFreeformDraft(displayedPlan, readonlyVersion ? undefined : freeformValues),
@@ -422,7 +487,7 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
     onOpenConsole: session.role === 'ADMIN' && consoleTaskId && onOpenConsole ? () => onOpenConsole(consoleTaskId) : undefined,
     tasks: jobs, onCancelTask: cancelTask, quality: selectedVersion?.quality ?? (isCurrentInput ? candidate?.quality ?? null : null),
     inputVersionId: selectedInput?.id ?? selectedVersion?.id ?? '', candidateVersionId: reviewCandidate?.id,
-    decisionState: candidateDecision?.decision,
+    decisionState: candidateDecision?.decision, executionParameters: reviewPlanRecord.data,
     readOnlyReason: readonlyVersion ? '当前正在查看历史或候选版本，不能基于它提交当前输入上的规划与执行。' : undefined,
     onFocusCurrent: focusCurrent,
     projectAssetCount: projectAssets.data?.total ?? 1,
@@ -454,7 +519,7 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
     },
     candidates: candidates.map(version => ({ id: version.id, label: `候选 ${version.id.slice(0, 8)}`, method: label((version.quality as typeof version.quality & { strategy?: string })?.strategy ?? draft?.strategy ?? '') })),
     selectedCandidateId: reviewCandidate?.id ?? '', onSelectCandidate: chooseVersion, candidateAvailable: !!reviewCandidate && !!reviewFile && !!inputFile,
-    quality: reviewQuality, decision: candidateDecision?.decision, reviewerName: session.displayName || session.username,
+    quality: reviewQuality, executionParameters: reviewPlanRecord.data, decision: candidateDecision?.decision, reviewerName: session.displayName || session.username,
     canDecide: canReview, canAdopt: canReview && !actionBusy && !!reviewNote.trim() && !!reviewQuality && !qualityFailed && !candidateDecision,
     busy: actionBusy, comment: reviewNote, onCommentChange: setReviewNote, onAdopt: () => setDecision('ADOPT'), onReject: () => setDecision('REJECT'),
     onArchives, error: actionError, readOnlyReason: projectArchived(project) ? PROJECT_ARCHIVED_REASON : undefined,
@@ -544,7 +609,7 @@ function SourceVersionForm({ asset, readOnly = false, onClose, onSaved }: { asse
   return <Modal title="上传新的原始扫描版本" onClose={() => { if (!submit.busy) onClose(); }}><form onSubmit={event => submit.run(event, async () => {
     if (readOnly) throw new Error('当前项目或角色只读。');
     if (!file || !confirmed) return;
-    if (/\.zip$/i.test(file.name)) await inspectPackageInput(file); else validateModelFile(file);
+    if (/\.zip$/i.test(file.name)) await inspectPackageInput(file); else validateMeshUpload(file);
     const data = new FormData(); data.set('file', file); data.set('units', units); data.set('upAxis', axis); await liveApi.uploadVersion(asset.id, data); onSaved();
   })}><Notice tone="info">新文件形成独立 SOURCE 版本并重新分析。历史原始数据保留，旧输入上的待确认方案会失效。</Notice>
     <label className="live-field">新的模型文件<input type="file" accept=".obj,.stl,.ply,.glb,.zip" required disabled={submit.busy || readOnly} onChange={event => { const value = event.target.files?.[0] ?? null; setFile(value); setConfirmed(false); if (value && /\.glb$/i.test(value.name)) { setUnits('m'); setAxis('Y'); } }} /></label>

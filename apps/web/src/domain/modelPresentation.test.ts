@@ -31,3 +31,7 @@ test('pending derived inputs never render retained source bytes as normalized wo
   assert.equal(modelPresentationFile(pending), null);
   assert.equal(modelPresentationFile({ ...pending, status: 'FAILED' }), null);
 });
+test('opens the display GLB when the editable full-resolution candidate is also GLB', () => {
+  const candidate = version('CANDIDATE', [file('large', 'candidate', 'glb'), file('small', 'preview', 'glb')]);
+  assert.equal(modelPresentationFile(candidate)?.id, 'small');
+});

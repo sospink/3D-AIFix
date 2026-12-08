@@ -23,6 +23,8 @@ export interface MeshDiagnostic { code: string; severity: 'INFO' | 'WARNING' | '
 export interface BoundaryLoop { id: string; vertexIndices: number[]; points: number[][]; center: number[]; perimeterMm: number; edgeCount: number; planarityResidualMm: number;
   sampling?: { edgeCount: number; edgeLengthMm: MeasuredDistribution; }; }
 export interface MeshAnalysis {
+  multiBoundaryPatch?: { eligible: boolean; boundaryLoopIds: string[] };
+  topologyCleanup?: { eligible: boolean };
   preprocessing?: {
     requested: true; applied: boolean; geometryChanged: boolean;
     before: { topology: { vertices: number; faces: number } };
@@ -49,6 +51,14 @@ export interface MeshAnalysis {
     texturesPreserved?: boolean; geometryOnly?: boolean; };
 }
 export interface QualityReport {
+  fit?: { donorProvenance?: { selection: { centerMm: number[]; radiusMm: number };
+    selectionHitFaceCount: number; selectedClippedFaceCount: number; selectedReflectedGeometrySha256: string } };
+  strategy?: string;
+  multiBoundaryPatch?: { checksPassed: boolean; removedDegenerateFaceCount: number; retainedFacesPreserved: boolean; allVerticesPreserved: boolean; closedBoundaryLoopIds: string[]; preservedOpeningIds?: string[] };
+  topologyCleanup?: {
+    removedFaceCount: number; retainedFacesPreserved: boolean;
+    allVerticesPreserved: boolean; checksPassed: boolean;
+  };
   reconstructionMode?: 'RESEARCH_HYPOTHESIS';
   kind: 'MESH_QUALITY'; before: Partial<MeshAnalysis>; after: Partial<MeshAnalysis>;
   observedVerticesMaxDeltaMm: number; observedFacesPreserved: boolean; patchFaceCount: number;
@@ -56,9 +66,10 @@ export interface QualityReport {
   hasGroundTruth: false; shapeAccuracy: 'NOT_EVALUATED'; requiresHumanReview: true;
   checksPassed?: boolean;
   localPatchQuality?: {
-    seam: { status: string; normalAngleDegrees: MeasuredDistribution; reviewRecommended: boolean };
+    seam?: { status: string; normalAngleDegrees: MeasuredDistribution; reviewRecommended: boolean };
+    perLoop?: { boundaryLoopId: string; seam?: { normalAngleDegrees: MeasuredDistribution; reviewRecommended: boolean } }[];
     localIntersection: { status: 'PASS' | 'FAIL' | 'INCOMPLETE' | 'NOT_EVALUATED'; testedPairCount: number; intersectionCount: number };
-    sampledClearance: { status: string; distanceMm?: MeasuredDistribution; sampleCount?: number };
+    sampledClearance?: { status: string; distanceMm?: MeasuredDistribution; sampleCount?: number };
   };
   appearance?: {
     texturesPreserved: boolean;
@@ -80,6 +91,7 @@ export interface PlanDraft {
   parameters?: Record<string, unknown>; boundaryLoopId?: string;
 }
 export interface RepairPlan {
+  autoRecognition?: { options?: import('../studio/parameterEvidence').RepairOption[] };
   id: string; assetId: string; assetVersionId: string; status: string; goal?: string;
   draft?: PlanDraft | null; taskId?: string; createdAt?: string; model?: string;
   parameters?: Record<string, unknown>;

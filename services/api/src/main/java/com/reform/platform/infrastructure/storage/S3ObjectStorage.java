@@ -1,6 +1,7 @@
 package com.reform.platform.infrastructure.storage;
 
 import jakarta.annotation.PreDestroy;
+import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Arrays;
@@ -121,7 +122,35 @@ public class S3ObjectStorage implements ObjectStorageService, ApplicationRunner 
         validateKey(key);
         client.putObject(
                 r -> r.bucket(bucket).key(key).contentType(contentType),
-                RequestBody.fromBytes(data));
+                RequestBody.fromContentProvider(
+                        () -> new ByteArrayInputStream(data), data.length, contentType));
+    }
+
+    public java.io.InputStream open(String key) {
+        requireClient();
+        validateKey(key);
+        return client.getObject(r -> r.bucket(bucket).key(key));
+    }
+
+    public void put(
+            String key,
+            org.springframework.core.io.InputStreamSource source,
+            long size,
+            String contentType) {
+        requireClient();
+        validateKey(key);
+        client.putObject(
+                r -> r.bucket(bucket).key(key).contentType(contentType),
+                RequestBody.fromContentProvider(
+                        () -> {
+                            try {
+                                return source.getInputStream();
+                            } catch (java.io.IOException e) {
+                                throw new java.io.UncheckedIOException(e);
+                            }
+                        },
+                        size,
+                        contentType));
     }
 
     public byte[] get(String key) {

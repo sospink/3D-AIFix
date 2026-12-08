@@ -135,9 +135,12 @@ public class AssetQueryService {
                 row.get("draft_json") == null ? null : Values.object(row.get("draft_json")));
         result.remove("draftJson");
         if (row.get("task_id") != null) {
-            var jobs = taskRunMapper.findTaskStatus((String) (row.get("task_id")));
+            var jobs = taskRunMapper.findTask((String) (row.get("task_id")));
             if (!jobs.isEmpty()) {
                 result.put("taskStatus", jobs.getFirst().get("status"));
+                var provenance = Values.object(jobs.getFirst().get("payload"));
+                for (String key : List.of("autoRecognition", "recognitionSnapshot"))
+                    if (provenance.containsKey(key)) result.put(key, provenance.get(key));
                 result.put("errorCode", jobs.getFirst().get("error_code"));
             }
         }
@@ -188,6 +191,10 @@ public class AssetQueryService {
         payload.put("assetVersionId", versionId);
         payload.put("inputFileId", file.get("id"));
         payload.put("inputFormat", file.get("format_name"));
+        if (java.util.Set.of("CANONICAL", "CANDIDATE").contains(version.get("kind"))
+                && java.util.Set.of("READY", "ADOPTED").contains(version.get("status"))) {
+            payload.put("generatedInput", true);
+        }
         boolean normalized = version.get("kind").equals("CANONICAL");
         boolean glb = "glb".equals(file.get("format_name"));
         payload.put(

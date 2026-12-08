@@ -386,7 +386,7 @@ class UploadSessionIntegrationTest {
     void malformedCreationIsRejectedBeforePersistenceAndReadOnlyRolesCannotCreate()
             throws Exception {
         var valid = metadata(WorkflowIntegrationTest.OBJ, "upload-invalid-test01");
-        for (Object number : List.of("40", 1.0, true, -1, 0, 104857601L)) {
+        for (Object number : List.of("40", 1.0, true, -1, 0, UploadSessionService.MAX_BYTES + 1)) {
             var body = new LinkedHashMap<>(valid);
             body.put("sizeBytes", number);
             mvc.perform(

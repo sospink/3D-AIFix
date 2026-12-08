@@ -11,6 +11,8 @@ dependencies = ["httpx==0.28.1", "python-dotenv==1.1.0", "numpy==2.3.5", "trimes
 
 [project.optional-dependencies]
 dev = ["pytest==8.4.1", "ruff==0.12.2"]
+infill = ["scipy>=1.16,<2"]
+
 radial = [
     "scipy>=1.16,<2",
     "triangle==20250106",

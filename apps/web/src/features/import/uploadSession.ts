@@ -1,9 +1,10 @@
 import type { AssetRecord } from '../production/types';
+import { uploadLimitFor } from '../../domain/modelInputLimits';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { randomUuid } from '../../shared/runtime/browserCrypto';
 
 export const UPLOAD_CHUNK_BYTES = 8 * 1024 * 1024;
-export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+export { MAX_MODEL_UPLOAD_BYTES as MAX_UPLOAD_BYTES } from '../../domain/modelInputLimits';
 export interface UploadMetadata {
   projectId: string; name: string; filename: string; sizeBytes: number; sha256: string;
   units: 'mm' | 'cm' | 'm'; upAxis: 'Y' | 'Z';
@@ -82,7 +83,7 @@ export async function uploadResumable(options: {
   onProgress: (progress: UploadProgress) => void;
 }): Promise<AssetRecord> {
   const { file, signal, transport, onDraft, onProgress } = options;
-  if (!file.size || file.size > MAX_UPLOAD_BYTES) throw new UploadStateError('请选择不超过100MiB的非空模型文件。');
+  if (!file.size || file.size > uploadLimitFor(file.name)) throw new UploadStateError('文件为空或超过该格式的上传上限。');
   const chunkCount = Math.ceil(file.size / UPLOAD_CHUNK_BYTES);
   onProgress({ stage: 'HASHING', uploadedBytes: 0, totalBytes: file.size, completedChunks: 0, chunkCount });
   const metadata: UploadMetadata = { ...options.metadata, filename: file.name, sizeBytes: file.size, sha256: await sha256Blob(file, signal) };

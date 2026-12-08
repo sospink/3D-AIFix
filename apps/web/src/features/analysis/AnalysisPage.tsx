@@ -5,7 +5,7 @@ import { CameraPose } from '../../three/viewportMath';
 import { Asset, BoundaryTag, ScreenId } from '../../types';
 import type { MeshAnalysis } from '../production/types';
 import { InputQualityPanel } from './InputQualityPanel';
-import { automaticRepairBlocked } from './analysisDiagnostics';
+import { automaticRepairBlocked, measuredBatch, supportsTopologyCleanup } from './analysisDiagnostics';
 import { TaskFailureNotice } from '../production/TaskFailureNotice';
 
 export interface ProductionAnalysisView {
@@ -65,7 +65,8 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({
   if (production) {
     const analysis = production.analysis;
     const selected = analysis?.boundaryLoops.find(loop => loop.id === production.selectedBoundaryId);
-    const planDisabled = !production.canPlan || !analysis || !selected || !!production.loading || automaticRepairBlocked(analysis);
+    const meshScope = supportsTopologyCleanup(analysis);
+    const planDisabled = !production.canPlan || !analysis || !!production.loading || (!meshScope && !measuredBatch(analysis) && (!selected || automaticRepairBlocked(analysis)));
     return <div className="flex-1 min-h-0 overflow-y-auto flex flex-col bg-background">
       <header className="shrink-0 min-h-[52px] bg-surface border-b border-border-subtle px-lg py-sm flex flex-wrap items-center justify-between gap-md">
         <div className="min-w-0">{production.onBack && <button type="button" onClick={production.onBack} className="text-caption text-text-secondary hover:text-primary mb-xs">← 返回模型工作台</button>}<h1 className="text-workspace-title truncate">模型分析 · {asset.displayTitle || asset.name}</h1>
@@ -76,7 +77,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({
         <main className="flex-1 min-w-0 min-h-[340px] lg:min-h-[440px] bg-canvas relative overflow-hidden">
           {production.viewport}
           <div className="absolute top-md left-md right-md z-10 pointer-events-none flex flex-wrap gap-sm text-caption">
-            <span className="rounded-sm bg-surface/90 border border-border-subtle px-sm py-xs text-error">{selected ? `${selected.id} · ${selected.edgeCount} 条边` : '选择边界以检查；边界不等于缺损'}</span>
+            <span className="rounded-sm bg-surface/90 border border-border-subtle px-sm py-xs text-error">{selected ? `${selected.id} · ${selected.edgeCount} 条边` : meshScope ? '整网格 · 退化面清理' : '选择边界以检查；边界不等于缺损'}</span>
             {analysis && <span className="rounded-sm bg-surface/90 border border-border-subtle px-sm py-xs text-text-secondary">连通分量 {analysis.connectedComponents} · 非流形边 {analysis.nonManifoldEdgeCount}</span>}
           </div>
           {analysis && <div className="absolute bottom-md left-md z-10 bg-surface/90 rounded-sm px-sm py-xs text-caption text-text-muted pointer-events-none">
@@ -110,7 +111,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({
               </dl>
               <div className="p-md rounded-sm border border-border-subtle bg-surface-raised text-caption text-text-secondary">
                 <p className="text-primary mb-xs">Agent 方案 · 待后续生成</p>
-                <p>先选择待处理边界，再说明修复目标。正常开口应保留；算法适用性和形状假设仍需人工确认。</p>
+                <p>{meshScope ? '可为整网格制定退化面清理方案。确认后将保留有效面与顶点，并对导出模型复查。' : '先选择待处理边界，再说明修复目标。正常开口应保留；算法适用性和形状假设仍需人工确认。'}</p>
               </div>
               {analysis.warnings.map((warning, i) => <div key={`${i}-${warning}`} className="text-caption text-warning break-words">
                 {ANALYSIS_WARNING_LABEL[warning] ? <p>{ANALYSIS_WARNING_LABEL[warning]}</p> :
