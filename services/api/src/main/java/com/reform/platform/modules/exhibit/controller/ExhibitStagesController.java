@@ -27,6 +27,12 @@ public class ExhibitStagesController {
         return Api.data(stages.quota(version, actor.getName()));
     }
 
+    @GetMapping("/by-request/{key}")
+    public ApiResponse<View> receipt(
+            @PathVariable String version, @PathVariable String key, Principal actor) {
+        return Api.data(stages.receiptByKey(version, key, actor.getName()));
+    }
+
     @PostMapping
     public ApiResponse<View> submit(
             @PathVariable String version, @RequestBody Submit cmd, Principal actor) {

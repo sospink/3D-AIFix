@@ -4,6 +4,7 @@ import { apiMessage, liveApi } from '../production/api';
 import type { ArchiveExportInfo } from '../production/types';
 import { bytesLabel, ErrorState, Modal, Notice, Pending } from '../production/ui';
 import { useDownloadAccess } from '../projects/DownloadPolicyProvider';
+import { ExhibitModelFiles } from '../exhibits/ExhibitModelFiles';
 
 export function ArchiveExportDialog({ archiveId, onClose }: { archiveId: string; onClose: () => void }) {
   const access = useDownloadAccess();
@@ -56,6 +57,7 @@ export function ArchiveExportDialog({ archiveId, onClose }: { archiveId: string;
   return <Modal title="下载完整归档包" onClose={onClose}>
     {!canReadArchive ? <Notice tone="info">{access.reason('ARCHIVE')}</Notice> : infoError ? <ErrorState error={infoError} retry={() => setRevision(value => value + 1)} /> : !info ? <Pending label="正在核对归档文件清单" /> : <div className="flex flex-col gap-md">
       <p className="text-body text-text-secondary">打包本次采用时冻结的原始模型、候选、补片、报告与流程清单。之后新增或修改的资料不会混入此包。</p>
+      {access.allowed('CANDIDATE') && <ExhibitModelFiles archiveId={archiveId} purpose="export" />}
       <dl className="grid grid-cols-[100px_1fr] gap-sm text-body"><dt className="text-text-muted">文件数量</dt><dd>{info.fileCount} 个</dd>
         <dt className="text-text-muted">原文件总量</dt><dd>{bytesLabel(info.totalBytes)}</dd>
         <dt className="text-text-muted">参考图片</dt><dd>{info.includesReferenceImages ? '包含当时冻结的图片文件' : '本次快照没有图片文件'}</dd>

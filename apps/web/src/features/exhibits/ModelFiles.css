@@ -1,0 +1,6 @@
+.exhibit-model-files { display: grid; gap: 6px; min-width: 0; }
+.exhibit-model-file { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 10px; padding: 9px 10px; border: 1px solid var(--kin-rule,#ffffff24); border-radius: 8px; }
+.exhibit-model-file > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; grid-column: 1/-1; }
+.exhibit-model-file strong { color: var(--kin-text,#f0eee9); font-size: 12px; font-weight: 550; }
+.exhibit-model-file small, .exhibit-model-file > span { color: var(--kin-muted,#aaaab1); font-size: 11px; }
+.exhibit-model-file > a { justify-self: end; display: inline-flex; align-items: center; gap: 5px; color: var(--kin-yellow,#e2e626); font-size: 12px; }

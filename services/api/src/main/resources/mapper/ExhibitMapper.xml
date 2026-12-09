@@ -7,6 +7,11 @@
  LEFT JOIN asset_files f ON f.asset_id=a.asset_id AND f.version_id=a.version_id AND f.published=true AND f.file_role='preview' AND f.format_name='glb'
  WHERE a.id=#{id} ORDER BY f.id LIMIT 1
  </select>
+ <select id="adoptedFiles" resultType="com.reform.platform.modules.exhibit.mapper.ExhibitMapper$ModelFile">
+ SELECT f.id,f.file_role AS role,f.format_name AS format,f.object_key AS objectKey,f.byte_size AS byteSize,f.sha256
+ FROM archives a JOIN asset_files f ON f.asset_id=a.asset_id AND f.version_id=a.version_id
+ WHERE a.id=#{archiveId} AND f.published=true AND (f.file_role='candidate' OR (f.file_role='preview' AND f.format_name='glb')) ORDER BY f.id
+ </select>
  <select id="lookup" resultType="string">SELECT id FROM archives WHERE project_id=#{projectId} AND version_id=#{versionId} ORDER BY created_at DESC,id DESC LIMIT 1</select>
  <select id="head" resultType="com.reform.platform.modules.exhibit.mapper.ExhibitMapper$Head">SELECT archive_id,current_id,revision FROM exhibit_heads WHERE archive_id=#{id}</select>
  <select id="draft" resultType="com.reform.platform.modules.exhibit.entity.ExhibitRow">SELECT * FROM exhibit_versions WHERE archive_id=#{id} AND draft_owner=#{actor} AND status='DRAFT'</select>

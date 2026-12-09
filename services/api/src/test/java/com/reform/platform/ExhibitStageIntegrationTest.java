@@ -75,6 +75,88 @@ class ExhibitStageIntegrationTest {
     }
 
     @Test
+    void uncertainProjectKeepsItsDraftLockedWhileAnotherProjectUsesTheOnlySlot() {
+        var first = request("REFERENCE");
+        var original = stages.submit(version, "editor", first);
+        var a = stages.claim(false);
+        stages.beforeSubmit(a);
+        stages.problem(a, "SUBMISSION_OUTCOME_UNKNOWN", true);
+        assertEquals(
+                "UNKNOWN", stages.receiptByKey(version, first.idempotencyKey(), "editor").status());
+        assertThrows(
+                ResponseStatusException.class,
+                () -> stages.submit(version, "editor", request("REFERENCE")));
+        String other = UUID.randomUUID().toString();
+        var draft =
+                new ExhibitVersionView(
+                        other,
+                        "second-archive",
+                        "another-project",
+                        "candidate",
+                        "editor",
+                        "展品",
+                        "DRAFT",
+                        2,
+                        "STATIC",
+                        null,
+                        "/model",
+                        null,
+                        "/ref",
+                        null,
+                        false);
+        when(versions.get(other, "editor")).thenReturn(draft);
+        when(versions.authorizeDraft(other, "editor", 2)).thenReturn(draft);
+        var second = stages.submit(other, "editor", request("REFERENCE"));
+        assertEquals(second.id(), stages.claim(false).id);
+        assertEquals(original.id(), stages.submit(version, "editor", first).id());
+        assertNull(stages.receiptByKey(other, first.idempotencyKey(), "editor"));
+        var ownDraft = versions.get(version, "editor");
+        when(versions.get(version, "viewer")).thenReturn(ownDraft);
+        assertThrows(
+                ResponseStatusException.class,
+                () -> stages.receiptByKey(version, first.idempotencyKey(), "viewer"));
+    }
+
+    @Test
+    void concurrentTabRequestsResolveOnlyTheirOwnReceipts() throws Exception {
+        var first = request("REFERENCE");
+        var second = request("REFERENCE");
+        var start = new java.util.concurrent.CountDownLatch(1);
+        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var submitted =
+                    java.util.stream.Stream.of(first, second)
+                            .map(
+                                    command ->
+                                            executor.submit(
+                                                    () -> {
+                                                        start.await();
+                                                        try {
+                                                            return stages.submit(
+                                                                            version, "editor",
+                                                                            command)
+                                                                    .id();
+                                                        } catch (ResponseStatusException e) {
+                                                            assertEquals(
+                                                                    409, e.getStatusCode().value());
+                                                            return "";
+                                                        }
+                                                    }))
+                            .toList();
+            start.countDown();
+            var left = submitted.get(0).get(10, java.util.concurrent.TimeUnit.SECONDS);
+            var right = submitted.get(1).get(10, java.util.concurrent.TimeUnit.SECONDS);
+            assertNotEquals(left.isEmpty(), right.isEmpty());
+            var winner = left.isEmpty() ? second : first;
+            var loser = left.isEmpty() ? first : second;
+            var receipt = stages.receiptByKey(version, winner.idempotencyKey(), "editor");
+            assertEquals(left + right, receipt.id());
+            assertNull(stages.receiptByKey(version, loser.idempotencyKey(), "editor"));
+            assertEquals(receipt.id(), stages.submit(version, "editor", winner).id());
+            assertEquals(1, stages.list(version, "editor").size());
+        }
+    }
+
+    @Test
     void samePaidRequestHasOneRowAndExpiredSubmitNeedsReconciliation() {
         var cmd = request("MOTION");
         var created = stages.submit(version, "editor", cmd);

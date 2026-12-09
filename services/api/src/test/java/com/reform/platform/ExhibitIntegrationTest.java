@@ -35,6 +35,24 @@ class ExhibitIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
     @Autowired ExhibitService versions;
+
+    @Test
+    void inventorySeparatesArchivedDeliveryFromPreviewAndProtectsDrafts() throws Exception {
+        db.update(
+                "INSERT INTO asset_files(id,asset_id,version_id,file_role,original_name,format_name,byte_size,sha256,object_key,published,created_at) VALUES('full','a','candidate','candidate','full.obj','obj',150,'hash2','assets/p/full',TRUE,CURRENT_TIMESTAMP)");
+        String path = "/api/v1/archives/arch/model-files";
+        mvc.perform(get(path).with(user("viewer")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.textureSource.fileId").value("preview"))
+                .andExpect(jsonPath("$.data.display.bytes").value(5))
+                .andExpect(jsonPath("$.data.delivery.fileId").value("full"))
+                .andExpect(jsonPath("$.data.delivery.bytes").value(150));
+        var draft = versions.create("arch", "editor");
+        mvc.perform(get(path).param("exhibitId", draft.id()).with(user("viewer")))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(path).with(user("bob"))).andExpect(status().isNotFound());
+    }
+
     @Autowired com.reform.platform.modules.exhibit.service.ExhibitStageService stages;
 
     @BeforeEach

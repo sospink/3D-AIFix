@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Box, Download, Eye, FileText, Focus, Layers3, Pause, Play } from 'lucide-react';
+import { ArrowLeft, Box, Eye, FileText, Focus, Layers3, Pause, Play } from 'lucide-react';
+import { ExhibitModelFiles } from './ExhibitModelFiles';
 import { StudioAgentPanel } from '../../components/StudioAgentPanel';
 import { apiMessage } from '../production/api';
 import { ErrorState, Notice, Pending, useRemote } from '../production/ui';
@@ -122,7 +123,7 @@ export function ExhibitWorkspace({ archiveId, archiveTitle, originalUrl, sourceV
           <button disabled={!ready} aria-label="复位视角" onClick={() => setReset(n => n + 1)}><Focus size={15}/>复位</button>
         </div>
       </main>
-      {making && draft ? <ExhibitWorkshop version={draft} admin={admin} registerLeaveGuard={registerLeaveGuard}
+      {making && draft ? <ExhibitWorkshop key={draft.id} version={draft} admin={admin} registerLeaveGuard={registerLeaveGuard}
         catalogue={catalogue} ready={ready && track === 'draft'} canCaptureReference={ready}
         capture={capture} cameraFrame={cameraFrame}
         onReload={remote.reload} onSave={save} onPublish={accept} onClose={() => onEdit(false)}
@@ -133,7 +134,7 @@ export function ExhibitWorkspace({ archiveId, archiveTitle, originalUrl, sourceV
           <div><dt>展示场景</dt><dd>{track === 'original' ? '模型视图' : scene?.title ?? '日光展厅'}</dd></div>
           <div><dt>播放方式</dt><dd>{{ STATIC: '静态陈列', TURNTABLE: '转台', ANIMATION: '模型动作' }[motion]}</dd></div>
           {previewingStatic && <div><dt>当前预览</dt><dd>{playLabel} · {playing ? '播放中' : '已暂停'}</dd></div>}
-        </dl><button onClick={onDetails}><FileText size={14}/>归档详情</button>{url && <a download href={url}><Download size={14}/>下载模型</a>}</div>
+        </dl><ExhibitModelFiles archiveId={archiveId} exhibitId={version?.id} purpose="download" /><button onClick={onDetails}><FileText size={14}/>归档详情</button></div>
         {canEdit && <footer><button className="live-btn primary" disabled={busy} onClick={() => void begin()}>{busy ? '准备草稿…' : draft ? '继续创作' : '开始创作'}</button></footer>}
       </StudioAgentPanel> : <button className="exhibit-panel-open floating-panel-craft" onClick={() => setPanelOpen(true)}><Eye size={15}/>作品信息</button>}
     </div>

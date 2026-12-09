@@ -35,8 +35,10 @@ export const exhibitApi = {
     });
   },
   stages: (id: string) => apiRequest<ExhibitStage[]>(stages(id)),
+  receipt: (id: string, key: string, signal?: AbortSignal) =>
+    apiRequest<ExhibitStage | null>(`${stages(id)}/by-request/${encodeURIComponent(key)}`, {signal}),
   generate: (
-    v: ExhibitVersion,
+    v: Pick<ExhibitVersion, 'id' | 'revision'>,
     kind: StageKind,
     prompt: string,
     idempotencyKey: string,

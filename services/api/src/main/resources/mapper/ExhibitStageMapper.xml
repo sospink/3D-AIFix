@@ -6,7 +6,7 @@
 <select id="existing" resultType="com.reform.platform.modules.exhibit.entity.ExhibitStage">SELECT * FROM exhibit_generation_stages WHERE version_id=#{versionId} AND request_key=#{key}</select>
 <select id="history" resultType="com.reform.platform.modules.exhibit.entity.ExhibitStage">SELECT * FROM exhibit_generation_stages WHERE version_id=#{versionId} ORDER BY created_at DESC,id DESC</select>
 <select id="active" resultType="int">SELECT COUNT(*) FROM exhibit_generation_stages WHERE version_id=#{versionId} AND status NOT IN ('SUCCEEDED','FAILED','CANCELLED')</select>
-<select id="occupied" resultType="int">SELECT COUNT(*) FROM exhibit_generation_stages WHERE status IN ('PREPARING','SUBMITTING','POLLING','TRANSFERRING','UNKNOWN')</select>
+<select id="occupied" resultType="int">SELECT COUNT(*) FROM exhibit_generation_stages WHERE status IN ('PREPARING','SUBMITTING','POLLING','TRANSFERRING')</select>
 <update id="failUnsubmittedWhenDisabled">UPDATE exhibit_generation_stages SET status='FAILED',quota_released=TRUE,error_code='GENERATION_SERVICE_DISABLED',lease_token=NULL,updated_at=#{now}
  WHERE status IN ('QUEUED','CHECKING','PREPARING') AND provider_id IS NULL AND receipt IS NULL</update>
 <select id="admittedSince" resultType="int">SELECT COUNT(*) FROM exhibit_generation_stages WHERE created_at&gt;=#{from} AND quota_released=FALSE <if test="actor != null">AND actor=#{actor}</if></select>

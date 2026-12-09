@@ -62,12 +62,13 @@ export interface QualityReport {
   reconstructionMode?: 'RESEARCH_HYPOTHESIS';
   kind: 'MESH_QUALITY'; before: Partial<MeshAnalysis>; after: Partial<MeshAnalysis>;
   observedVerticesMaxDeltaMm: number; observedFacesPreserved: boolean; patchFaceCount: number;
-  checks: { id: string; status: 'PASS' | 'FAIL' | 'NOT_EVALUATED'; value?: number | string | boolean; message: string }[];
+  checks: { id: string; status: 'PASS' | 'FAIL' | 'NOT_EVALUATED' | 'INCOMPLETE' | 'EVALUATED'; value?: number | string | boolean; message: string }[];
   hasGroundTruth: boolean; shapeAccuracy: 'NOT_EVALUATED' | 'EVALUATED'; requiresHumanReview: true;
   independentGeometry?: {
-    selfIntersection?: { status: string; testedPairCount?: number; intersectionCount?: number; allEligiblePairsChecked?: boolean; reasonCode?: string };
-    wallThickness?: { status: string; sampleCount?: number; validCount?: number; distanceMm?: MeasuredDistribution | null; minimumRequiredMm?: number | null; reasonCode?: string };
-    shapeAccuracy?: { status: string; samplesPerDirection?: number; worstP95Mm?: number | null; reasonCode?: string };
+    selfIntersection?: { status: 'FAIL' | 'PASS' | 'INCOMPLETE' | 'NOT_EVALUATED'; testedPairCount?: number; intersectionCount?: number; allEligiblePairsChecked?: boolean; reasonCode?: string };
+    wallThickness?: { status: 'EVALUATED' | 'INCOMPLETE' | 'NOT_EVALUATED'; sampleCount?: number; validCount?: number; distanceMm?: MeasuredDistribution | null; minimumRequiredMm?: number | null; reasonCode?: string;
+      belowThresholdCount?: number; assessment?: 'NO_SPECIFIED_THRESHOLD' | 'SAMPLES_BELOW_THRESHOLD' | 'NO_SAMPLED_VALUE_BELOW_THRESHOLD' };
+    shapeAccuracy?: { status: 'EVALUATED' | 'NOT_EVALUATED'; samplesPerDirection?: number; worstP95Mm?: number | null; reasonCode?: string };
   };
   checksPassed?: boolean;
   localPatchQuality?: {

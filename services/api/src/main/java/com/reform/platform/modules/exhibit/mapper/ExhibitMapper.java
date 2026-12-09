@@ -20,6 +20,16 @@ public interface ExhibitMapper extends BaseMapper<ExhibitRow> {
 
     Source source(@Param("id") String id);
 
+    record ModelFile(
+            String id,
+            String role,
+            String format,
+            String objectKey,
+            long byteSize,
+            String sha256) {}
+
+    List<ModelFile> adoptedFiles(@Param("archiveId") String archiveId);
+
     Head head(@Param("id") String id);
 
     String lookup(@Param("projectId") String projectId, @Param("versionId") String versionId);

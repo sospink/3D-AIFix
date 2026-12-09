@@ -28,7 +28,10 @@ export function generationFailureMessage(code?: string) {
 export interface GenerationSubmission {
   kind: StageKind;
   started: number;
-  previousId?: string;
+  requestKey: string;
+  revision: number;
+  prompt: string;
+  referenceFileId?: string;
   uncertain: boolean;
 }
 

@@ -74,6 +74,16 @@ public class ExhibitStageService {
         return db.history(version).stream().map(ExhibitStageService::view).toList();
     }
 
+    public View receiptByKey(String version, String key, String actor) {
+        var draft = exhibits.get(version, actor);
+        if (!actor.equals(draft.createdBy())) throw Values.forbidden();
+        if (key == null || !key.matches("[A-Za-z0-9_-]{12,80}")) throw Values.bad("请求编号无效");
+        var row = db.existing(version, key);
+        if (row == null) return null;
+        if (!actor.equals(row.actor)) throw Values.forbidden();
+        return view(row);
+    }
+
     @Transactional(readOnly = true)
     public Quota quota(String version, String actor) {
         var draft = exhibits.get(version, actor);

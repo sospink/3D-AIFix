@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ChangeEvent, type MutableRefObject } from 'react';
 import { Camera, Upload, History } from 'lucide-react';
-import { sha256 } from '@noble/hashes/sha2.js';
-import { bytesToHex } from '@noble/hashes/utils.js';
+import { rememberGeneration, rememberReceipt, restoreGeneration, tabReceipts } from './pendingGeneration';
 import { StudioSelect } from '../../components/StudioSelect';
 import { SlidingTabs } from '../../components/SlidingTabs';
 import { StudioAgentPanel } from '../../components/StudioAgentPanel';
 import './WorkshopPanel.css';
+import { ExhibitModelFiles } from './ExhibitModelFiles';
 import { randomUuid } from '../../shared/runtime/browserCrypto';
 import { ApiClientError, isServiceUnavailable } from '../../shared/api/client';
 import { ExhibitGenerationControl, generationFailureMessage, generationLabels as labels, stageLabels as statuses, terminal, type GenerationSubmission } from './ExhibitGenerationControl';
@@ -56,19 +56,20 @@ export function ExhibitWorkshop({
   onStepChange?: (step: 'appearance' | 'motion' | 'scene') => void;
   onClose: () => void;
 }) {
-  const [step, setStep] = useState<(typeof choices)[number]['id']>('appearance'),
+  const [submission, setSubmission] = useState<GenerationSubmission | undefined>(() => restoreGeneration(v.id));
+  const [step, setStep] = useState<(typeof choices)[number]['id']>(submission?.kind === 'MOTION' ? 'motion' : submission?.kind === 'SCENE' ? 'scene' : 'appearance'),
     [title, setTitle] = useState(v.title);
   const [prompt, setPrompt] = useState<Record<StageKind, string>>({
     REFERENCE: '',
     TEXTURE: '',
     MOTION: '',
-    SCENE: '',
+    SCENE: '', ...(submission ? {[submission.kind]:submission.prompt}:{}),
   });
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [confirm, setConfirm] = useState<'publish' | null>(null);
   const [publishMotion, setPublishMotion] = useState<ExhibitMotion>(v.motion);
-  const [submission, setSubmission] = useState<GenerationSubmission>();
+  const [ownStage, setOwnStage] = useState<Partial<Record<StageKind, string>>>(() => tabReceipts(v.id));
   const [rejection, setRejection] = useState<{ kind: StageKind; message: string }>();
   const [history, setHistory] = useState(false),
     [restore, setRestore] = useState<ExhibitVersion | null>(null),
@@ -97,16 +98,39 @@ export function ExhibitWorkshop({
   }, [dirty]);
   const pending = useRef(false),
     picker = useRef<HTMLInputElement>(null),
-    seen = useRef(''),
-    intent = useRef(new Map<string, string>());
+    seen = useRef('');
   const stages = useRemote(v.id, () => exhibitApi.stages(v.id));
   const occupied = stages.data?.some((s) => !terminal.includes(s.status)) ?? false;
   useRefresh(stages.reload, stages.error ? isServiceUnavailable(stages.error) : occupied || !!submission?.uncertain, stages.error ? 10000 : 2500);
   useEffect(() => {
     if (!submission?.uncertain) return;
-    const latest = stages.data?.find((stage) => stage.kind === submission.kind);
-    if (latest && latest.id !== submission.previousId) setSubmission(undefined);
-  }, [stages.data, submission]);
+    const controller = new AbortController();
+    let timeout: number | undefined;
+    const lookup = async () => {
+      try {
+        const receipt = await exhibitApi.receipt(v.id, submission.requestKey, controller.signal);
+        if (controller.signal.aborted) return;
+        if (receipt) {
+          rememberReceipt(v.id, submission.kind, receipt.id);
+          setOwnStage(previous => ({ ...previous, [submission.kind]: receipt.id }));
+          setPrompt(previous => previous[submission.kind] === submission.prompt ? {...previous,[submission.kind]:''} : previous);
+          rememberGeneration(v.id);
+          setSubmission(undefined);
+          stages.reload();
+          return;
+        }
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+        if (!isServiceUnavailable(cause)) {
+          setRejection({ kind: submission.kind, message: apiMessage(cause) });
+          return;
+        }
+      }
+      timeout = window.setTimeout(lookup, 5000);
+    };
+    void lookup();
+    return () => { controller.abort(); window.clearTimeout(timeout); };
+  }, [submission, v.id]);
   const fingerprint = (stages.data ?? [])
     .filter((s) => s.status === 'SUCCEEDED')
     .map((s) => s.id)
@@ -147,49 +171,33 @@ export function ExhibitWorkshop({
     onSave(await exhibitApi.upload(v, kind, file));
   }
   async function generation(kind: StageKind) {
-    const text = prompt[kind].trim();
-    const input = JSON.stringify([v.id, v.revision, kind, text, v.referenceUrl]);
-    const identity = bytesToHex(sha256(new TextEncoder().encode(input)));
-    const slot = `exhibit-request:${v.id}:${kind}`;
-    let key = intent.current.get(identity);
-    if (!key) {
-      key = randomUuid();
-      try {
-        const prior = sessionStorage.getItem(slot)?.split('.');
-        if (prior?.[0] === identity && prior[1]) key = prior[1];
-        sessionStorage.setItem(slot, `${identity}.${key}`);
-      } catch {
-        // Browsers with session storage disabled can still retry in this tab.
-      }
-      intent.current.set(identity, key);
-    }
-    const referenceId = v.referenceUrl?.match(/\/files\/([^/]+)\/content/)?.[1];
-    const attempt: GenerationSubmission = {
-      kind, started: submission?.started ?? Date.now(),
-      previousId: stages.data?.find((stage) => stage.kind === kind)?.id, uncertain: false,
-    };
+    const attempt: GenerationSubmission = submission?.kind === kind && submission.uncertain
+      ? { ...submission, uncertain: false }
+      : { kind, started: Date.now(), revision: v.revision, prompt: prompt[kind].trim(),
+          requestKey: randomUuid(), referenceFileId: v.referenceUrl?.match(/\/files\/([^/]+)\/content/)?.[1],
+          uncertain: false };
+    rememberGeneration(v.id, attempt);
     setSubmission(attempt);
     setRejection(undefined);
     try {
-      const receipt = await exhibitApi.generate(v, kind, text, key, referenceId);
+      const receipt = await exhibitApi.generate({id: v.id, revision: attempt.revision}, kind, attempt.prompt, attempt.requestKey, attempt.referenceFileId);
+      rememberReceipt(v.id, kind, receipt.id);
+      setOwnStage(previous => ({ ...previous, [kind]: receipt.id }));
+      rememberGeneration(v.id);
       stages.setData((list) => [receipt, ...(list ?? []).filter((s) => s.id !== receipt.id)]);
       setSubmission(undefined);
     } catch (e) {
-      if (isServiceUnavailable(e) && !(e instanceof ApiClientError && e.code === 'REQUEST_NOT_SENT')) {
+      if ((submission?.uncertain && e instanceof ApiClientError && e.code === 'REQUEST_NOT_SENT') ||
+          (isServiceUnavailable(e) && !(e instanceof ApiClientError && e.code === 'REQUEST_NOT_SENT'))) {
         setSubmission({ ...attempt, uncertain: true });
       } else {
+        rememberGeneration(v.id);
         setSubmission(undefined);
         setRejection({ kind, message: apiMessage(e) });
       }
       return;
     } finally {
       stages.reload();
-    }
-    intent.current.delete(identity);
-    try {
-      sessionStorage.removeItem(slot);
-    } catch {
-      // The server has acknowledged this intent.
     }
     setPrompt((prev) => ({ ...prev, [kind]: '' }));
   }
@@ -222,13 +230,14 @@ export function ExhibitWorkshop({
   }
   const locked = busy || occupied || !stages.data || !!stages.error || !!submission?.uncertain;
   function generateButton(kind: StageKind) {
-    const stage = stages.data?.find((item) => item.kind === kind);
+    const stage = ownStage[kind] ? stages.data?.find((item) => item.id === ownStage[kind])
+      : stages.data?.find((item) => item.kind === kind);
     const retrying = submission?.kind === kind && submission.uncertain;
     return (
       <ExhibitGenerationControl kind={kind} stage={stage} submission={submission?.kind === kind ? submission : undefined}
         rejection={rejection?.kind === kind ? rejection.message : undefined}
         disabled={
-          (retrying ? busy || occupied || !stages.data || !!stages.error : locked) ||
+          retrying ? busy || occupied || !stages.data || !!stages.error : locked ||
           (kind !== 'TEXTURE' && !prompt[kind].trim()) ||
           (['TEXTURE', 'REFERENCE'].includes(kind) && !v.referenceUrl)
         }
@@ -315,6 +324,7 @@ export function ExhibitWorkshop({
             {promptField('REFERENCE')}
             {generateButton('REFERENCE')}
             <h3>全身材质</h3>
+            <ExhibitModelFiles archiveId={v.archiveId} exhibitId={v.id} purpose="texture" />
             <p>采用当前外观参考生成 2K PBR 贴图。</p>
             {generateButton('TEXTURE')}
           </section>

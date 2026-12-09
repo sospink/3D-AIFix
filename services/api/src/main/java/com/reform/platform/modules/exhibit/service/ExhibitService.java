@@ -309,6 +309,10 @@ public class ExhibitService {
         return s;
     }
 
+    void authorizeInventory(String archive, String actor) {
+        source(archive, actor, false);
+    }
+
     private ExhibitRow required(String id) {
         var row = versions.selectById(id);
         if (row == null) throw Values.missing();
