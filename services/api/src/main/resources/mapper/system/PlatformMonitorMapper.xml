@@ -31,18 +31,23 @@
     <select id="lastSample" resultType="long">SELECT MAX(sampled_at_ms) FROM platform_monitor_samples</select>
     <select id="nodes" resultType="com.reform.platform.modules.system.mapper.PlatformMonitorMapper$Node">
         SELECT worker_id AS id, capabilities, last_seen FROM worker_nodes
-        WHERE last_seen &gt; #{since} ORDER BY worker_id LIMIT 100
+        WHERE last_seen &gt; #{since} ORDER BY worker_id LIMIT #{size} OFFSET #{offset}
     </select>
     <select id="activeNodes" resultType="long">
         SELECT COUNT(*) FROM worker_nodes WHERE last_seen &gt; #{since}
     </select>
+    <sql id="recentAccountChanges">
+        FROM audit_events WHERE action_name IN ('USER_UPDATED','USER_DELETED','USER_PASSWORD_RESET')
+        AND created_at &gt;= #{since}
+    </sql>
+    <select id="accountEventCount" resultType="long">
+        SELECT COUNT(*) <include refid="recentAccountChanges"/>
+    </select>
     <select id="accountEvents" resultType="com.reform.platform.modules.system.mapper.PlatformMonitorMapper$Event">
         SELECT id, actor, action_name AS action, resource_id AS resource, created_at,
         <choose><when test="mysql">UNIX_TIMESTAMP(created_at)</when><otherwise>NULL</otherwise></choose> AS epoch
-        FROM audit_events
-        WHERE action_name IN ('USER_UPDATED','USER_DELETED','USER_PASSWORD_RESET')
-          AND created_at &gt;= #{since}
-        ORDER BY created_at DESC, id DESC LIMIT 20
+        <include refid="recentAccountChanges"/>
+        ORDER BY created_at DESC, id DESC LIMIT #{size} OFFSET #{offset}
     </select>
     <delete id="deleteBefore">DELETE FROM platform_monitor_samples WHERE sampled_at_ms &lt; #{before}</delete>
 </mapper>

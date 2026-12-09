@@ -30,8 +30,14 @@
 .kin-hd__clock { display: inline-flex; flex-shrink: 0; align-items: baseline; white-space: nowrap; font-family: "Kin Pixel Square","Helvetica Neue",sans-serif; font-size: 14px; font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: #fcfcfc; }
 .kin-hd__seconds { color: #a4a4aa; }
 .kin-hd__rule { display: block; flex-shrink: 0; width: 1px; height: 16px; margin: 0 4px; background: rgba(252,252,252,.2); }
-.kin-workspace-header .top-nav-brand > .relative > button { height: 40px; padding: 0 8px; border-radius: 10px; color: #c4c4ca; font-size: 13px; }
+.kin-workspace-header .top-nav-brand > .relative > button { height: 40px; padding: 0 8px; border-radius: 10px; color: #c4c4ca; font-size: 13px; transition: background-color 200ms cubic-bezier(.23,1,.32,1), color 200ms cubic-bezier(.23,1,.32,1), transform 160ms cubic-bezier(.23,1,.32,1); }
+.kin-workspace-header .top-nav-brand > .relative > button:hover { background: rgba(252,252,252,.06); color: #fcfcfc; }
+.kin-workspace-header .top-nav-brand > .relative > button:active { transform: scale(.97); }
 .kin-workspace-header .top-nav-brand > .relative > button > span { max-width: 126px; }
+.kin-workspace-header .top-nav-brand > .relative > button svg,
+.kin-workspace-header .top-nav-actions > .relative > button svg { transition: transform 160ms cubic-bezier(.23,1,.32,1); flex-shrink: 0; }
+.kin-workspace-header .top-nav-brand > .relative > button[aria-expanded="true"] svg,
+.kin-workspace-header .top-nav-actions > .relative > button[aria-expanded="true"] svg { transform: rotate(180deg); }
 .kin-workspace-header .top-nav-modules { min-width: 0; }
 .kin-workspace-header .top-nav-modules > div {
   height: 40px; width: auto; min-width: 320px; padding: 0;
@@ -60,7 +66,7 @@
 .kin-workspace-header .live-connection .online { background: #7cf8fa; }
 .kin-workspace-header .top-nav-actions > .platform-connection-trigger { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 28px; height: 36px; padding: 0; background: transparent; cursor: pointer; }
 .kin-workspace-header .top-nav-actions > .platform-connection-trigger:hover { background: var(--kin-fill-1); }
-.platform-connection-trigger:focus-visible { outline: 2px solid var(--kin-cyan); outline-offset: -2px; }
+.platform-connection-trigger:focus-visible { outline: 2px solid var(--kin-focus-ring, var(--kin-cyan)); outline-offset: -2px; }
 .platform-connection-dot { display: block; width: 6px; height: 6px; border-radius: 50%; background: #f3c677; }
 .platform-connection-dot.is-ready { background: #85d4ae; }
 .kin-workspace-header .kin-project-menu__list { max-height: min(360px,calc(100dvh - 190px)); overflow-y: auto; }
@@ -122,3 +128,14 @@
   .kin-workspace-header .kin-project-menu { left: 4px; top: 45px; width: min(280px, calc(100% - 8px)); }
   .kin-workspace-header .kin-hd__bar { position: relative; }
 }
+.command-search-pages > [role="group"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--kin-line, #ffffff18);
+}
+.command-search-pages small { color: var(--color-text-secondary, #b4b4b9); }
+.command-search-pages .live-pagination,
+.kin-project-menu .live-pagination { padding: 4px; margin: 0; }

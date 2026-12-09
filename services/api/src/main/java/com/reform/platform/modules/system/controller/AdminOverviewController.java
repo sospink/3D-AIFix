@@ -21,7 +21,11 @@ public class AdminOverviewController {
 
     @GetMapping("/overview")
     public ApiResponse<AdminOverviewView> get(
-            Principal actor, @RequestParam(defaultValue = "7") int days) {
-        return Api.data(overview.get(days, actor.getName()));
+            Principal actor,
+            @RequestParam(defaultValue = "7") int days,
+            @RequestParam(defaultValue = "1") int nodePage,
+            @RequestParam(defaultValue = "1") int attentionPage,
+            @RequestParam(defaultValue = "8") int size) {
+        return Api.data(overview.get(days, actor.getName(), nodePage, attentionPage, size));
     }
 }

@@ -12,7 +12,7 @@ export const exhibitApi = {
     apiRequest<{ archiveId: string | null; draftId: string | null }>(
       `/projects/${encodeURIComponent(project)}/exhibits/lookup?versionId=${encodeURIComponent(version)}`,
     ),
-  catalogue: (id: string) => apiRequest<ExhibitCatalogue>(archive(id)),
+  catalogue: (id: string, page=1, size=8) => apiRequest<ExhibitCatalogue>(`${archive(id)}?page=${page}&size=${size}`),
   draft: (id: string) => apiRequest<ExhibitVersion>(archive(id), write('POST')),
   save: (v: ExhibitVersion, input: Pick<ExhibitVersion, 'title' | 'motion' | 'scene'>) =>
     apiRequest<ExhibitVersion>(exhibit(v.id), write('PUT', { revision: v.revision, ...input })),
@@ -34,7 +34,10 @@ export const exhibitApi = {
       body: data,
     });
   },
-  stages: (id: string) => apiRequest<ExhibitStage[]>(stages(id)),
+  activity: (id: string, pinned: string[]) =>
+    apiRequest<ExhibitStage[]>(`${stages(id)}/activity?${new URLSearchParams(pinned.map(key=>['pinned',key]))}`),
+  history: (id: string, page: number, size: number, scenes=false) =>
+    apiRequest<{items:ExhibitStage[]; total:number; page:number; size:number}>(`${stages(id)}/history?page=${page}&size=${size}&scenes=${scenes}`),
   receipt: (id: string, key: string, signal?: AbortSignal) =>
     apiRequest<ExhibitStage | null>(`${stages(id)}/by-request/${encodeURIComponent(key)}`, {signal}),
   generate: (

@@ -31,6 +31,7 @@
   --kin-yellow-hover: #ecf04a;
   --kin-lavender: #c8a9eb;
   --kin-cyan: #7cf8fa;
+  --kin-focus-ring: var(--kin-cyan);
   --kin-radius-control: 10px;
   --kin-radius-card: 20px;
   --kin-radius-panel: 22px;
@@ -107,8 +108,8 @@ body:has(.live-app, .live-login),
 
 .live-app :focus-visible,
 .live-login :focus-visible {
-  outline: 2px solid var(--kin-cyan);
-  outline-offset: 3px;
+  outline: 2px solid var(--kin-focus-ring);
+  outline-offset: 2px;
 }
 
 /*
@@ -190,7 +191,7 @@ body:has(.live-app, .live-login),
   border-end-end-radius: calc(var(--kin-radius-card) - 1px);
 }
 .live-app .kin-row-list > :focus-visible {
-  outline: 2px solid var(--kin-cyan);
+  outline: 2px solid var(--kin-focus-ring);
   outline-offset: -3px;
 }
 
@@ -378,8 +379,10 @@ body:has(.live-app, .live-login),
 .live-app textarea.studio-prompt-input { resize: vertical; }
 .live-app .studio-prompt-input::placeholder { color: var(--kin-muted); }
 .live-app .studio-prompt-input:focus-visible {
-  border-color: var(--kin-yellow);
-  box-shadow: 0 0 0 2px #e2e62618;
+  border-color: var(--kin-focus-ring);
+  outline: 2px solid var(--kin-focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(124, 248, 250, .06);
 }
 .live-app .live-field :where(input, textarea),
 .live-login .live-field :where(input, textarea),
@@ -436,7 +439,44 @@ body:has(.live-app, .live-login),
   box-shadow: var(--kin-lift), 0 24px 64px rgba(0, 0, 0, .4);
   color: var(--kin-ink);
 }
-.live-app dialog::backdrop { background: rgba(0, 0, 0, .62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.live-app .live-dialog {
+  opacity: 0;
+  transform: translateY(6px) scale(.98);
+  transition:
+    opacity 160ms var(--kin-ease),
+    transform 180ms var(--kin-ease-expo),
+    overlay 180ms allow-discrete,
+    display 180ms allow-discrete;
+}
+.live-app .live-dialog[open] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  animation: none;
+}
+@starting-style {
+  .live-app .live-dialog[open] {
+    opacity: 0;
+    transform: translateY(6px) scale(.98);
+  }
+}
+.live-app dialog::backdrop {
+  background: rgba(0, 0, 0, .62);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  transition:
+    opacity 160ms var(--kin-ease),
+    overlay 180ms allow-discrete,
+    display 180ms allow-discrete;
+}
+.live-app dialog[open]::backdrop {
+  opacity: 1;
+}
+@starting-style {
+  .live-app dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
 .live-app .live-dialog > header,
 .live-app dialog > header { border-color: var(--kin-rule-quiet); }
 
@@ -498,7 +538,7 @@ body:has(.live-app, .live-login),
 /* Draw one focus indicator on the surface even when the input is nested. */
 .live-app .kin-search-surface > input:focus-visible { outline: none; }
 :root:has(.live-app, .live-login) :is(.kin-search-surface:has(> input:focus-visible), .kin-search-surface:focus-visible, .live-search input:focus-visible, .studio-select-search:focus-within, .studio-select-trigger:focus-visible) {
-  outline: 2px solid var(--kin-secondary) !important;
+  outline: 2px solid var(--kin-focus-ring) !important;
   outline-offset: 2px;
 }
 :root:has(.live-app, .live-login) .studio-select-trigger[aria-invalid="true"] { border-color: var(--color-error); }
@@ -557,13 +597,114 @@ body:has(.live-app, .live-login),
   :root:has(.live-app, .live-login) .studio-select-panel { max-width: calc(100vw - 24px); }
 }
 
+/* Precision custom slider for viewport controls and comparison dividers. */
+.live-app input[type="range"].kin-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 16px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  --range-accent: var(--kin-yellow);
+  --range-pct: 50%;
+}
+.live-app input[type="range"].kin-range--patch {
+  --range-accent: #edb263;
+}
+.live-app input[type="range"].kin-range::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--range-accent) 0%,
+    var(--range-accent) var(--range-pct),
+    rgba(252, 252, 252, .18) var(--range-pct),
+    rgba(252, 252, 252, .18) 100%
+  );
+}
+.live-app input[type="range"].kin-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  border: 1.5px solid #141617;
+  background: var(--range-accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .5);
+  transition: transform 140ms var(--kin-ease), box-shadow 140ms var(--kin-ease);
+}
+.live-app input[type="range"].kin-range:hover::-webkit-slider-thumb {
+  transform: scale(1.16);
+  box-shadow: 0 0 0 3px rgba(252, 252, 252, .12), 0 1px 4px rgba(0, 0, 0, .5);
+}
+.live-app input[type="range"].kin-range:active::-webkit-slider-thumb {
+  transform: scale(1.22);
+}
+.live-app input[type="range"].kin-range::-moz-range-track {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(252, 252, 252, .18);
+}
+.live-app input[type="range"].kin-range::-moz-range-progress {
+  height: 3px;
+  border-radius: 999px;
+  background: var(--range-accent);
+}
+.live-app input[type="range"].kin-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid #141617;
+  background: var(--range-accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .5);
+  transition: transform 140ms var(--kin-ease), box-shadow 140ms var(--kin-ease);
+}
+.live-app input[type="range"].kin-range:hover::-moz-range-thumb {
+  transform: scale(1.16);
+}
+
+/* Compact copy button with confirmation feedback for IDs and hashes. */
+.live-app .kin-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--kin-muted);
+  font-size: 11px;
+  vertical-align: middle;
+  transition: background-color 160ms var(--kin-ease), color 160ms var(--kin-ease), transform 140ms var(--kin-ease);
+}
+.live-app .kin-copy-btn:hover {
+  background: var(--kin-fill-2);
+  color: var(--kin-ink);
+}
+.live-app .kin-copy-btn:active {
+  transform: scale(var(--kin-press));
+}
+.live-app .kin-copy-btn.is-copied {
+  color: var(--color-success);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .live-app .btn-primary-craft,
   .live-app .live-btn,
   .live-login .live-btn,
   .live-app .kin-button-secondary,
-  .live-app .kin-asset-card { transition: none; }
+  .live-app .kin-asset-card,
+  .live-app .live-dialog,
+  .live-app dialog::backdrop,
+  .live-app .kin-copy-btn,
+  .live-app input[type="range"].kin-range::-webkit-slider-thumb,
+  .live-app input[type="range"].kin-range::-moz-range-thumb { transition: none; }
   .live-app .btn-primary-craft:active:not(:disabled),
   .live-app .live-btn:active:not(:disabled),
-  .live-login .live-btn:active:not(:disabled) { transform: none; }
+  .live-login .live-btn:active:not(:disabled),
+  .live-app .kin-copy-btn:active { transform: none; }
 }

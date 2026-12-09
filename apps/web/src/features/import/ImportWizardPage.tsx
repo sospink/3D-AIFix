@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import { Check } from 'lucide-react';
 import { randomUuid } from '../../shared/runtime/browserCrypto';
 import { AppIcon } from '../../components/AppIcon';
 import { StudioSelect } from '../../components/StudioSelect';
+import { SlidingTabs } from '../../components/SlidingTabs';
 import { SpatialViewport3D } from '../../components/SpatialViewport3D';
 import { canCreateAsset, normalizedBounds } from '../../domain/workflow';
 import { bindLocalModel, parseModelFile, releaseServerModel } from '../../three/localModels';
@@ -29,13 +32,14 @@ interface Props {
     resumable?: {
       items: { draft: UploadDraft; uploadedBytes?: number; expiresAt?: string }[];
       loading: boolean; error?: string; page: number; pageCount: number;
+      showLocalDrafts: boolean; onChooseLocal: (local: boolean) => void;
       onPage: (page: number) => void; onReload: () => void;
       onSelect: (draft: UploadDraft) => void; onCancel: (draft: UploadDraft) => void;
     };
   };
 }
 const steps = ['选择来源', '文件与资源', '单位与方向', '核对并创建'];
-const fieldClass = 'w-full h-10 px-sm rounded-sm border border-border-control bg-background text-body text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+const fieldClass = 'w-full h-10 px-sm rounded-sm border border-border-control bg-background text-body text-text-primary';
 const panelClass = 'p-lg rounded-md bg-surface border border-border-subtle flex flex-col gap-md';
 
 export function ImportWizardPage({ step, wizard, onUpdateWizard, onNavigate, onCreateAsset, production }: Props) {
@@ -44,6 +48,7 @@ export function ImportWizardPage({ step, wizard, onUpdateWizard, onNavigate, onC
   useEffect(() => () => { parseGeneration.current += 1; }, []);
   const [parsing, setParsing] = useState(false);
   const [error, setError] = useState('');
+  const reducedMotion = useReducedMotion();
   const index = Number(step.slice(-1)) - 1;
   const model = wizard.parsedModel;
   const packaged = wizard.packageInput;
@@ -130,14 +135,24 @@ export function ImportWizardPage({ step, wizard, onUpdateWizard, onNavigate, onC
     <header className="shrink-0 p-md md:px-xl border-b border-border-subtle bg-surface flex flex-wrap items-center gap-md">
       <button disabled={locked} className="text-label text-text-secondary disabled:opacity-40" onClick={() => index ? navigateStep(index - 1) : onNavigate('s04')}>← {index ? '上一步' : '返回资产库'}</button>
       <h1 className="text-workspace-title">导入模型 · 步骤 {index + 1} / 4 {steps[index]}</h1>
-      <nav className="ml-auto flex gap-sm flex-wrap" aria-label="导入步骤">
-        {steps.map((title, i) => <button key={title} onClick={() => navigateStep(i)}
-          disabled={locked || parsing || (i >= 2 && !inputReady) || (i === 3 && !wizard.unitConfirmed)} aria-current={i === index ? 'step' : undefined}
-          className={`px-sm py-xs rounded-sm text-caption disabled:opacity-40 ${i === index ? 'bg-primary-container text-primary' : 'text-text-muted'}`}>{i + 1}. {title}</button>)}
+      <nav className="ml-auto flex items-center gap-1.5 flex-wrap" aria-label="导入步骤">
+        {steps.map((title, i) => {
+          const done = i < index;
+          const active = i === index;
+          return <React.Fragment key={title}>
+            {i > 0 && <span aria-hidden="true" className={`hidden sm:inline-block w-4 h-[1px] transition-colors duration-200 ${done ? 'bg-success/60' : 'bg-border-subtle'}`} />}
+            <button onClick={() => navigateStep(i)}
+              disabled={locked || parsing || (i >= 2 && !inputReady) || (i === 3 && !wizard.unitConfirmed)} aria-current={active ? 'step' : undefined}
+              className={`px-2.5 py-1 rounded-[8px] text-caption inline-flex items-center gap-1.5 transition-[background-color,color,transform] duration-150 active:not-disabled:scale-[0.97] disabled:opacity-40 ${active ? 'bg-primary-container text-primary font-medium' : done ? 'text-success hover:bg-surface-hover' : 'text-text-muted hover:text-text-secondary'}`}>
+              <span className={`w-[16px] h-[16px] rounded-full inline-flex items-center justify-center text-[10px] font-technical ${done ? 'bg-success/20 text-success' : active ? 'bg-primary text-on-primary' : 'border border-border-control'}`}>{done ? <Check size={10} strokeWidth={2.5} aria-hidden="true" /> : i + 1}</span>
+              <span>{title}</span>
+            </button>
+          </React.Fragment>;
+        })}
       </nav>
     </header>
     {(error || production?.error || production?.canUpload === false) && <div role="alert" className="mx-lg mt-md p-md rounded-sm border border-error text-error text-body">{error || production?.error || '当前项目角色没有上传权限。'}</div>}
-    <main className="w-full max-w-[1120px] mx-auto p-lg md:p-xxl flex-1 min-h-0 flex flex-col gap-lg">
+    <motion.main key={step} initial={reducedMotion ? false : { opacity: 0, x: 6 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: reducedMotion ? 0.01 : 0.16, ease: [0.23, 1, 0.32, 1] }} className="w-full max-w-[1120px] mx-auto p-lg md:p-xxl flex-1 min-h-0 flex flex-col gap-lg">
       {index === 0 && <>
         <div className={panelClass}><h2 className="text-heading">上传模型文件</h2>
           <p className="text-body text-text-secondary">{production ? '请先在扫描软件完成采集与导出。完成四步核对后，原始文件将上传至项目存储，并排队进行实际网格分析。' : '请先在扫描软件完成采集与导出。文件仅在当前浏览器会话解析，不上传服务器；未连接扫描仪或 AI 服务。'}</p>
@@ -166,6 +181,9 @@ export function ImportWizardPage({ step, wizard, onUpdateWizard, onNavigate, onC
             <button type="button" disabled={locked || production.resumable.loading} className="text-caption text-primary disabled:opacity-40" onClick={production.resumable.onReload}>刷新会话</button>
           </div>
           <p className="text-caption text-text-muted">仅显示当前账号在本项目的会话。刷新后文件需重新选择；会核对原文件内容、单位、方向与资产名称，已经收到的分块不会重传。</p>
+          <SlidingTabs ariaLabel="续传记录来源" value={production.resumable.showLocalDrafts ? 'local' : 'server'}
+            onChange={value => production.resumable?.onChooseLocal(value === 'local')} size="sm" fullWidth={false}
+            items={[{ id: 'server', label: '服务端会话' }, { id: 'local', label: '本机草稿' }]} />
           {production.resumable.error && <p role="alert" className="text-caption text-error">{production.resumable.error}</p>}
           {production.resumable.loading && <p role="status" className="text-caption text-text-muted">正在核对服务端上传会话…</p>}
           {!production.resumable.loading && !production.resumable.items.length && <p className="text-caption text-text-muted">没有待恢复的上传。</p>}
@@ -218,6 +236,6 @@ export function ImportWizardPage({ step, wizard, onUpdateWizard, onNavigate, onC
         {!production?.busy && production?.onCancelSession && <button type="button" disabled={!production.canUpload} className="px-md h-10 rounded-sm border border-border-control disabled:opacity-40" onClick={production.onCancelSession}>取消此上传会话</button>}
         <button disabled={!canCreateAsset(wizard) || locked} className="px-md h-10 rounded-sm btn-primary-craft disabled:opacity-40" onClick={() => onCreateAsset(true)}>{production?.busy ? '正在上传与创建…' : production?.selectedUpload ? '继续上传并分析' : production ? '创建资产并分析' : '创建资产并查看模型'}</button>
       </div></>}
-    </main>
+    </motion.main>
   </div>;
 }

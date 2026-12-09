@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { displayName } from '../../domain/displayName';
 import { Plus, Search, ShieldCheck, UserPlus, UserRound } from 'lucide-react';
 import { StudioSelect } from '../../components/StudioSelect';
+import { TableSkeleton } from '../../components/Skeleton';
 import { liveApi } from '../production/api';
 import type { Project, Session } from '../production/types';
-import { Confirm, Empty, ErrorState, label, Notice, Pagination, Pending } from '../production/ui';
+import { Confirm, Empty, ErrorState, label, Notice, Pagination } from '../production/ui';
 import { canManageProject } from '../../domain/projectAccess';
 import { DownloadPolicyPanel } from '../projects/DownloadPolicyPanel';
 import { DownloadPolicyProvider } from '../projects/DownloadPolicyProvider';
@@ -12,9 +13,11 @@ import { ExistingMemberDialog, PasswordReset, PersonnelEditor, ProjectGrantsEdit
 import { usePersonnel } from './usePersonnel';
 import type { Person } from './personnelApi';
 import './personnel.css';
+import { AccountProjectGrants } from './AccountProjectGrants';
+import { ProjectPickerDialog } from '../projects/ProjectPickerDialog';
 
 interface Props {
-  session: Session; projects: Project[]; initialProjectId?: string;
+  session: Session; initialProject?: Project;
   notify: (message: string) => void;
   registerLeaveGuard?: (guard: () => boolean) => () => void;
   guardProjectChange: (change: () => void) => void;
@@ -22,15 +25,17 @@ interface Props {
 interface Confirmation { title: string; description: string; action: string; danger: boolean; run: () => Promise<void>; }
 
 /** One personnel surface for account administration and scoped project membership. */
-export function UsersPage({ session, projects, initialProjectId, notify, registerLeaveGuard, guardProjectChange }: Props) {
+export function UsersPage({ session, initialProject, notify, registerLeaveGuard, guardProjectChange }: Props) {
   const admin = session.role === 'ADMIN';
-  const [projectId, setProjectId] = useState(initialProjectId || (admin ? '' : projects[0]?.id || ''));
+  const [projectId, setProjectId] = useState(initialProject?.id ?? '');
   const [q, setQ] = useState(''), [search, setSearch] = useState('');
   const [role, setRole] = useState(''), [enabled, setEnabled] = useState(''), [page, setPage] = useState(1);
   const [editor, setEditor] = useState<Person | 'new' | null>(null);
   const [reset, setReset] = useState<Person | null>(null), [grants, setGrants] = useState<Person | null>(null);
   const [adding, setAdding] = useState(false), [confirm, setConfirm] = useState<Confirmation | null>(null);
-  const project = projects.find(item => item.id === projectId);
+  const [pickingProject, setPickingProject] = useState(false);
+  const [chosenProject, setChosenProject] = useState<Project | null>(null);
+  const project = initialProject?.id === projectId ? initialProject : chosenProject?.id === projectId ? chosenProject : undefined;
   const manage = admin || !!project && canManageProject(project, session);
   const identity = `${session.username}|${session.role}|${project?.currentRole || ''}`;
   const users = usePersonnel(identity, { q: search, projectId, role, enabled, page });
@@ -58,8 +63,10 @@ export function UsersPage({ session, projects, initialProjectId, notify, registe
     </header>
     <div className="live-toolbar">
       <label className="live-search"><Search size={16} /><input aria-label="搜索用户名或姓名" placeholder="搜索账号或姓名" value={q} onChange={event => setQ(event.target.value)} /></label>
-      <StudioSelect aria-label="按项目筛选人员" value={projectId} onValueChange={id => guardProjectChange(() => { setProjectId(id); setPage(1); })}
-        options={[...(admin ? [{ value: '', label: '全部人员 · 所有项目' }] : []), ...projects.map(item => ({ value: item.id, label: `${displayName(item.name)}${item.status === 'ARCHIVED' ? ' · 已归档' : ''}` }))]} />
+      <button type="button" className="live-btn secondary" aria-label="按项目筛选人员" onClick={() => setPickingProject(true)}>
+        {project ? displayName(project.name) : '全部人员 · 所有项目'}</button>
+      {pickingProject && <ProjectPickerDialog title="按项目筛选人员" allLabel={admin ? '全部人员 · 所有项目' : undefined} onClose={() => setPickingProject(false)}
+        onSelect={selection => { setPickingProject(false); guardProjectChange(() => { setChosenProject(selection); setProjectId(selection?.id ?? ''); setPage(1); }); }}/>}
       <StudioSelect aria-label="按角色筛选人员" value={role} onValueChange={value => { setRole(value); setPage(1); }}
         options={[{ value: '', label: '全部角色' }, ...(admin ? [{ value: 'ADMIN', label: '平台管理员' }] : []), { value: 'OWNER', label: '项目所有者' }, { value: 'EDITOR', label: '操作员' }, { value: 'REVIEWER', label: '评审员' }, { value: 'VIEWER', label: '访客' }]} />
       <StudioSelect aria-label="按账号状态筛选" value={enabled} onValueChange={value => { setEnabled(value); setPage(1); }}
@@ -67,7 +74,7 @@ export function UsersPage({ session, projects, initialProjectId, notify, registe
     </div>
     {project?.status === 'ARCHIVED' && <Notice tone="info">项目内容已归档；成员授权及文件访问策略仍可维护。</Notice>}
     {!manage && <Notice tone="info">当前项目仅可查看人员；修改授权需要项目所有者或管理员权限。</Notice>}
-    {users.error ? <ErrorState error={users.error} retry={users.reload} /> : users.loading ? <Pending label="正在读取人员与项目授权" />
+    {users.error ? <ErrorState error={users.error} retry={users.reload} /> : users.loading ? <TableSkeleton rows={5} label="正在读取人员与项目授权" />
       : !users.data?.items.length ? <Empty title="没有符合条件的人员" action={<button className="live-btn secondary" onClick={() => { setQ(''); setRole(''); setEnabled(''); setPage(1); }}>清除搜索与角色筛选</button>}>可调整项目筛选{manage && '，或添加成员'}。</Empty> : <>
         <div className="live-table-wrap"><table className="live-table personnel-table">
           <thead><tr><th>人员</th><th>角色与所属项目</th><th>账号状态</th><th>操作</th></tr></thead>
@@ -76,7 +83,7 @@ export function UsersPage({ session, projects, initialProjectId, notify, registe
             <td><div className="personnel-assignments">
               {person.role === 'ADMIN' && <span className="live-tag">平台管理员 · 所有项目</span>}
               {person.assignments.slice(0, 3).map(item => <span key={item.projectId} className="personnel-assignment"><span title={item.projectName}>{item.projectName}</span><b>{label(item.role)}</b></span>)}
-              {person.assignments.length > 3 && <button type="button" className="live-text-button" onClick={() => setGrants(person)}>另 {person.assignments.length - 3} 个项目</button>}
+              {(person.assignmentCount ?? person.assignments.length) > 3 && <button type="button" className="live-text-button" onClick={() => setGrants(person)}>另 {(person.assignmentCount ?? person.assignments.length) - 3} 个项目</button>}
               {!person.assignments.length && person.role !== 'ADMIN' && <span className="live-muted">暂未分配项目</span>}
             </div></td>
             <td><span className={`live-status ${person.enabled ? 'success' : 'neutral'}`}><span className="live-status-dot" />{person.enabled ? '启用' : '停用'}</span></td>
@@ -104,8 +111,9 @@ export function UsersPage({ session, projects, initialProjectId, notify, registe
     {project && <DownloadPolicyProvider key={`${project.id}|${identity}`} projectId={project.id} username={session.username} globalRole={session.role} projectRole={project.currentRole}>
       <DownloadPolicyPanel project={project} session={session} notify={notify} registerLeaveGuard={registerLeaveGuard} />
     </DownloadPolicyProvider>}
-    {editor && admin && <PersonnelEditor value={editor} projects={projects} session={session} onClose={() => setEditor(null)} onSaved={() => saved(editor === 'new' ? '用户及项目授权已创建' : '用户资料已保存')} />}
-    {grants && manage && <ProjectGrantsEditor person={grants} projects={admin ? projects : project ? [project] : []} scope={admin ? undefined : project?.id} onClose={() => setGrants(null)} onSaved={() => saved('项目授权已保存')} />}
+    {editor && admin && <PersonnelEditor value={editor} projects={[]} session={session} onClose={() => setEditor(null)} onSaved={() => saved(editor === 'new' ? '用户及项目授权已创建' : '用户资料已保存')} />}
+    {grants && manage && (admin ? <AccountProjectGrants person={grants} onClose={() => setGrants(null)} onSaved={() => saved('项目授权已保存')} /> :
+      <ProjectGrantsEditor person={grants} projects={project ? [project] : []} scope={project?.id} onClose={() => setGrants(null)} onSaved={() => saved('项目授权已保存')} />)}
     {adding && project && manage && <ExistingMemberDialog project={project} onClose={() => setAdding(false)} onSaved={() => saved('已有账号已加入项目')} />}
     {reset && admin && <PasswordReset value={reset} onClose={() => setReset(null)} onSaved={() => saved('密码已重置，旧会话已失效')} />}
     {confirm && admin && <Confirm {...confirm} onConfirm={confirm.run} onClose={() => setConfirm(null)} />}

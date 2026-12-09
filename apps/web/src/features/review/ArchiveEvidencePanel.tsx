@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, LoaderCircle, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Download, LoaderCircle, RefreshCw, ShieldCheck } from 'lucide-react';
+import { CopyIdButton } from '../../components/CopyIdButton';
 import { evidencePresentation, evidenceVerificationLabel } from '../../domain/archiveEvidence';
 import { apiMessage, liveApi } from '../production/api';
 import type { ArchiveEvidence, ArchiveEvidenceVerification } from '../production/types';
@@ -14,20 +15,9 @@ export function EvidenceStatusChip({ status }: { status?: string }) {
 }
 
 function CopyValue({ name, value }: { name: string; value: string }) {
-  const [message, setMessage] = useState('');
-  const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   return <div className="min-w-0 flex items-start gap-sm">
     <span className="min-w-0 flex-1 font-technical text-[11.5px] break-all">{value}</span>
-    <button type="button" className="live-icon !w-[28px] !h-[28px]" aria-label={`复制${name}`} title={message || `复制${name}`}
-      onClick={async () => {
-        try {
-          if (!navigator.clipboard) throw new Error('clipboard unavailable');
-          await navigator.clipboard.writeText(value);
-          if (mounted.current) setMessage('已复制');
-        } catch { if (mounted.current) setMessage('复制不可用，请选择文本复制'); }
-      }}>{message === '已复制' ? <Check size={13} className="text-success" /> : <Copy size={13} />}</button>
-    <span role="status" className="sr-only">{message}</span>
+    <CopyIdButton value={value} label={`复制${name}`} className="!w-[26px] !h-[26px]" />
   </div>;
 }
 

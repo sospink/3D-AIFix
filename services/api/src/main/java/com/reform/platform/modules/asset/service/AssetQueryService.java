@@ -70,6 +70,17 @@ public class AssetQueryService {
                 assetVersionMapper.findAssetVersions(assetId).stream().map(this::version).toList();
         FrozenQualityEvaluation.attach(versions);
         result.put("versions", versions);
+        attachAppearanceSummary(result, versions);
+        result.put(
+                "plans",
+                repairPlanMapper.findAssetPlans(assetId).stream().map(this::planRow).toList());
+        result.put("tasks", Values.camelList(taskRunMapper.findAssetTasks(assetId)));
+        result.put("decisions", Values.camelList(reviewDecisionMapper.findAssetDecisions(assetId)));
+        return result;
+    }
+
+    static void attachAppearanceSummary(
+            Map<String, Object> result, List<Map<String, Object>> versions) {
         var current =
                 versions.stream()
                         .filter(version -> version.get("id").equals(result.get("currentVersionId")))
@@ -82,12 +93,6 @@ public class AssetQueryService {
                         || Boolean.TRUE.equals(appearance.get("texturesPreserved"));
         result.put("geometryOnly", !textures);
         result.put("texturesPreserved", textures);
-        result.put(
-                "plans",
-                repairPlanMapper.findAssetPlans(assetId).stream().map(this::planRow).toList());
-        result.put("tasks", Values.camelList(taskRunMapper.findAssetTasks(assetId)));
-        result.put("decisions", Values.camelList(reviewDecisionMapper.findAssetDecisions(assetId)));
-        return result;
     }
 
     public Map<String, Object> version(Map<String, Object> row) {

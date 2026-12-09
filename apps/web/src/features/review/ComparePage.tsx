@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, type CSSProperties } from 'react';
 import { AppIcon } from '../../components/AppIcon';
 import { OrientationGizmo } from '../../components/OrientationGizmo';
+import { SlidingTabs } from '../../components/SlidingTabs';
 import { SpatialViewport3D } from '../../components/SpatialViewport3D';
 import { CameraPose } from '../../three/viewportMath';
 import { Asset, ScreenId } from '../../types';
@@ -17,6 +18,7 @@ export interface CompareViewportContext {
   onQuaternion: (value: [number, number, number, number]) => void;
 }
 export interface CompareBackendBinding {
+  candidatePager?: React.ReactNode;
   executionParameters?: import('../production/types').RepairPlan | null;
   renderViewport: (context: CompareViewportContext) => React.ReactNode;
   candidates: { id: string; label: string; method: string }[];
@@ -118,25 +120,19 @@ export const ComparePage: React.FC<ComparePageProps> = ({
           </div>
 
           <div className="flex items-center gap-sm shrink-0">
-            <div className="inline-flex items-center p-xs bg-background rounded-sm border border-border-subtle gap-xs">
-              <button
-                type="button"
-                onClick={() => onNavigate('s08')}
-                className="px-sm py-xs rounded-xs text-text-muted hover:text-text-primary font-label text-label transition-colors duration-state-change whitespace-nowrap"
-              >
-                方案工作台
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('s09')}
-                className="px-sm py-xs rounded-xs text-text-muted hover:text-text-primary font-label text-label transition-colors duration-state-change whitespace-nowrap"
-              >
-                执行详情
-              </button>
-              <span className="px-sm py-xs rounded-xs bg-surface-raised text-text-primary font-label text-label whitespace-nowrap">
-                候选评审
-              </span>
-            </div>
+            <SlidingTabs
+              ariaLabel="工作流页面切换"
+              size="sm"
+              fullWidth={false}
+              showAmberDot={false}
+              value="s10"
+              onChange={(next) => { if (next !== 's10') onNavigate(next); }}
+              items={[
+                { id: 's08', label: '方案工作台' },
+                { id: 's09', label: '执行详情' },
+                { id: 's10', label: '候选评审' },
+              ]}
+            />
           </div>
         </header>
 
@@ -207,7 +203,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                 >
                   仅看补片
                 </button>
-                <div className="flex items-center gap-xs px-xs">
+                <div className="flex items-center gap-xs px-xs kin-geometry-key">
                   <span className="font-caption text-caption text-text-muted whitespace-nowrap">
                     补片透明度
                   </span>
@@ -218,9 +214,10 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                     value={patchOpacityPct}
                     onChange={(e) => setPatchOpacityPct(Number(e.target.value))}
                     aria-label="补片透明度"
-                    className="w-[68px] accent-[#EDB263] cursor-pointer"
+                    style={{ '--range-pct': `${(((patchOpacityPct - 15) / 85) * 100).toFixed(1)}%` } as CSSProperties}
+                    className="kin-range kin-range--patch w-[68px]"
                   />
-                  <span className="font-technical text-caption text-primary tabular-nums w-[34px]">
+                  <span className="font-technical text-caption text-[#EDB263] tabular-nums w-[34px]">
                     {patchOpacityPct}%
                   </span>
                 </div></>}
@@ -371,7 +368,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                 onClick={() => backend.onSelectCandidate(item.id)} aria-pressed={backend.selectedCandidateId === item.id}
                 className={`flex-1 min-w-[120px] p-sm rounded-sm text-left transition-colors duration-state-change ${backend.selectedCandidateId === item.id ? 'bg-primary-container border border-primary' : 'bg-background border border-border-subtle'}`}>
                 <div className="font-technical text-technical text-primary">{item.label}</div><div className="font-caption text-caption text-text-secondary">{item.method}</div>
-              </button>)}</div> : <div className="flex items-center gap-sm">
+              </button>)}{backend.candidatePager}</div> : <div className="flex items-center gap-sm">
                 <button
                   type="button"
                   onClick={() => setSelectedCandidate('A')}
@@ -453,7 +450,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                     backend ? backend.onCommentChange(e.target.value) : onUpdateAsset(asset.id, { reviewerComment: e.target.value })
                   }
                   placeholder="记录采用依据、例外情况或退回修改要求（必填）..."
-                  className="w-full p-sm bg-background text-text-primary placeholder:text-text-muted border border-border-control rounded-sm font-body text-label focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
+                  className="w-full p-sm bg-background text-text-primary placeholder:text-text-muted border border-border-control rounded-sm font-body text-label focus:border-primary"
                 />
               </div>
               {backend?.error && <p role="alert" className="p-sm border border-error/40 rounded-sm text-error text-caption">{backend.error}</p>}

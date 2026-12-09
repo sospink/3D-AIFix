@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import { useReducedMotion } from 'motion/react';
 import { Asset, AssetStatus, ScreenId } from '../types';
 import { AppIcon, IconName } from './AppIcon';
@@ -59,12 +59,9 @@ export const AssetShowcaseCard: React.FC<AssetShowcaseCardProps> = ({
 }) => {
   const prefersReducedMotion = useReducedMotion();
   const cardRef = useRef<HTMLElement>(null);
-  const [spotlight, setSpotlight] = useState<{ x: number; y: number; visible: boolean }>({
-    x: 50,
-    y: 50,
-    visible: false,
-  });
-  const [tilt, setTilt] = useState<{ rx: number; ry: number }>({ rx: 0, ry: 0 });
+  const spotlightRef = useRef<HTMLDivElement>(null);
+  const tiltRef = useRef<HTMLDivElement>(null);
+  const rectRef = useRef<DOMRect | null>(null);
 
   const statusMeta = STATUS_META[asset.status];
   const previewVariant =
@@ -74,27 +71,41 @@ export const AssetShowcaseCard: React.FC<AssetShowcaseCardProps> = ({
       ? 'preview'
       : 'damaged';
 
+  const handleMouseEnter = () => {
+    if (!cardRef.current) return;
+    rectRef.current = cardRef.current.getBoundingClientRect();
+  };
+
   const handleMouseMove = (e: React.MouseEvent<HTMLElement>) => {
     if (!cardRef.current) return;
-    const rect = cardRef.current.getBoundingClientRect();
+    const rect = rectRef.current ?? cardRef.current.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
-    setSpotlight({ x, y, visible: true });
+    if (spotlightRef.current) {
+      spotlightRef.current.style.opacity = '1';
+      spotlightRef.current.style.background = `radial-gradient(280px circle at ${x.toFixed(1)}px ${y.toFixed(1)}px, rgba(var(--spotlight-rgb, 237, 178, 99), 0.075), transparent 72%)`;
+    }
 
-    if (!prefersReducedMotion && rect.width > 0 && rect.height > 0) {
+    if (!prefersReducedMotion && tiltRef.current && rect.width > 0 && rect.height > 0) {
       const nx = (x / rect.width - 0.5) * 2; // -1..1
       const ny = (y / rect.height - 0.5) * 2; // -1..1
       // Strictly cap tilt at <= 1.8 deg
-      setTilt({
-        rx: -ny * 1.8,
-        ry: nx * 1.8,
-      });
+      const rx = -ny * 1.8;
+      const ry = nx * 1.8;
+      tiltRef.current.style.transition = 'transform 80ms ease-out';
+      tiltRef.current.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
     }
   };
 
   const handleMouseLeave = () => {
-    setSpotlight((prev) => ({ ...prev, visible: false }));
-    setTilt({ rx: 0, ry: 0 });
+    rectRef.current = null;
+    if (spotlightRef.current) {
+      spotlightRef.current.style.opacity = '0';
+    }
+    if (tiltRef.current) {
+      tiltRef.current.style.transition = 'transform 260ms cubic-bezier(0.23, 1, 0.32, 1)';
+      tiltRef.current.style.transform = 'rotateX(0deg) rotateY(0deg)';
+    }
   };
 
   const isRealScan = asset.sourceType === '真实扫描';
@@ -102,17 +113,16 @@ export const AssetShowcaseCard: React.FC<AssetShowcaseCardProps> = ({
   return (
     <article
       ref={cardRef}
+      onMouseEnter={handleMouseEnter}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
       className="kin-asset-card group relative rounded-[10px] bg-[#1A1D20] border border-[#262B30] hover:border-[#394047] transition-[transform,border-color,box-shadow] duration-200 ease-out hover:-translate-y-[3px] hover:shadow-[0_14px_30px_rgba(0,0,0,0.36)] overflow-hidden flex flex-col"
     >
       {/* Subtle Localized Pointer Spotlight (Restrained Spotlight Card) */}
       <div
+        ref={spotlightRef}
         aria-hidden="true"
-        style={{
-          opacity: spotlight.visible ? 1 : 0,
-          background: `radial-gradient(280px circle at ${spotlight.x}px ${spotlight.y}px, rgba(var(--spotlight-rgb, 237, 178, 99), 0.075), transparent 72%)`,
-        }}
+        style={{ opacity: 0 }}
         className="pointer-events-none absolute inset-0 z-10 transition-opacity duration-200"
       />
 
@@ -120,7 +130,7 @@ export const AssetShowcaseCard: React.FC<AssetShowcaseCardProps> = ({
       <button
         type="button"
         onClick={() => onSelectAssetAndNavigate(asset.id, 's08')}
-        className="kin-asset-artwork relative h-[228px] w-full bg-[#15181A] flex items-center justify-center p-md text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/80 overflow-hidden"
+        className="kin-asset-artwork relative h-[228px] w-full bg-[#15181A] flex items-center justify-center p-md text-left cursor-pointer overflow-hidden"
         style={{ perspective: '900px' }}
       >
         {/* Subtle studio radial ambient backdrop */}
@@ -131,15 +141,7 @@ export const AssetShowcaseCard: React.FC<AssetShowcaseCardProps> = ({
 
         {/* Tilted Model Artwork Layer (<= 1.8deg) */}
         <div
-          style={{
-            transform: prefersReducedMotion
-              ? undefined
-              : `rotateX(${tilt.rx.toFixed(2)}deg) rotateY(${tilt.ry.toFixed(2)}deg)`,
-            transition:
-              tilt.rx === 0 && tilt.ry === 0
-                ? 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)'
-                : 'transform 80ms ease-out',
-          }}
+          ref={tiltRef}
           className="w-full h-full flex items-center justify-center will-change-transform"
         >
           {artwork ?? <StudioAssetArtwork
@@ -192,7 +194,7 @@ export const AssetShowcaseCard: React.FC<AssetShowcaseCardProps> = ({
             <button
               type="button"
               onClick={() => onSelectAssetAndNavigate(asset.id, asset.targetScreen)}
-              className="kin-button-secondary h-[30px] px-sm rounded-[6px] bg-[#24282B] hover:bg-[#2C3135] text-[#F0EEE9] border border-[#33393E] hover:border-[#4A535C] font-label text-[12px] whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/80"
+              className="kin-button-secondary h-[30px] px-sm rounded-[6px] bg-[#24282B] hover:bg-[#2C3135] text-[#F0EEE9] border border-[#33393E] hover:border-[#4A535C] font-label text-[12px] whitespace-nowrap transition-[color,background-color,transform] duration-150 active:scale-[0.97]"
             >
               {asset.actionLabel}
             </button>

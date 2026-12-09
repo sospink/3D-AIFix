@@ -65,6 +65,29 @@ class AdminOverviewIntegrationTest {
     }
 
     @Test
+    void recentChangesRemainReachableBeyondOldTwentyRowLimit() throws Exception {
+        for (int i = 0; i < 27; i++) {
+            db.update(
+                    "INSERT INTO audit_events(actor,action_name,resource_id) VALUES('admin','USER_UPDATED',?)",
+                    "changed-" + i);
+        }
+        var first = overview.get(7, "admin", 1, 1, 8);
+        int total = Math.toIntExact(first.metrics().attentionTotal());
+        assertTrue(total >= 27);
+        var ids = new java.util.HashSet<String>();
+        for (int page = 1; (page - 1) * 8 < total; page++) {
+            var view = overview.get(7, "admin", 1, page, 8);
+            assertEquals(total, view.metrics().attentionTotal());
+            assertEquals(Math.min(8, total - (page - 1) * 8), view.attention().size());
+            for (var row : view.attention()) assertTrue(ids.add(row.id()));
+        }
+        mvc.perform(
+                        get("/api/v1/system/admin/overview?attentionPage=0")
+                                .with(user("admin").roles("ADMIN")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void missingHistoryStaysNullAndThirtyDaysAreBounded() {
         var data = overview.get(30, "admin");
         assertEquals(30, data.series().size());

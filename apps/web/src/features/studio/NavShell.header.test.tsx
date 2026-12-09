@@ -22,7 +22,7 @@ test('business navigation retains brand and role categories without duplicate bu
   const noop = () => undefined;
   const groups = roleNavigation({ role: 'MEMBER', projectRole: 'OWNER', projectId: 'p', archived: false, assetId: 'a' });
   const html = renderToStaticMarkup(<TopNavBar currentProject="实际项目"
-    projects={[{ id: 'p', name: '实际项目' }]} onSelectProjectId={noop}
+    loadProjects={async () => ({items:[],total:0,page:1,size:8})} onSelectProjectId={noop}
     groups={groups} route={{ page: 'studio', projectId: 'p', assetId: 'a' }} onNavigateRoute={noop}
     userBadge={{ initial: '林', name: '林工', role: '项目所有者' }}
     onOpenCommandPalette={noop} onOpenHome={noop} connection={<span>实际连接节点</span>} accountItems={[]} />);

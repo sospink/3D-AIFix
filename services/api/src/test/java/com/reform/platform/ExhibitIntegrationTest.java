@@ -91,6 +91,35 @@ class ExhibitIntegrationTest {
     }
 
     @Test
+    void publicationPageKeepsTheRestoredHeadAndPersonalDraftOutsideTheRequestedPage() {
+        var first = versions.create("arch", "editor");
+        versions.release(first.id(), "editor", new Release(0, 0), false);
+        for (int i = 1; i <= 10; i++) {
+            var next = versions.create("arch", "editor");
+            versions.release(next.id(), "editor", new Release(0, i), false);
+        }
+        versions.release(first.id(), "editor", new Release(1, 11), true);
+        var draft = versions.create("arch", "editor");
+        var a = versions.list("arch", "editor", 1, 4);
+        var b = versions.list("arch", "editor", 2, 4);
+        var c = versions.list("arch", "viewer", 3, 4);
+        assertEquals(11, a.total());
+        assertEquals(draft.id(), b.draft().id());
+        assertNull(c.draft());
+        assertEquals(first.id(), a.currentVersion().id());
+        assertEquals(4, a.versions().size());
+        assertEquals(3, c.versions().size());
+        assertEquals(
+                11,
+                java.util.stream.Stream.of(a, b, c)
+                        .flatMap(p -> p.versions().stream())
+                        .map(v -> v.id())
+                        .distinct()
+                        .count());
+        assertThrows(ResponseStatusException.class, () -> versions.list("arch", "viewer", 0, 4));
+    }
+
+    @Test
     void draftIsPersonalAndReleaseRemainsPinnedAcrossRefreshAndRollback() {
         var own = versions.create("arch", "editor");
         assertEquals(own.id(), versions.create("arch", "editor").id());

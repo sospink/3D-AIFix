@@ -44,7 +44,7 @@ export function ExhibitWorkspace({ archiveId, archiveTitle, originalUrl, sourceV
   const cameraFrame = useRef<(() => ExhibitCamera) | null>(null);
   const creating = useRef(false), active = useRef(true);
   const catalogue = remote.data, draft = catalogue?.draft;
-  const current = catalogue?.versions.find(v => v.id === catalogue.currentId);
+  const current = catalogue?.currentVersion ?? catalogue?.versions.find(v => v.id === catalogue.currentId);
   const making = editing && canEdit && !!draft;
   const track: Track = selected === 'original' ? 'original' : selected === 'published' && current ? 'published'
     : making ? 'draft' : current ? 'published' : 'original';

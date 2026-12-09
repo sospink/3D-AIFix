@@ -25,6 +25,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/projects")
 public class ProjectController {
+    @GetMapping("/page")
+    public ApiResponse<ProjectService.ProjectPage> page(
+            @RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "ALL") String status,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "12") int size,
+            Principal user) {
+        return Api.data(projects.page(user.getName(), q, status, page, size));
+    }
+
     private final ProjectService projects;
 
     public ProjectController(ProjectService projects) {

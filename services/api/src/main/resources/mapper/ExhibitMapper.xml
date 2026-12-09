@@ -15,7 +15,8 @@
  <select id="lookup" resultType="string">SELECT id FROM archives WHERE project_id=#{projectId} AND version_id=#{versionId} ORDER BY created_at DESC,id DESC LIMIT 1</select>
  <select id="head" resultType="com.reform.platform.modules.exhibit.mapper.ExhibitMapper$Head">SELECT archive_id,current_id,revision FROM exhibit_heads WHERE archive_id=#{id}</select>
  <select id="draft" resultType="com.reform.platform.modules.exhibit.entity.ExhibitRow">SELECT * FROM exhibit_versions WHERE archive_id=#{id} AND draft_owner=#{actor} AND status='DRAFT'</select>
- <select id="published" resultType="com.reform.platform.modules.exhibit.entity.ExhibitRow">SELECT * FROM exhibit_versions WHERE archive_id=#{id} AND status='PUBLISHED' ORDER BY created_at DESC,id DESC</select>
+ <select id="published" resultType="com.reform.platform.modules.exhibit.entity.ExhibitRow">SELECT * FROM exhibit_versions WHERE archive_id=#{id} AND status='PUBLISHED' ORDER BY created_at DESC,id DESC LIMIT #{size} OFFSET #{offset}</select>
+ <select id="countPublished" resultType="long">SELECT COUNT(*) FROM exhibit_versions WHERE archive_id=#{id} AND status='PUBLISHED'</select>
  <insert id="insertHead">INSERT INTO exhibit_heads(archive_id,revision) VALUES(#{id},0)</insert>
  <update id="advanceHead">UPDATE exhibit_heads SET current_id=#{current},revision=revision+1 WHERE archive_id=#{id} AND revision=#{revision}</update>
  <update id="saveDraft">UPDATE exhibit_versions SET title=#{row.title},motion=#{row.motion},scene_json=#{row.sceneJson},model_file_id=#{row.modelFileId},cover_file_id=#{row.coverFileId},reference_file_id=#{row.referenceFileId},revision=revision+1 WHERE id=#{row.id} AND status='DRAFT' AND revision=#{revision}</update>

@@ -54,11 +54,18 @@ public interface PlatformMonitorMapper extends BaseMapper<MonitorSample> {
 
     Long lastSample();
 
-    List<Node> nodes(@Param("since") Timestamp since);
+    List<Node> nodes(
+            @Param("since") Timestamp since, @Param("offset") int offset, @Param("size") int size);
 
     long activeNodes(@Param("since") Timestamp since);
 
-    List<Event> accountEvents(@Param("since") Timestamp since, @Param("mysql") boolean mysql);
+    long accountEventCount(@Param("since") Timestamp since);
+
+    List<Event> accountEvents(
+            @Param("since") Timestamp since,
+            @Param("mysql") boolean mysql,
+            @Param("offset") int offset,
+            @Param("size") int size);
 
     void deleteBefore(@Param("before") long before);
 }

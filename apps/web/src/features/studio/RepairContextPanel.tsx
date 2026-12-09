@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { FileText, Plus, Ruler, ShieldCheck, Trash2, X } from 'lucide-react';
 import { MagneticItem } from '../../components/MagneticItem';
 import { StudioSelect } from '../../components/StudioSelect';
@@ -7,7 +8,7 @@ import type { BoundaryLoop } from '../production/types';
 import type { ContextSelection, ReferenceInput, RepairContextBundle, RepairContextDraft, RepairReference, ReferenceDimension } from './contextTypes';
 import { referenceContentPath, validateReference, validateSelections } from './contextValidation';
 import { useDownloadAccess } from '../projects/DownloadPolicyProvider';
-import { Confirm, useRemote } from '../production/ui';
+import { Confirm, Modal, useRemote } from '../production/ui';
 import { liveApi } from '../production/api';
 import type { ReferenceVisionBinding } from './referenceVisionTypes';
 import { referenceVisionEnabled } from './referenceVision';
@@ -37,7 +38,27 @@ export function RepairContextPanel({ binding: b }: { binding: RepairContextBindi
   const canReadImages = downloadAccess.allowed('REFERENCE');
   const [editingBoundary, setEditingBoundary] = useState('');
   const [error, setError] = useState(''), [saved, setSaved] = useState('');
-  const [expanded, setExpanded] = useState(''), [hovered, setHovered] = useState('');
+  const [expanded, setExpanded] = useState('');
+  const [hoverPreview, setHoverPreview] = useState<{ ref: RepairReference; left: number; top: number; below: boolean } | null>(null);
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const reducedMotion = useReducedMotion();
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
+  const showHover = (refItem: RepairReference, target: HTMLElement) => {
+    window.clearTimeout(hoverTimer.current);
+    if (expanded === refItem.id) { setHoverPreview(null); return; }
+    const rect = target.getBoundingClientRect();
+    const width = 224;
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
+    const below = rect.top < 170;
+    const top = below ? rect.bottom + 8 : rect.top - 8;
+    hoverTimer.current = window.setTimeout(() => {
+      setHoverPreview({ ref: refItem, left, top, below });
+    }, 120);
+  };
+  const hideHover = () => {
+    window.clearTimeout(hoverTimer.current);
+    setHoverPreview(null);
+  };
   const [referenceEditor, setReferenceEditor] = useState<RepairReference | 'new' | null>(null);
   const [preview, setPreview] = useState<RepairReference | null>(null), [deleting, setDeleting] = useState<RepairReference | null>(null);
   const visionCapability = useRemote(`${b.vision?.assetId ?? ''}|${b.vision?.versionId ?? ''}`, () => b.vision ? liveApi.resources() : Promise.resolve(null));
@@ -121,10 +142,21 @@ export function RepairContextPanel({ binding: b }: { binding: RepairContextBindi
       <p className="text-[10.5px] text-[#929CA5] leading-relaxed">默认规划读取人工说明与元信息；可选图像理解需单独同意，建议经人工引用后才进入规划。尺寸是人工声明，不改变扫描几何。</p>
       {!canReadImages && bundle?.references.some(reference => reference.file) && <p role="status" className={small}>{downloadAccess.reason('REFERENCE')}参考标题与人工说明仍可查看。</p>}
       {!bundle?.references.length && <p className={small}>可添加实拍图片、尺寸规格或文字依据。</p>}
-      <div className="flex flex-wrap gap-xs">{bundle?.references.map(ref => <div key={ref.id} className="relative"><MagneticItem maxOffset={2}><button type="button" onMouseEnter={() => setHovered(ref.id)} onMouseLeave={() => setHovered('')} onFocus={() => setHovered(ref.id)} onBlur={() => setHovered('')} onClick={() => setExpanded(expanded === ref.id ? '' : ref.id)} aria-expanded={expanded === ref.id} className={`h-[36px] pl-1.5 pr-2.5 rounded-[8px] border inline-flex items-center gap-2 text-left transition-colors ${expanded === ref.id ? 'bg-[#24282B] border-[#EDB263]/55 text-[#F0EEE9]' : 'bg-[#171A1C] border-[#2E343A] text-[#BBC0C5] hover:border-[#4A535C]'}`}>
+      <div className="flex flex-wrap gap-xs">{bundle?.references.map(ref => <div key={ref.id} className="relative"><MagneticItem maxOffset={2}><button type="button" onMouseEnter={e => showHover(ref, e.currentTarget)} onMouseLeave={hideHover} onFocus={e => showHover(ref, e.currentTarget)} onBlur={hideHover} onClick={() => { hideHover(); setExpanded(expanded === ref.id ? '' : ref.id); }} aria-expanded={expanded === ref.id} className={`h-[36px] pl-1.5 pr-2.5 rounded-[8px] border inline-flex items-center gap-2 text-left transition-colors ${expanded === ref.id ? 'bg-[#24282B] border-[#EDB263]/55 text-[#F0EEE9]' : 'bg-[#171A1C] border-[#2E343A] text-[#BBC0C5] hover:border-[#4A535C]'}`}>
         <span className="w-6 h-6 rounded bg-[#141617] border border-[#2B3136] flex items-center justify-center overflow-hidden">{ref.file && canReadImages ? <img key={`${ref.file.id}|${downloadAccess.cacheKey}`} alt="" src={referenceContentPath(ref.file.contentUrl, window.location.origin)} className="w-full h-full object-cover" /> : ref.kind === 'DIMENSION' ? <Ruler size={13} className="text-[#8BC7E8]" /> : <FileText size={13} className="text-[#8BC7E8]" />}</span><span className="flex flex-col"><span className="text-[11.5px] max-w-[116px] truncate">{ref.title}</span><span className="text-[10px] text-[#929CA5]">{referenceKind(ref)}</span></span></button></MagneticItem>
-        {hovered === ref.id && expanded !== ref.id && <div className="pointer-events-none absolute bottom-[calc(100%+6px)] left-0 z-40 w-[224px] p-sm rounded-[8px] bg-[#24282B] border border-[#3E464E] shadow-xl">{ref.file && canReadImages && <img key={`${ref.file.id}|${downloadAccess.cacheKey}`} alt={ref.title} src={referenceContentPath(ref.file.contentUrl, window.location.origin)} className="h-[78px] w-full object-contain rounded bg-[#141617] mb-1" />}<p className="text-[12px] text-[#F0EEE9]">{ref.title}</p><p className="text-[11px] text-[#929CA5] line-clamp-2">{ref.description || '人工参考 · 点击展开详情'}</p></div>}
       </div>)}</div>
+      {typeof document !== 'undefined' && createPortal(<AnimatePresence>{hoverPreview && expanded !== hoverPreview.ref.id && <motion.div
+        key={hoverPreview.ref.id}
+        initial={reducedMotion ? false : { opacity: 0, y: hoverPreview.below ? -4 : 4, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: hoverPreview.below ? -2 : 2 }}
+        transition={{ duration: reducedMotion ? 0.01 : 0.14, ease: [0.23, 1, 0.32, 1] }}
+        style={{ position: 'fixed', left: hoverPreview.left, top: hoverPreview.top, transform: hoverPreview.below ? undefined : 'translateY(-100%)' }}
+        className="pointer-events-none z-[1250] w-[224px] p-sm rounded-[12px] bg-[#242428]/95 backdrop-blur-md border border-[#fcfcfc]/15 shadow-2xl">
+        {hoverPreview.ref.file && canReadImages && <img key={`${hoverPreview.ref.file.id}|${downloadAccess.cacheKey}`} alt={hoverPreview.ref.title} src={referenceContentPath(hoverPreview.ref.file.contentUrl, window.location.origin)} className="h-[78px] w-full object-contain rounded-[8px] bg-[#141617] mb-1.5" />}
+        <p className="text-[12px] text-[#F0EEE9] font-medium truncate">{hoverPreview.ref.title}</p>
+        <p className="text-[11px] text-[#929CA5] line-clamp-2 mt-0.5">{hoverPreview.ref.description || '人工参考 · 点击展开详情'}</p>
+      </motion.div>}</AnimatePresence>, document.body)}
       <AnimatePresence>{opened && <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden"><div className={`${block} mt-1 flex flex-col gap-1.5`}><div className="flex items-center justify-between gap-2"><span className="text-[12px] text-[#F0EEE9]">{opened.title}</span><span className="text-[10.5px] text-[#8BC7E8]">{referenceKind(opened)}</span></div>
         {opened.file && canReadImages && <button type="button" onClick={() => setPreview(opened)} className="rounded bg-[#141617]"><img key={`${opened.file.id}|${downloadAccess.cacheKey}`} alt={opened.title} src={referenceContentPath(opened.file.contentUrl, window.location.origin)} className="w-full max-h-36 object-contain" /></button>}
         <p className="text-[12px] text-[#BBC0C5] leading-relaxed whitespace-pre-wrap break-words">{opened.description}</p>{(opened.dimensions ?? []).map((dimension, index) => <p key={index} className="text-[11.5px] text-[#BBC0C5]">{dimension.label}：{dimension.value} {dimension.unit} · 人工声明</p>)}
@@ -134,23 +166,18 @@ export function RepairContextPanel({ binding: b }: { binding: RepairContextBindi
       if (referenceEditor === 'new') await b.onAdd(bundle.revision, input, file); else await b.onEdit(bundle.revision, referenceEditor.id, input);
       setReferenceEditor(null);
     }} />}
-    {deleting && bundle && <ReferenceDialog title="删除参考资料" onClose={() => { if (!b.busy) setDeleting(null); }}><p className="text-[13px] text-[#BBC0C5]">删除“{deleting.title}”后，旧草案失效；已执行方案的快照保留。</p><button type="button" disabled={b.busy || b.readOnly} className="mt-4 text-error text-[13px]" onClick={async () => { setError(''); try { await b.onDelete(bundle.revision, deleting.id); setDeleting(null); setExpanded(''); } catch (cause) { setError(message(cause)); setDeleting(null); } }}>确认删除</button></ReferenceDialog>}
-    {preview && <ReferenceDialog title={preview.title} onClose={() => setPreview(null)}>{preview.file && (canReadImages ? <img key={`${preview.file.id}|${downloadAccess.cacheKey}`} alt={preview.title} src={referenceContentPath(preview.file.contentUrl, window.location.origin)} className="w-full max-h-[55vh] object-contain rounded mb-3" /> : <p className={`${small} mb-3`}>{downloadAccess.reason('REFERENCE')}</p>)}<p className="text-[13px] text-[#BBC0C5] whitespace-pre-wrap break-words">{preview.description || '无附加说明'}</p>{(preview.dimensions ?? []).map((item, index) => <p key={index} className="text-[12px] text-[#BBC0C5] mt-2">{item.label}：{item.value} {item.unit}（人工声明）</p>)}<p className={`${small} mt-3`}>人工提供 · {preview.createdBy || '提供者未记录'}{preview.file ? ` · ${preview.file.width} × ${preview.file.height}px · ${(preview.file.byteSize / 1024).toFixed(1)}KB` : ''}</p>{preview.file && canReadImages && <a className={`${button} inline-block mt-2`} href={referenceContentPath(preview.file.contentUrl, window.location.origin, true)}>下载原图</a>}</ReferenceDialog>}
+    {deleting && bundle && <Confirm title="删除参考资料" description={`删除“${deleting.title}”后，旧草案失效；已执行方案的快照保留。`} action="确认删除" danger disabled={b.busy || b.readOnly} onClose={() => { if (!b.busy) setDeleting(null); }} onConfirm={async () => { setError(''); await b.onDelete(bundle.revision, deleting.id); setExpanded(''); }} />}
+    {preview && <Modal title={preview.title} onClose={() => setPreview(null)}>{preview.file && (canReadImages ? <img key={`${preview.file.id}|${downloadAccess.cacheKey}`} alt={preview.title} src={referenceContentPath(preview.file.contentUrl, window.location.origin)} className="w-full max-h-[55vh] object-contain rounded mb-3" /> : <p className={`${small} mb-3`}>{downloadAccess.reason('REFERENCE')}</p>)}<p className="text-[13px] text-[#BBC0C5] whitespace-pre-wrap break-words">{preview.description || '无附加说明'}</p>{(preview.dimensions ?? []).map((item, index) => <p key={index} className="text-[12px] text-[#BBC0C5] mt-2">{item.label}：{item.value} {item.unit}（人工声明）</p>)}<p className={`${small} mt-3`}>人工提供 · {preview.createdBy || '提供者未记录'}{preview.file ? ` · ${preview.file.width} × ${preview.file.height}px · ${(preview.file.byteSize / 1024).toFixed(1)}KB` : ''}</p>{preview.file && canReadImages && <a className={`${button} inline-block mt-2`} href={referenceContentPath(preview.file.contentUrl, window.location.origin, true)}>下载原图</a>}</Modal>}
   </div>;
 }
 function referenceKind(reference: RepairReference) { return reference.kind === 'IMAGE' ? '参考图片' : reference.kind === 'DIMENSION' ? '尺寸规格' : '文字依据'; }
-function ReferenceDialog({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null), callback = useRef(onClose); callback.current = onClose;
-  useEffect(() => { const previous = document.activeElement as HTMLElement | null; const el = ref.current; el?.showModal(); const cancel = (event: Event) => { event.preventDefault(); callback.current(); }; el?.addEventListener('cancel', cancel); return () => { el?.removeEventListener('cancel', cancel); el?.close(); previous?.focus(); }; }, []);
-  return <dialog ref={ref} aria-label={title} className="w-[min(560px,calc(100vw-32px))] max-h-[85vh] m-auto p-0 rounded-xl border border-[#3E464E] bg-[#1C1F21] text-[#F0EEE9] shadow-2xl backdrop:bg-black/65"><header className="flex items-center justify-between gap-3 p-4 border-b border-[#33393E]"><h2 className="text-[14px] font-medium">{title}</h2><button type="button" aria-label="关闭参考弹层" onClick={onClose}><X size={16} /></button></header><div className="p-4 overflow-y-auto max-h-[calc(85vh-60px)]">{children}</div></dialog>;
-}
 function ReferenceEditor({ reference, busy, readOnly = false, onClose, onSave }: { reference?: RepairReference; busy: boolean; readOnly?: boolean; onClose: () => void; onSave: (input: ReferenceInput, file?: File) => Promise<void> }) {
   const [kind, setKind] = useState<ReferenceInput['kind']>(reference?.kind ?? 'IMAGE');
   const [title, setTitle] = useState(reference?.title ?? ''), [description, setDescription] = useState(reference?.description ?? '');
   const [dimensions, setDimensions] = useState<ReferenceDimension[]>(reference?.dimensions ?? [{ label: '', value: 0, unit: 'mm' }]);
   const [file, setFile] = useState<File>(), [error, setError] = useState('');
   const [working, setWorking] = useState(false); const locked = working || busy;
-  return <ReferenceDialog title={reference ? '编辑参考说明' : '添加参考资料'} onClose={() => { if (!locked) onClose(); }}><form className="flex flex-col gap-3" onSubmit={async event => {
+  return <Modal title={reference ? '编辑参考说明' : '添加参考资料'} onClose={() => { if (!locked) onClose(); }}><form className="flex flex-col gap-3" onSubmit={async event => {
     event.preventDefault(); if (locked || readOnly) return; setError('');
     const input = { kind, title: title.trim(), description: description.trim(), dimensions: kind === 'DIMENSION' ? dimensions : [] };
     try { validateReference(input, file, !!reference); setWorking(true); await onSave(input, file); } catch (cause) { setError(message(cause)); } finally { setWorking(false); }
@@ -159,6 +186,6 @@ function ReferenceEditor({ reference, busy, readOnly = false, onClose, onSave }:
     {kind === 'IMAGE' && !reference && <label className={small}>图片文件<input type="file" accept="image/png,image/jpeg" required disabled={locked || readOnly} onChange={event => setFile(event.target.files?.[0])} className={`${field} mt-1`} /><span className="block mt-1">≤8MB，≤2000万像素，单边≤8192px；服务端校验真实图片。上传不自动发送AI；保存后可单独授权图像理解。</span></label>}
     <label className={small}>{kind === 'IMAGE' ? '人工图片说明 / 修复依据' : '参考说明'}<textarea rows={3} required={kind === 'NOTE'} value={description} maxLength={2000} onChange={event => setDescription(event.target.value)} disabled={locked || readOnly} className={`${field} mt-1 resize-y`} /></label>
     {kind === 'DIMENSION' && <div className="flex flex-col gap-2">{dimensions.map((dimension, index) => <div key={index} className="grid grid-cols-[1fr_80px_68px_20px] items-center gap-1.5"><input aria-label={`尺寸${index + 1}名称`} required placeholder="例如目标直径" value={dimension.label} onChange={event => setDimensions(previous => previous.map((item, i) => i === index ? { ...item, label: event.target.value } : item))} disabled={locked || readOnly} className={field} /><input aria-label={`尺寸${index + 1}数值`} type="number" min="0.000001" step="any" required value={dimension.value || ''} onChange={event => setDimensions(previous => previous.map((item, i) => i === index ? { ...item, value: Number(event.target.value) } : item))} disabled={locked || readOnly} className={field} /><StudioSelect aria-label={`尺寸${index + 1}单位`} value={dimension.unit} onValueChange={value => setDimensions(previous => previous.map((item, i) => i === index ? { ...item, unit: value as ReferenceDimension['unit'] } : item))} disabled={locked || readOnly} options={['mm', 'cm', 'm'].map(value => ({ value, label: value }))} className={field} /><button type="button" aria-label={`移除尺寸${index + 1}`} disabled={locked || readOnly || dimensions.length === 1} onClick={() => setDimensions(previous => previous.filter((_, i) => i !== index))}><X size={13} /></button></div>)}<button type="button" disabled={locked || readOnly || dimensions.length >= 12} onClick={() => setDimensions(previous => [...previous, { label: '', value: 0, unit: 'mm' }])} className={`${button} self-start`}>添加尺寸</button><p className={small}>这些数值为人工参考，不替代扫描尺寸，不会直接缩放或修改模型。</p></div>}
-    {readOnly && <p className={small}>当前项目或版本只读，暂不能提交参考修改；现有输入仍保留。</p>}{error && <p role="alert" className="text-[12px] text-error">{error}</p>}<footer className="flex justify-end gap-3 mt-2"><button type="button" onClick={onClose} disabled={locked} className="text-[12px] text-[#929CA5]">取消</button><button type="submit" disabled={locked || readOnly} className="px-4 py-2 rounded-md btn-primary-craft text-[12px] disabled:opacity-40">{locked ? '正在保存…' : '保存参考'}</button></footer>
-  </form></ReferenceDialog>;
+    {readOnly && <p className={small}>当前项目或版本只读，暂不能提交参考修改；现有输入仍保留。</p>}{error && <p role="alert" className="text-[12px] text-error">{error}</p>}<footer className="live-form-actions"><button type="button" onClick={onClose} disabled={locked} className="live-btn secondary">取消</button><button type="submit" disabled={locked || readOnly} className="live-btn">{locked ? '正在保存…' : '保存参考'}</button></footer>
+  </form></Modal>;
 }

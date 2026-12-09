@@ -48,7 +48,11 @@ public class ExhibitService {
             String currentId,
             int headRevision,
             ExhibitVersionView draft,
-            List<ExhibitVersionView> versions) {}
+            List<ExhibitVersionView> versions,
+            ExhibitVersionView currentVersion,
+            long total,
+            int page,
+            int size) {}
 
     public record Lookup(String archiveId, String draftId) {}
 
@@ -66,6 +70,12 @@ public class ExhibitService {
     }
 
     public Catalogue list(String id, String actor) {
+        return list(id, actor, 1, 8);
+    }
+
+    public Catalogue list(String id, String actor, int page, int size) {
+        Values.page(page);
+        Values.size(size);
         Source src = source(id, actor, false);
         var head = versions.head(id);
         var draft = versions.draft(id, actor);
@@ -75,7 +85,15 @@ public class ExhibitService {
                 head == null ? null : head.currentId(),
                 head == null ? 0 : head.revision(),
                 draft != null && editable ? view(draft, src) : null,
-                versions.published(id).stream().map(v -> view(v, src)).toList());
+                versions.published(id, size, (page - 1) * size).stream()
+                        .map(v -> view(v, src))
+                        .toList(),
+                head == null || head.currentId() == null
+                        ? null
+                        : view(required(head.currentId()), src),
+                versions.countPublished(id),
+                page,
+                size);
     }
 
     public ExhibitVersionView create(String id, String actor) {

@@ -22,8 +22,8 @@ const query = (values: Record<string, string | number | boolean | undefined>) =>
   return '?' + params.toString();
 };
 export const liveApi = {
-  adminOverview: (days: 7 | 30, signal?: AbortSignal) =>
-    request<AdminOverview>('/system/admin/overview' + query({ days }), { signal }),
+  adminOverview: (days: 7 | 30, signal?: AbortSignal, nodePage = 1, attentionPage = 1) =>
+    request<AdminOverview>('/system/admin/overview' + query({ days, nodePage, attentionPage }), { signal }),
   projectOverview: (projectId: string, days: OverviewPeriod, signal?: AbortSignal) =>
     request<ProjectOverview>(`/projects/${encodeURIComponent(projectId)}/overview` + query({ days }), { signal }),
   referenceVisionRequests: (assetId: string, versionId: string, referenceId: string | null, page = 1, size = 12, signal?: AbortSignal) =>
@@ -83,6 +83,9 @@ export const liveApi = {
   resetPassword: (username: string, password: string) => request<void>('/users/' + encodeURIComponent(username) + '/reset-password', json('POST', { password })),
   resources: () => request<{ harnessEnabled: boolean; geometryWorker: string; formats: string[]; maxUploadBytes: number; providers: Record<string, { configured: boolean; model: string }>; activePlannerProvider?: string; activePlannerModel?: string; storage: string; gpuConfigured: boolean; referenceVision?: ReferenceVisionCapability }>('/system/resources'),
   projects: (q = '', status = 'ALL') => request<Project[]>('/projects' + query({ q, status })),
+  projectPage: (q: string, status: string, page: number, size: number) =>
+    request<PageResult<Project>>('/projects/page' + query({ q, status, page, size })),
+  projectById: (id: string) => request<Project>(`/projects/${encodeURIComponent(id)}`),
   createProject: (name: string, description: string) => request<Project>('/projects', json('POST', { name, description })),
   updateProject: (id: string, name: string, description: string) => request<Project>('/projects/' + id, json('PATCH', { name, description })),
   deleteProject: (id: string) => request<void>('/projects/' + id, json('DELETE')),

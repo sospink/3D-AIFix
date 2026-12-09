@@ -4,7 +4,8 @@ import { modelDownloadCategory } from '../../domain/downloadPolicy';
 import { workingSourceEligible, WORKING_OPERATION_LABELS } from '../../domain/workingVersions';
 import { useDownloadAccess } from '../projects/DownloadPolicyProvider';
 import { contentUrl } from '../production/api';
-import type { AssetRecord } from '../production/types';
+import type { AssetRecord, AssetVersion } from '../production/types';
+import { useStudioHistory } from './StudioHistory';
 import { bytesLabel, label, Modal, Notice } from '../production/ui';
 import type { WorkingVersionOperation } from './workingVersionTypes';
 
@@ -16,6 +17,7 @@ interface Props {
 }
 export function AssetVersionFilesDialog({ asset, projectName, writable, canRemove, blockedReason, onClose, onRename, onNewSource, onRemove, onDerive }: Props) {
   const access = useDownloadAccess();
+  const versions = useStudioHistory<AssetVersion>(asset.id, 'files', asset.currentVersionId);
   return <Modal title="版本与资料" wide onClose={onClose}>
     <dl className="live-definition"><dt>资产名称</dt><dd>{displayName(asset.name)}{writable && <button className="live-text-button" onClick={onRename}>修改</button>}</dd>
       <dt>项目</dt><dd>{displayName(projectName)}</dd><dt>源单位 / 方向</dt><dd>{asset.units} / {asset.upAxis}-Up</dd></dl>
@@ -24,7 +26,7 @@ export function AssetVersionFilesDialog({ asset, projectName, writable, canRemov
       : <p className="live-muted">当前角色或项目状态仅可查看历史版本和按权限下载文件。</p>}
     {blockedReason && <Notice tone="info">{blockedReason}</Notice>}
     <p className="live-muted">派生、预处理和恢复均建立独立工作输入，保留原始文件与已归档记录。完成后需要重新标记边界和规划。</p>
-    {(asset.versions ?? []).map(version => <section className="live-section" key={version.id}>
+    {versions.items.map(version => <section className="live-section" key={version.id}>
       <div className="live-section-header"><h2>{label(version.kind)} {version.id === asset.currentVersionId && <span className="live-tag">当前</span>}</h2><span className="live-muted">{version.id.slice(0, 12)} · {label(version.status)}</span></div>
       {writable && <div className="live-button-row">
         {(['CONTINUE_REPAIR', 'RESTORE_INPUT', 'PREPROCESS'] as const).filter(operation =>
@@ -41,6 +43,6 @@ export function AssetVersionFilesDialog({ asset, projectName, writable, canRemov
           {allowed ? <a className="live-icon" aria-label={`下载 ${file.name}`} href={contentUrl(file.contentUrl)} download={file.name}><Download size={17} /></a>
             : <button type="button" className="live-icon" disabled aria-label={`${file.name} 文件访问受限`} title={access.reason(category)}><Download size={17} /></button>}</div>;
       })}
-    </section>)}
+    </section>)}{versions.controls}
   </Modal>;
 }

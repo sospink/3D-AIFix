@@ -45,7 +45,14 @@ public class AdminOverviewService {
     }
 
     public AdminOverviewView get(int days, String user) {
+        return get(days, user, 1, 1, 8);
+    }
+
+    public AdminOverviewView get(int days, String user, int nodePage, int attentionPage, int size) {
         access.requireAdmin(user);
+        Values.size(size);
+        int nodeOffset = (Values.page(nodePage) - 1) * size;
+        int attentionOffset = (Values.page(attentionPage) - 1) * size;
         if (days != 7 && days != 30) throw Values.bad("监控范围仅支持近7天或近30天");
         Instant now = Instant.now();
         LocalDate today = now.atZone(ZONE).toLocalDate();
@@ -81,7 +88,7 @@ public class AdminOverviewService {
                         && resources.activePlannerModel() != null
                         && !resources.activePlannerModel().isBlank();
         var nodes =
-                mapper.nodes(Timestamp.from(now.minusSeconds(30))).stream()
+                mapper.nodes(Timestamp.from(now.minusSeconds(30)), nodeOffset, size).stream()
                         .map(
                                 node ->
                                         new AdminOverviewView.Node(
@@ -144,8 +151,20 @@ public class AdminOverviewService {
                             "未就绪",
                             "SYSTEM",
                             null));
+        var since = Timestamp.from(now.minusSeconds(86400));
+        int warnings = attention.size();
+        long attentionTotal = warnings + mapper.accountEventCount(since);
+        attention =
+                new ArrayList<>(
+                        attention.subList(
+                                Math.min(warnings, attentionOffset),
+                                Math.min(warnings, attentionOffset + size)));
         for (var event :
-                mapper.accountEvents(Timestamp.from(now.minusSeconds(86400)), times.isMysql())) {
+                mapper.accountEvents(
+                        since,
+                        times.isMysql(),
+                        Math.max(0, attentionOffset - warnings),
+                        size - attention.size())) {
             Instant at =
                     event.epoch() == null
                             ? event.createdAt().toInstant()
@@ -180,7 +199,7 @@ public class AdminOverviewService {
                         route ? 1 : 0,
                         accounts.enabledAccounts(),
                         accounts.administrators(),
-                        attention.size()),
+                        attentionTotal),
                 status,
                 new AdminOverviewView.Model(
                         resources.harnessEnabled(),

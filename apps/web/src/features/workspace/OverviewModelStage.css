@@ -17,10 +17,17 @@
 .ov-model-stage__tools > button:hover { color:#fcfcfc; background:#fcfcfc0d; }
 .ov-model-stage__tools > button > svg { width:18px; height:18px; }
 .ov-model-stage__tools > button[aria-pressed="true"] { color:#e2e626; border-color:#e2e62666; background:#e2e62608; box-shadow:inset 0 1px 0 #ffffff0d; }
-.ov-model-stage__tools > button:focus-visible { outline:2px solid #7cf8fa; outline-offset:-2px; }
-.ov-model-stage__divider { position:absolute; z-index:3; top:0; bottom:0; width:1px; background:#fcfcfc99; pointer-events:none; }
-.ov-model-stage__divider > span { position:absolute; top:60%; left:0; transform:translate(-50%,-50%); display:grid; place-items:center; width:32px; height:32px; background:#a4a4aacc; border:1px solid #fcfcfc99; border-radius:50%; color:#242428; pointer-events:auto; cursor:ew-resize; touch-action:none; backdrop-filter:blur(12px); }
-.ov-model-stage__divider > span:focus-visible { outline:2px solid #7cf8fa; outline-offset:3px; }
+.ov-model-stage__tools > button:focus-visible { outline:2px solid var(--kin-focus-ring,#7cf8fa); outline-offset:-2px; }
+.ov-model-stage__divider { position:absolute; z-index:3; top:0; bottom:0; width:1px; background:#fcfcfc99; pointer-events:none; transition:background-color 160ms; }
+.ov-model-stage__divider.is-dragging { background:#e2e626cc; }
+.ov-model-stage__split-tag { position:absolute; top:74px; padding:2px 7px; border-radius:999px; background:#18181acc; border:1px solid #fcfcfc22; color:#dedee2; font-style:normal; font-size:11px; white-space:nowrap; backdrop-filter:blur(8px); opacity:.82; transition:opacity 160ms; }
+.ov-model-stage__split-tag.is-left { right:10px; }
+.ov-model-stage__split-tag.is-right { left:10px; color:#e2e626; border-color:#e2e62644; }
+.ov-model-stage__divider.is-dragging .ov-model-stage__split-tag { opacity:1; }
+.ov-model-stage__divider > span { position:absolute; top:60%; left:0; transform:translate(-50%,-50%); display:grid; place-items:center; width:32px; height:32px; background:#a4a4aacc; border:1px solid #fcfcfc99; border-radius:50%; color:#242428; pointer-events:auto; cursor:ew-resize; touch-action:none; backdrop-filter:blur(12px); transition:transform 160ms var(--kin-ease,cubic-bezier(.23,1,.32,1)),background-color 160ms,border-color 160ms,box-shadow 160ms; }
+.ov-model-stage__divider > span:hover { transform:translate(-50%,-50%) scale(1.08); background:#d4d4dacc; }
+.ov-model-stage__divider.is-dragging > span { transform:translate(-50%,-50%) scale(1.12); background:#e2e626; border-color:#f5f7ad; color:#141617; box-shadow:0 0 0 4px #e2e62628,0 6px 18px #0006; }
+.ov-model-stage__divider > span:focus-visible { outline:2px solid var(--kin-focus-ring,#7cf8fa); outline-offset:3px; }
 .ov-model-stage__footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 16px; min-height:48px; padding:10px 18px; }
 .ov-model-stage__hint { color:#b4b4ba; font-size:12px; }
 .ov-model-stage__range { display:flex; flex:1; align-items:center; gap:10px; max-width:210px; min-width:150px; color:#b4b4ba; font-size:12px; }
@@ -42,8 +49,11 @@
 .ov-model-stage.is-compact .ov-model-stage__identity strong { max-width:100%; font-size:17px; font-weight:500; }
 .ov-model-stage.is-compact .ov-model-stage__identity > span { font-size:12px; }
 .ov-model-stage.is-compact .ov-model-stage__scene { order:0; min-height:100px; height:var(--ov-model-height,180px); flex:1; border-radius:0; }
-.ov-model-stage.is-compact .ov-model-stage__tools { top:6px; right:0; opacity:0; transition:opacity 160ms; }
-.ov-model-stage.is-compact:focus-within .ov-model-stage__tools,.ov-model-stage.is-compact:hover .ov-model-stage__tools { opacity:1; }
+.ov-model-stage.is-compact .ov-model-stage__tools { top:6px; right:0; opacity:1; transition:opacity 160ms; }
+@media (hover: hover) {
+  .ov-model-stage.is-compact .ov-model-stage__tools { opacity:0; }
+  .ov-model-stage.is-compact:focus-within .ov-model-stage__tools,.ov-model-stage.is-compact:hover .ov-model-stage__tools { opacity:1; }
+}
 .ov-model-stage.is-compact .ov-model-stage__tools > button { width:26px; height:26px; }
 .ov-model-stage.is-compact .ov-model-stage__quality { order:2; }
 .ov-model-stage.is-compact .ov-model-stage__footer { order:3; padding:16px 0 0; min-height:42px; }

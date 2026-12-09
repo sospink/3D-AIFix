@@ -1,14 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.reform.platform.modules.project.mapper.ProjectMapper">
-    <select id="searchVisible" resultType="com.reform.platform.modules.project.entity.ProjectRecord">
-        SELECT p.* FROM projects p
-        WHERE p.deleted = false
+    <sql id="visibleProjectFilter">
+        FROM projects p WHERE p.deleted = false
         AND (#{admin} = true OR p.owner_username = #{username}
             OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.username = #{username}))
-        AND p.name LIKE #{search} ESCAPE '!'
+        AND (p.name LIKE #{search} ESCAPE '!' OR p.description LIKE #{search} ESCAPE '!')
         AND (#{status} = 'ALL' OR p.status = #{status})
-        ORDER BY p.created_at DESC
+    </sql>
+    <select id="searchVisible" resultType="com.reform.platform.modules.project.entity.ProjectRecord">
+        SELECT p.* <include refid="visibleProjectFilter"/> ORDER BY p.created_at DESC, p.id DESC
+    </select>
+    <select id="countVisible" resultType="long">
+        SELECT COUNT(*) <include refid="visibleProjectFilter"/>
+    </select>
+    <select id="searchPage" resultType="com.reform.platform.modules.project.entity.ProjectRecord">
+        SELECT p.* <include refid="visibleProjectFilter"/> ORDER BY p.created_at DESC, p.id DESC LIMIT #{limit} OFFSET #{offset}
     </select>
     <select id="lockVisible" resultType="com.reform.platform.modules.project.entity.ProjectRecord">
         SELECT * FROM projects WHERE id = #{id} AND deleted = false FOR UPDATE

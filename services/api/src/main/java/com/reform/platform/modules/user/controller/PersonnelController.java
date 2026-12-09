@@ -55,4 +55,24 @@ public class PersonnelController {
             Principal actor) {
         personnel.updateGrants(username, input, actor.getName());
     }
+
+    @GetMapping("/{username}/projects")
+    public ApiResponse<PersonnelService.GrantPage> grantPage(
+            @PathVariable String username,
+            @RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "false") boolean assigned,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "8") int size,
+            Principal actor) {
+        return Api.data(personnel.grantPage(username, actor.getName(), q, assigned, page, size));
+    }
+
+    @PutMapping("/{username}/project-changes")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changeGrants(
+            @PathVariable String username,
+            @Valid @RequestBody PersonnelRequests.Changes input,
+            Principal actor) {
+        personnel.updateGrantPages(username, input, actor.getName());
+    }
 }

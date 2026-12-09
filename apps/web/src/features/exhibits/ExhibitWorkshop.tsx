@@ -10,7 +10,7 @@ import { randomUuid } from '../../shared/runtime/browserCrypto';
 import { ApiClientError, isServiceUnavailable } from '../../shared/api/client';
 import { ExhibitGenerationControl, generationFailureMessage, generationLabels as labels, stageLabels as statuses, terminal, type GenerationSubmission } from './ExhibitGenerationControl';
 import { apiMessage } from '../production/api';
-import { Confirm, Modal, Notice, useRefresh, useRemote } from '../production/ui';
+import { Confirm, Modal, Notice, Pagination, useRefresh, useRemote } from '../production/ui';
 import { exhibitApi } from './api';
 import type { ExhibitCamera, ExhibitCatalogue, ExhibitMotion, ExhibitVersion, StageKind, ExhibitScene } from './types';
 
@@ -74,6 +74,10 @@ export function ExhibitWorkshop({
   const [history, setHistory] = useState(false),
     [restore, setRestore] = useState<ExhibitVersion | null>(null),
     [previewStage, setPreviewStage] = useState('');
+  const [previewLayout, setPreviewLayout] = useState<ExhibitScene | null>(null);
+  const [recordsPage, setRecordsPage] = useState(1);
+  const [scenePage, setScenePage] = useState(1);
+  const [versionPage, setVersionPage] = useState(1);
   const [reconcile, setReconcile] = useState(''),
     [providerId, setProviderId] = useState('');
   const [cancel, setCancel] = useState<string | null>(null);
@@ -99,9 +103,19 @@ export function ExhibitWorkshop({
   const pending = useRef(false),
     picker = useRef<HTMLInputElement>(null),
     seen = useRef('');
-  const stages = useRemote(v.id, () => exhibitApi.stages(v.id));
+  const pins = Object.values(ownStage);
+  const stages = useRemote(`${v.id}|${pins.join(',')}`, () => exhibitApi.activity(v.id, pins));
+  const records = useRemote(`${v.id}|${recordsPage}`, () => exhibitApi.history(v.id, recordsPage, 8));
+  const scenes = useRemote(`${v.id}|${step}|${scenePage}`, () => step === 'scene' ? exhibitApi.history(v.id, scenePage, 4, true) : Promise.resolve(null));
+  const published = useRemote(`${v.archiveId}|${history}|${versionPage}|${catalogue.headRevision}`,
+    () => history ? exhibitApi.catalogue(v.archiveId, versionPage, 6) : Promise.resolve(null));
+  const activityState = stages.data?.map(s => `${s.id}/${s.status}/${s.updatedAt}`).join('|');
+  useEffect(() => {
+    if (activityState) { records.reload(); if (step === 'scene') scenes.reload(); }
+  }, [activityState]);
   const occupied = stages.data?.some((s) => !terminal.includes(s.status)) ?? false;
-  useRefresh(stages.reload, stages.error ? isServiceUnavailable(stages.error) : occupied || !!submission?.uncertain, stages.error ? 10000 : 2500);
+  useRefresh(stages.reload, !stages.error || isServiceUnavailable(stages.error),
+    stages.error ? 10000 : occupied || submission?.uncertain ? 2500 : 15000);
   useEffect(() => {
     if (!submission?.uncertain) return;
     const controller = new AbortController();
@@ -250,9 +264,7 @@ export function ExhibitWorkshop({
       />
     );
   }
-  const layouts = (stages.data ?? []).filter(
-    (s) => s.status === 'SUCCEEDED' && s.kind === 'SCENE' && s.scene,
-  );
+  const layouts = scenes.data?.items ?? [];
   const panelBody = useRef<HTMLDivElement>(null);
   const activeStage = stages.data?.find((stage) => !terminal.includes(stage.status));
   const status = submission ? statuses[submission.uncertain ? 'UNCONFIRMED' : 'REQUESTING'] : activeStage ? statuses[activeStage.status] ?? activeStage.status
@@ -359,6 +371,7 @@ export function ExhibitWorkshop({
                 disabled={locked}
                 onClick={() => {
                   onScenePreview(null);
+                  setPreviewLayout(null);
                   setPreviewStage('daylight');
                 }}
               >
@@ -370,6 +383,7 @@ export function ExhibitWorkshop({
                   disabled={locked}
                   onClick={() => {
                     onScenePreview(s.scene!);
+                    setPreviewLayout(s.scene!);
                     setPreviewStage(s.id);
                   }}
                 >
@@ -377,12 +391,15 @@ export function ExhibitWorkshop({
                 </button>
               ))}
             </div>
+            {!!scenes.error && <Notice>场景读取失败。<button onClick={scenes.reload}>重试</button></Notice>}
+            {scenes.loading && !scenes.data && <p role="status">正在读取场景草案…</p>}
+            {scenes.data && scenes.data.total > scenes.data.size && <div role="group" aria-label="场景草案分页"><Pagination page={scenePage} size={scenes.data.size} total={scenes.data.total} change={setScenePage}/></div>}
             {previewStage && (
               <button
                 className="live-btn secondary"
                 disabled={locked}
                 onClick={() =>
-                  run(() => save({ scene: layouts.find((s) => s.id === previewStage)?.scene ?? null }))
+                  run(() => save({ scene: previewLayout }))
                 }
               >
                 使用预览中的场景
@@ -395,10 +412,12 @@ export function ExhibitWorkshop({
             任务状态更新中断。{apiMessage(stages.error)} <button onClick={stages.reload}>立即刷新状态</button>
           </Notice>
         )}
-        {!!stages.data?.length && (
+        {records.loading && !records.data && <p role="status">正在读取制作记录…</p>}
+        {!!records.error && <Notice>制作记录读取失败。<button onClick={records.reload}>重试</button></Notice>}
+        {!!records.data?.total && (
           <section className="exhibit-activities">
             <h3>制作记录</h3>
-            {stages.data.slice(0, 8).map((s) => (
+            {records.data.items.map((s) => (
               <div key={s.id}>
                 <strong>
                   {labels[s.kind]} · {statuses[s.status] ?? s.status}
@@ -445,6 +464,7 @@ export function ExhibitWorkshop({
                 )}
               </div>
             ))}
+            {records.data.total>records.data.size && <div role="group" aria-label="制作记录分页"><Pagination page={recordsPage} size={records.data.size} total={records.data.total} change={setRecordsPage}/></div>}
           </section>
         )}
         {error && (
@@ -463,9 +483,11 @@ export function ExhibitWorkshop({
         <button className="live-text-button" aria-expanded={history} onClick={() => setHistory(!history)}>
           <History size={14} /> 发布历史
         </button>
-        {history && (
+        {history && published.loading && !published.data && <p role="status">正在读取发布历史…</p>}
+        {history && !!published.error && <Notice>发布历史读取失败。<button onClick={published.reload}>重试</button></Notice>}
+        {history && published.data && (<>
           <ul className="exhibit-history">
-            {catalogue.versions.map((item) => (
+            {published.data.versions.map((item) => (
               <li key={item.id}>
                 {item.title}
                 <small>
@@ -480,8 +502,10 @@ export function ExhibitWorkshop({
                 )}
               </li>
             ))}
-            {!catalogue.versions.length && <li>暂无发布记录</li>}
+            {!published.data.total && <li>暂无发布记录</li>}
           </ul>
+          {published.data.total>published.data.size && <div role="group" aria-label="发布历史分页"><Pagination page={versionPage} size={published.data.size} total={published.data.total} change={setVersionPage}/></div>}
+          </>
         )}
       </div>
       <footer>

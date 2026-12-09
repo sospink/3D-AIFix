@@ -23,6 +23,7 @@ export function LiveImportPage({ project, username, onCreated, onBack, canUpload
   const [storageNotice, setStorageNotice] = useState('');
   const [localDrafts, setLocalDrafts] = useState<UploadDraft[]>(() => readUploadDrafts(storage, username, project.id));
   const [sessionPage, setSessionPage] = useState(1);
+  const [showLocalDrafts, setShowLocalDrafts] = useState(false);
   const [discard, setDiscard] = useState<UploadDraft | null>(null);
   const [selectedDraft, setSelectedDraft] = useState<UploadDraft | null>(null);
   const draftRef = useRef<UploadDraft | undefined>(undefined);
@@ -32,6 +33,10 @@ export function LiveImportPage({ project, username, onCreated, onBack, canUpload
   const mounted = useRef(true);
   const canUpload = authorized ?? (project.currentRole === 'OWNER' || project.currentRole === 'EDITOR');
   const sessions = useRemote(`${username}|${project.id}|${sessionPage}`, () => liveApi.uploadSessions(project.id, 'OPEN', sessionPage, 12));
+  const sessionPages = sessions.data ? Math.max(1, Math.ceil(sessions.data.total / 12)) : undefined;
+  useEffect(() => {
+    if (sessionPages !== undefined && sessionPage > sessionPages) setSessionPage(sessionPages);
+  }, [sessionPage, sessionPages]);
   const refreshDrafts = () => setLocalDrafts(readUploadDrafts(storage, username, project.id));
   const remember = (draft: UploadDraft) => {
     draftRef.current = draft;
@@ -107,25 +112,24 @@ export function LiveImportPage({ project, username, onCreated, onBack, canUpload
       if (mounted.current) { setBusy(false); abort.current = null; }
     }
   };
-  const serverIds = new Set((sessions.data?.items ?? []).map(item => item.id));
-  const resumable = [
-    ...localDrafts.filter(item => !item.sessionId || !serverIds.has(item.sessionId)).map(draft => ({ draft, uploadedBytes: undefined, expiresAt: undefined })),
-    ...(sessions.data?.items ?? []).map((session: UploadSession) => {
+  const resumable = showLocalDrafts
+    ? localDrafts.map(draft => ({ draft, uploadedBytes: undefined, expiresAt: undefined }))
+    : (sessions.data?.items ?? []).map((session: UploadSession) => {
       const local = localDrafts.find(item => item.sessionId === session.id);
       const draft: UploadDraft = local ?? { projectId: session.projectId, name: session.name, filename: session.filename,
         sizeBytes: session.sizeBytes, sha256: session.sha256, units: session.units, upAxis: session.upAxis, sourceType: session.sourceType,
         sessionId: session.id, idempotencyKey: randomUuid(), createdAt: session.createdAt };
       return { draft, uploadedBytes: session.uploadedBytes, expiresAt: session.expiresAt };
-    }),
-  ];
+    });
   return <><ImportWizardPage step={step} wizard={wizard} onUpdateWizard={update} onNavigate={navigate}
     onCreateAsset={() => void upload()} production={{
       busy, error, canUpload, onCancel: () => abort.current?.abort(), progress, paused, storageNotice,
       selectedUpload: selectedDraft,
       onCancelSession: selectedDraft ? () => setDiscard(selectedDraft) : undefined,
-      resumable: { items: resumable, loading: sessions.loading, error: sessions.error ? apiMessage(sessions.error) : undefined,
-        page: sessionPage, pageCount: Math.max(1, Math.ceil((sessions.data?.total ?? 0) / 12)),
-        onPage: setSessionPage, onReload: sessions.reload,
+      resumable: { items: resumable, loading: !showLocalDrafts && sessions.loading, error: !showLocalDrafts && sessions.error ? apiMessage(sessions.error) : undefined,
+        showLocalDrafts, onChooseLocal: setShowLocalDrafts,
+        page: showLocalDrafts ? 1 : sessionPage, pageCount: showLocalDrafts ? 1 : sessionPages ?? 1,
+        onPage: setSessionPage, onReload: showLocalDrafts ? refreshDrafts : sessions.reload,
         onSelect: draft => {
           draftRef.current = draft; setSelectedDraft(draft); setProgress(null); setPaused(false); setError('');
           if (modelId.current) { releaseServerModel('', [modelId.current]); modelId.current = undefined; }

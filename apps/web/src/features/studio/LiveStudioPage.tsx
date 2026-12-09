@@ -39,6 +39,8 @@ import { batchBoundaryIds, sameBoundarySet, savedBatchTargets, radialBoundaryPai
 import { displayedFreeformDraft, freeformDraft, freeformParameters, type FreeformDraft } from '../../domain/freeformParameters';
 import { randomUuid } from '../../shared/runtime/browserCrypto';
 import { repairFeedbackApi } from './repairFeedbackApi';
+import { studioSnapshot, useStudioHistory, type VersionSummary } from './StudioHistory';
+import { Pagination } from '../production/ui';
 import { requiresConfirmedSymmetryPlane } from '../../domain/symmetryStrategies';
 
 const lastVersion = (versions: AssetVersion[], kind: string) => versions.filter(version => version.kind === kind).sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? '')).at(-1);
@@ -58,9 +60,10 @@ interface Props {
 /** Server state controller only. The original StudioPage/ComparePage own all workspace visuals. */
 export function LiveStudioPage({ assetId, project, session, notify, onBack, onArchives, onMakeExhibit, onSelectAsset, onImport, onOpenConsole, initialAnalysisOpen = false, initialCompareOpen = false, onExitAnalysis, registerLeaveGuard }: Props) {
   const downloadAccess = useDownloadAccess();
-  const asset = useRemote(assetId, () => liveApi.asset(assetId));
-  const projectAssets = useRemote(project.id, () => liveApi.assets(project.id, '', 1, 50));
   const [selectedVersionId, setSelectedVersionId] = useState(''), [selectedBoundary, setSelectedBoundary] = useState(''), [selectedPlanId, setSelectedPlanId] = useState('');
+  const asset = useRemote(`${assetId}:${selectedVersionId}`, () => studioSnapshot(assetId, selectedVersionId));
+  const [assetPage, setAssetPage] = useState(1);
+  const projectAssets = useRemote(`${project.id}:${assetPage}`, () => liveApi.assets(project.id, '', assetPage, 8));
   const [goal, setGoal] = useState(() => { try { return sessionStorage.getItem(`aifix-goal:${session.username}:${assetId}`) ?? ''; } catch { return ''; } });
   const templateStorageKey = `aifix-applied-template:${encodeURIComponent(session.username)}:${assetId}`;
   const [initialTemplate] = useState(() => { try { const raw = sessionStorage.getItem(templateStorageKey); return { applied: readAppliedTemplate(raw), chosen: raw !== null }; } catch { return { applied: null, chosen: false }; } });
@@ -117,6 +120,9 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
   const planning = ['GENERATING', 'QUEUED', 'RUNNING'].includes(plan.data?.status ?? latestPlan?.status ?? '');
   const tasks = asset.data?.tasks ?? [];
   const jobs = lastJob && !tasks.some(task => task.id === lastJob.id) ? [...tasks, lastJob] : tasks;
+  const historyRevision = `${asset.data?.currentVersionId ?? ''}:${tasks[0]?.id ?? ''}:${tasks[0]?.updatedAt ?? ''}:${candidate?.id ?? ''}`;
+  const versionHistory = useStudioHistory<VersionSummary>(assetId, 'versions', historyRevision);
+  const candidateHistory = useStudioHistory<VersionSummary>(assetId, 'candidates', historyRevision);
   const running = jobs.filter(task => activeJob(task.status));
   const activeRepair = jobs.find(task => taskType(task) === 'REPAIR_MODEL' && activeJob(task.status));
   const activeAnalysis = jobs.find(task => taskType(task) === 'ANALYZE_MODEL' && activeJob(task.status));
@@ -148,6 +154,11 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
   const visibleAnalysis = selectedVersion?.kind === 'CANONICAL' ? selectedVersion.analysis ?? null : selectedVersion?.kind === 'CANDIDATE' ? selectedInput?.analysis ?? null : null;
   const historicalPlan = selectedInput?.id && selectedInput.id !== canonical?.id ? newestPlan((asset.data?.plans ?? []).filter(item => item.assetVersionId === selectedInput.id)) : undefined;
   const selectedCandidateTaskId = (selectedVersion as AssetVersion & { taskId?: string } | undefined)?.taskId;
+  const executionInput = selectedInput?.id ?? canonical?.id ?? currentInput?.id;
+  const currentExecution = jobs.find(job => job.id === selectedCandidateTaskId) ??
+    jobs.find(job => job.inputVersionId === executionInput && taskType(job) === 'REPAIR_MODEL') ??
+    jobs.find(job => job.inputVersionId === executionInput);
+  const taskHistory = useStudioHistory<Job>(assetId, 'tasks', historyRevision, currentExecution?.id);
   const selectedCandidatePlan = selectedVersion?.kind === 'CANDIDATE' ? (asset.data?.plans ?? []).find(item => item.id === jobs.find(task => task.id === selectedCandidateTaskId)?.planId) : undefined;
   const viewedHistoricalPlan = selectedVersion?.kind === 'CANDIDATE' ? selectedCandidatePlan : historicalPlan;
   const contextVersionId = selectedInput?.kind === 'CANONICAL' ? selectedInput.id : '';
@@ -407,7 +418,7 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
   const run: RepairRun = { id: activeRepair?.id ?? jobs.find(task => taskType(task) === 'REPAIR_MODEL')?.id ?? '尚无执行记录', assetId, assetTitle: asset.data.name,
     planId: planId || '尚无方案', inputVersion: canonical?.id ?? source?.id ?? '', candidateFile: reviewFile?.name ?? '尚无产物', executionLocation: '本机CPU Worker', elapsedSeconds: 0,
     status: activeRepair ? 'running' : candidate ? 'completed' : 'cancelled', stages: [] };
-  const chooseVersion = (id: string) => { setSelectedVersionId(id); setMeasure(false); setActionError(''); if (id !== canonical?.id) setSelectedBoundary(''); const version = versions.find(item => item.id === id); if (version?.kind === 'CANDIDATE') setStage('check'); };
+  const chooseVersion = (id: string) => { setSelectedVersionId(id); setMeasure(false); setActionError(''); if (id !== canonical?.id) setSelectedBoundary(''); const version = [...versions, ...versionHistory.items, ...candidateHistory.items].find(item => item.id === id); if (version?.kind === 'CANDIDATE') setStage('check'); };
   const focusCurrent = () => { setSelectedVersionId(canonical?.id ?? source?.id ?? ''); setStage('plan'); setCompare(false); setAnalysisOpen(false); setPanelOpen(true); };
   const contextReadOnly = !canEdit || readonlyVersion || !!contextBundle?.readOnly || planning || running.length > 0;
   const visionWriteReason = projectArchived(project) ? PROJECT_ARCHIVED_REASON : !canEdit ? '当前角色没有新增或引用图像理解的权限。' : readonlyVersion ? '历史版本只读，请切回当前工作版本后操作。' :
@@ -470,16 +481,19 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
         const selection = guided.selections.find(item => item.boundaryLoopId === loop.id);
         return selection ? [{ id: loop.id, points: loop.points, active: selectedBoundary === loop.id, color: selection.role === 'REPAIR' ? '#F28F85' : '#83B4DE' }] : [];
       }) : undefined} onPickBoundary={isCurrentInput ? chooseBoundary : undefined}
-      interactionMode={interactionMode} measureMode={measure && selectedVersion?.kind === 'CANONICAL'} resetSignal={context.resetSignal}
+      interactionMode={interactionMode} measureMode={measure && selectedVersion?.kind === 'CANONICAL'} resetSignal={context.resetSignal} cameraPreset={context.cameraPreset}
       onPickObservedPoint={pickingDonor && canEdit && selectedVersion?.kind === 'CANONICAL' && draft?.strategy === 'local_symmetry_patch_v1'
         ? point => { setDonorPoint(point); setPickingDonor(false); setConfirmed(false); notify(donorSelectionIssue(point, Number(donorRadius), normal, Number(offset), analysis?.bounds, boundary?.center) || '参照点已记录，执行时将验证是否命中对应部件。'); } : undefined}
       camera={camera} cameraSource={cameraSource} onCamera={onCamera} onSelectRegion={context.onSelectRegion} onQuaternion={context.onQuaternion} onAnchorProject={context.onAnchorProject}
       onPreviewImage={image => selectedVersion && saveThumbnail(selectedVersion.id, image)} />,
     statusLabel: candidateDecision?.decision === 'ADOPT' ? '已采用归档' : candidateDecision?.decision === 'REJECT' ? '候选已驳回' : selectedVersion?.kind === 'CANDIDATE' ? '候选待评审' : readonlyVersion ? '历史版本 · 只读' : planning ? '方案生成中' : activeRepair ? '真实执行中' : label(asset.data.status),
     currentVersionKind: selectedVersion?.kind ?? 'SOURCE', selectedVersionId: selectedVersion?.id ?? '',
-    versions: versions.flatMap(version => [{ id: version.id, label: `${label(version.kind)} ${version.id.slice(0, 8)}`, sublabel: label(version.status),
+    versionPager: versionHistory.controls, assetPager: projectAssets.data && (projectAssets.data.total > 8 || assetPage > 1)
+      ? <Pagination page={assetPage} size={8} total={projectAssets.data.total} change={setAssetPage}/> : null,
+    taskHistory, currentExecution,
+    versions: versionHistory.items.flatMap(version => [{ id: version.id, label: `${label(version.kind)} ${version.id.slice(0, 8)}`, sublabel: label(version.status),
       sublabelClass: version.kind === 'CANDIDATE' ? 'text-[#85D4AE]' : version.kind === 'CANONICAL' ? 'text-[#F28F85]' : 'text-[#929CA5]',
-      previewUrl: downloadAccess.allowed(version.kind === 'SOURCE' ? 'SOURCE' : version.kind === 'CANDIDATE' ? 'CANDIDATE' : 'WORKING') && thumbnails[version.id]?.scope === downloadAccess.cacheKey ? thumbnails[version.id]?.url : undefined, formatLabel: modelFile(version)?.format ?? '3D' },
+      previewUrl: downloadAccess.allowed(version.kind === 'SOURCE' ? 'SOURCE' : version.kind === 'CANDIDATE' ? 'CANDIDATE' : 'WORKING') && thumbnails[version.id]?.scope === downloadAccess.cacheKey ? thumbnails[version.id]?.url : undefined, formatLabel: modelFile(versions.find(v => v.id === version.id))?.format ?? '3D' },
       ...(plan.data?.assetVersionId === version.id ? [{ id: plan.data.id, label: `方案 ${plan.data.id.slice(0, 8)}`,
         sublabel: '结构化计划 · 无几何预览', sublabelClass: 'text-[#EDB263]', formatLabel: '方案', previewUrl: undefined,
         dashed: true, disabledReason: '当前方案只有结构化文字，不包含可渲染的预执行补片。' }] : [])]),
@@ -541,7 +555,8 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
         camera={context.camera} cameraSource={context.cameraSource} onCamera={context.onCamera} onQuaternion={context.onQuaternion} resetSignal={context.resetSignal}
         onPreviewImage={context.side === 'overlay' ? undefined : image => version && saveThumbnail(version.id, image)} />;
     },
-    candidates: candidates.map(version => ({ id: version.id, label: `候选 ${version.id.slice(0, 8)}`, method: label((version.quality as typeof version.quality & { strategy?: string })?.strategy ?? draft?.strategy ?? '') })),
+    candidatePager: candidateHistory.controls,
+    candidates: candidateHistory.items.map(version => ({ id: version.id, label: `候选 ${version.id.slice(0, 8)}`, method: label(version.status) })),
     selectedCandidateId: reviewCandidate?.id ?? '', onSelectCandidate: chooseVersion, candidateAvailable: !!reviewCandidate && !!reviewFile && !!inputFile,
     quality: reviewQuality, executionParameters: reviewPlanRecord.data, decision: candidateDecision?.decision, reviewerName: session.displayName || session.username,
     canDecide: canReview, canAdopt: canReview && !actionBusy && !!reviewNote.trim() && !!reviewQuality && !qualityFailed && !candidateDecision,

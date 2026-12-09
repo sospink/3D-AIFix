@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, type CSSProperties } from 'react';
 import { useReducedMotion } from 'motion/react';
 import { AppIcon, IconName } from './AppIcon';
 import { SpatialInteractionMode } from './SpatialViewport3D';
@@ -35,7 +35,7 @@ interface DockToolDef {
 /**
  * Floating bottom viewport Dock inspired by React Bits Dock:
  * - Compact dark graphite pill with delicate top edge highlight
- * - Proximity magnification capped strictly at 1.12x on inner icon only
+ * - Proximity magnification capped strictly at 1.12x on inner icon only (zero React re-renders)
  * - Outer button boxes and Dock container dimensions remain completely stationary (no frame jumping)
  */
 export const ViewportDock: React.FC<ViewportDockProps> = ({
@@ -59,7 +59,8 @@ export const ViewportDock: React.FC<ViewportDockProps> = ({
   const prefersReducedMotion = useReducedMotion();
   const dockRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const [pointerX, setPointerX] = useState<number | null>(null);
+  const iconRefs = useRef<Record<string, HTMLSpanElement | null>>({});
+  const centersRef = useRef<Record<string, number>>({});
 
   const primaryTools: DockToolDef[] = [
     {
@@ -98,68 +99,81 @@ export const ViewportDock: React.FC<ViewportDockProps> = ({
     },
   ];
 
-  const getProximityScale = (id: string): number => {
-    if (prefersReducedMotion || pointerX === null) return 1;
-    const btn = itemRefs.current[id];
-    if (!btn) return 1;
-    const rect = btn.getBoundingClientRect();
-    const center = rect.left + rect.width / 2;
-    const dist = Math.abs(pointerX - center);
+  const measureCenters = () => {
+    const next: Record<string, number> = {};
+    for (const [id, btn] of Object.entries(itemRefs.current)) {
+      if (!btn) continue;
+      const rect = btn.getBoundingClientRect();
+      next[id] = rect.left + rect.width / 2;
+    }
+    centersRef.current = next;
+  };
+
+  const applyProximity = (clientX: number | null) => {
+    if (prefersReducedMotion) return;
     const radius = 92;
-    if (dist >= radius) return 1;
-    const influence = Math.cos((dist / radius) * (Math.PI / 2));
-    // Strictly cap magnification at 1.12x
-    return 1 + 0.12 * influence;
+    for (const [id, icon] of Object.entries(iconRefs.current)) {
+      if (!icon) continue;
+      if (clientX === null) {
+        icon.style.transition = 'transform 180ms cubic-bezier(0.23, 1, 0.32, 1)';
+        icon.style.transform = 'scale(1)';
+        continue;
+      }
+      const center = centersRef.current[id];
+      if (center === undefined) continue;
+      const dist = Math.abs(clientX - center);
+      const scale = dist >= radius ? 1 : 1 + 0.12 * Math.cos((dist / radius) * (Math.PI / 2));
+      icon.style.transition = 'transform 100ms ease-out';
+      icon.style.transform = `scale(${scale.toFixed(3)})`;
+    }
   };
 
   const btnHeight = compact ? 'h-[32px]' : 'h-[36px]';
+  const patchPct = Math.max(0, Math.min(100, ((patchOpacityPct - 20) / 80) * 100));
 
   return (
     <div
       ref={dockRef}
       role="toolbar"
       aria-label="三维视口工具栏"
-      onMouseMove={(e) => setPointerX(e.clientX)}
-      onMouseLeave={() => setPointerX(null)}
+      onMouseEnter={measureCenters}
+      onMouseMove={(e) => applyProximity(e.clientX)}
+      onMouseLeave={() => applyProximity(null)}
       className={`pointer-events-auto dock-surface-craft rounded-full ${
         compact ? 'px-[5px] py-[4px]' : 'px-[6px] py-[5px]'
       } flex items-center gap-[2px] shrink-0 select-none`}
     >
-      {primaryTools.map((tool) => {
-        const iconScale = getProximityScale(tool.id);
-        return (
-          <button
-            key={tool.id}
+      {primaryTools.map((tool) => (
+        <button
+          key={tool.id}
+          ref={(el) => {
+            itemRefs.current[tool.id] = el;
+          }}
+          type="button"
+          title={tool.disabledReason ?? tool.title}
+          aria-label={tool.label}
+          aria-pressed={tool.active}
+          disabled={!!tool.disabledReason}
+          onClick={tool.onClick}
+          className={`${btnHeight} ${
+            compact ? 'px-[10px]' : 'px-[12px]'
+          } rounded-full inline-flex items-center justify-center gap-1.5 font-label text-[12px] whitespace-nowrap transition-[color,background-color,transform] duration-150 active:not-disabled:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed ${
+            tool.active
+              ? 'bg-[#2B251D] text-[#EDB263] shadow-[inset_0_1px_0_rgba(226,230,38,0.2)]'
+              : 'text-[#BBC0C5] hover:text-[#F0EEE9] hover:bg-[#272C31]/80'
+          }`}
+        >
+          <span
             ref={(el) => {
-              itemRefs.current[tool.id] = el;
+              iconRefs.current[tool.id] = el;
             }}
-            type="button"
-            title={tool.disabledReason ?? tool.title}
-            aria-label={tool.label}
-            aria-pressed={tool.active}
-            disabled={!!tool.disabledReason}
-            onClick={tool.onClick}
-            className={`${btnHeight} ${
-              compact ? 'px-[10px]' : 'px-[12px]'
-            } rounded-full inline-flex items-center justify-center gap-1.5 font-label text-[12px] whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/80 disabled:opacity-40 disabled:cursor-not-allowed ${
-              tool.active
-                ? 'bg-[#2B251D] text-[#EDB263] shadow-[inset_0_1px_0_rgba(237,178,99,0.22)]'
-                : 'text-[#BBC0C5] hover:text-[#F0EEE9] hover:bg-[#272C31]/80'
-            }`}
+            className="inline-flex items-center justify-center will-change-transform"
           >
-            <span
-              style={{
-                transform: `scale(${iconScale.toFixed(3)})`,
-                transition: 'transform 120ms ease-out',
-              }}
-              className="inline-flex items-center justify-center will-change-transform"
-            >
-              <AppIcon name={tool.icon} size={compact ? 15 : 16} />
-            </span>
-            <span className="hidden sm:inline">{tool.label}</span>
-          </button>
-        );
-      })}
+            <AppIcon name={tool.icon} size={compact ? 15 : 16} />
+          </span>
+          <span className="hidden sm:inline">{tool.label}</span>
+        </button>
+      ))}
 
       {showPatchControls && (
         <>
@@ -173,16 +187,15 @@ export const ViewportDock: React.FC<ViewportDockProps> = ({
             aria-label="仅看补片"
             aria-pressed={patchOnly}
             onClick={onTogglePatchOnly}
-            className={`${btnHeight} px-[10px] rounded-full inline-flex items-center justify-center gap-1.5 font-label text-[12px] whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/80 ${
+            className={`${btnHeight} px-[10px] rounded-full inline-flex items-center justify-center gap-1.5 font-label text-[12px] whitespace-nowrap transition-[color,background-color,transform] duration-150 active:scale-[0.97] ${
               patchOnly
                 ? 'bg-[#2B251D] text-[#EDB263]'
                 : 'text-[#BBC0C5] hover:text-[#F0EEE9] hover:bg-[#272C31]/80'
             }`}
           >
             <span
-              style={{
-                transform: `scale(${getProximityScale('patchOnly').toFixed(3)})`,
-                transition: 'transform 120ms ease-out',
+              ref={(el) => {
+                iconRefs.current['patchOnly'] = el;
               }}
               className="inline-flex items-center justify-center will-change-transform"
             >
@@ -191,7 +204,7 @@ export const ViewportDock: React.FC<ViewportDockProps> = ({
             <span className="hidden md:inline">仅补片</span>
           </button>
 
-          <div className="hidden lg:flex items-center gap-1.5 px-2">
+          <div className="hidden lg:flex items-center gap-1.5 px-2 kin-geometry-key">
             <input
               type="range"
               min={20}
@@ -200,9 +213,10 @@ export const ViewportDock: React.FC<ViewportDockProps> = ({
               onChange={(e) => onChangePatchOpacity(Number(e.target.value))}
               aria-label="补片透明度"
               title="调节补片透明度"
-              className="w-[52px] accent-[#EDB263] cursor-pointer"
+              style={{ '--range-pct': `${patchPct.toFixed(1)}%` } as CSSProperties}
+              className="kin-range kin-range--patch w-[60px]"
             />
-            <span className="font-technical text-[11px] text-[#EDB263] tabular-nums w-[30px]">
+            <span className="font-technical text-[11px] text-[#EDB263] tabular-nums w-[32px]">
               {patchOpacityPct}%
             </span>
           </div>
@@ -221,12 +235,11 @@ export const ViewportDock: React.FC<ViewportDockProps> = ({
         onClick={onResetCamera}
         className={`${btnHeight} ${
           compact ? 'px-[10px]' : 'px-[12px]'
-        } rounded-full text-[#BBC0C5] hover:text-[#F0EEE9] hover:bg-[#272C31]/80 inline-flex items-center justify-center gap-1.5 font-label text-[12px] whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/80`}
+        } rounded-full text-[#BBC0C5] hover:text-[#F0EEE9] hover:bg-[#272C31]/80 inline-flex items-center justify-center gap-1.5 font-label text-[12px] whitespace-nowrap transition-[color,background-color,transform] duration-150 active:scale-[0.97]`}
       >
         <span
-          style={{
-            transform: `scale(${getProximityScale('reset').toFixed(3)})`,
-            transition: 'transform 120ms ease-out',
+          ref={(el) => {
+            iconRefs.current['reset'] = el;
           }}
           className="inline-flex items-center justify-center will-change-transform"
         >

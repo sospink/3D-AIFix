@@ -36,7 +36,7 @@ export function StudioAgentPanel({
       <div className="studio-panel-head px-lg pt-md pb-sm flex flex-col gap-sm shrink-0 border-b border-[#2B3136]">
         <div className="flex items-center justify-between gap-sm">
           <div className="flex items-center gap-2 min-w-0">
-            <span aria-hidden="true" className="w-[7px] h-[7px] rounded-full bg-[#EDB263] shrink-0" />
+            <span aria-hidden="true" className="w-[7px] h-[7px] rounded-full bg-[var(--kin-yellow,#e2e626)] shrink-0" />
             <h2 className="font-heading text-[14px] font-semibold text-[#F0EEE9]">{title}</h2>
             <span className="px-2 py-[1px] rounded-full bg-[#24282B] border border-[#33393E] font-caption text-[11px] text-[#BBC0C5] truncate">
               {status}
@@ -45,7 +45,7 @@ export function StudioAgentPanel({
           <button
             type="button" data-testid={closeTestId} onClick={onClose}
             title={closeTitle ?? closeLabel} aria-label={closeLabel}
-            className="w-[28px] h-[28px] rounded-[6px] hover:bg-[#2C3135] text-[#929CA5] hover:text-[#F0EEE9] inline-flex items-center justify-center transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/80"
+            className="w-[28px] h-[28px] rounded-[6px] hover:bg-[#2C3135] text-[#929CA5] hover:text-[#F0EEE9] inline-flex items-center justify-center transition-colors duration-150"
           >
             <AppIcon name="panel_close" size={15} />
           </button>

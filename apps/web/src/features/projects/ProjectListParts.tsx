@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ArrowUpRight, Ellipsis, Folder } from 'lucide-react';
 import { AssetPreview, previewFile } from '../assets/AssetPreview';
 import { liveApi } from '../production/api';
@@ -19,7 +20,8 @@ export function ProjectNumbers({id}:{id:string}) {
 }
 export function ProjectActions({project,session,enter,details,edit,lifecycle,remove}:{project:Project;session:Session;enter:()=>void;details:()=>void;edit:()=>void;lifecycle:()=>void;remove:()=>void}) {
   const [open,setOpen]=useState(false), ref=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null);
+  const reduced=useReducedMotion();
   useEffect(()=>{if(!open)return;const away=(e:PointerEvent)=>{if(!ref.current?.contains(e.target as Node))setOpen(false)};const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){setOpen(false);trigger.current?.focus()}};document.addEventListener('pointerdown',away);document.addEventListener('keydown',key);return()=>{document.removeEventListener('pointerdown',away);document.removeEventListener('keydown',key)}},[open]);
   const archived=projectArchived(project),manage=canManageProject(project,session);const action=(fn:()=>void)=>{setOpen(false);fn()};
-  return <div className="project-actions" ref={ref} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false)}}><button className="project-enter" onClick={enter}>{archived?'查看历史':'进入项目'} <ArrowUpRight size={16}/></button><button className="project-more" ref={trigger} aria-expanded={open} aria-label={`${project.name}的更多操作`} onClick={()=>setOpen(!open)}><Ellipsis size={20}/></button>{open&&<div className="project-action-list"><button onClick={()=>action(details)}>项目详情</button>{manage&&<>{!archived&&<button onClick={()=>action(edit)}>编辑项目</button>}<button onClick={()=>action(lifecycle)}>{archived?'恢复项目':'归档项目'}</button>{!archived&&<button className="danger" onClick={()=>action(remove)}>删除项目</button>}</>}</div>}</div>;
+  return <div className="project-actions" ref={ref} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false)}}><button className="project-enter" onClick={enter}>{archived?'查看历史':'进入项目'} <ArrowUpRight size={16}/></button><button className="project-more" ref={trigger} aria-expanded={open} aria-label={`${project.name}的更多操作`} onClick={()=>setOpen(!open)}><Ellipsis size={20}/></button><AnimatePresence>{open&&<motion.div className="project-action-list" initial={reduced?false:{opacity:0,y:-4,scale:.98}} animate={{opacity:1,y:0,scale:1}} exit={reduced?{opacity:0}:{opacity:0,y:-3,scale:.98}} transition={{duration:reduced?.01:.14,ease:[.23,1,.32,1]}}><button onClick={()=>action(details)}>项目详情</button>{manage&&<>{!archived&&<button onClick={()=>action(edit)}>编辑项目</button>}<button onClick={()=>action(lifecycle)}>{archived?'恢复项目':'归档项目'}</button>{!archived&&<button className="danger" onClick={()=>action(remove)}>删除项目</button>}</>}</motion.div>}</AnimatePresence></div>;
 }

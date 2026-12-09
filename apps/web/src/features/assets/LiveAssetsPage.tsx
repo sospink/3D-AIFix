@@ -58,6 +58,8 @@ export function LiveAssetsPage({ project, session, onOpen, onImport, projectLink
   const selection = assetFilterQuery(filters);
   const assets = useRemote(`${project.id}|${search}|${selection.source}|${selection.stage}|${pageSize}|${page}`, () =>
     liveApi.assets(project.id, search, page, pageSize, selection));
+  const lastPage = assets.data ? Math.max(1, Math.ceil(assets.data.total / pageSize)) : undefined;
+  useEffect(() => { if (lastPage !== undefined && page > lastPage) setPage(lastPage); }, [page, lastPage]);
   useRefresh(assets.reload, !!assets.data?.items.some(asset =>
     ['ANALYZING', 'PLANNING', 'REPAIRING', 'QUEUED'].includes(asset.status)));
   const records = new Map(assets.data?.items.map(asset => [asset.id, asset]) ?? []);

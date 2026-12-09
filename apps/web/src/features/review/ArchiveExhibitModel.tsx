@@ -36,6 +36,9 @@ export function ArchiveExhibitModel({ file, finish, spinning, reset, gallery=fal
         if (controller.signal.aborted) { releaseServerModel('', [parsedId]); return; }
         const model = buildLocalModel(parsedId);
         if (!model || !host.current) throw new Error('归档模型无法创建预览。');
+        scene.current?.dispose();
+        scene.current = null;
+        host.current.replaceChildren();
         try { scene.current = createArchiveExhibitScene(host.current, model, gallery); }
         catch (error) { model.dispose(); throw error; }
         scene.current.setFinish(latest.current.finish);

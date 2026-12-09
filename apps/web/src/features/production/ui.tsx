@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { AlertCircle, Check, ChevronLeft, ChevronRight, CloudOff, LoaderCircle, RotateCcw, X } from 'lucide-react';
+import { AlertCircle, Box, Check, ChevronLeft, ChevronRight, CloudOff, LoaderCircle, RotateCcw, X } from 'lucide-react';
 import { apiMessage } from './api';
 import { isServiceUnavailable } from '../../shared/api/client';
 
@@ -28,8 +28,8 @@ export function Status({ value }: { value: string }) {
 export function Notice({ children, tone = 'error', id }: { children: ReactNode; tone?: 'error' | 'success' | 'info'; id?: string }) {
   return <div id={id} className={`live-notice ${tone}`} role={tone === 'error' ? 'alert' : 'status'}><AlertCircle size={16} /><div>{children}</div></div>;
 }
-export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
-  return <div className="live-empty"><div className="live-empty-mark">↗</div><h2>{title}</h2>{children && <p>{children}</p>}{action}</div>;
+export function Empty({ title, children, action, icon }: { title: string; children?: ReactNode; action?: ReactNode; icon?: ReactNode }) {
+  return <div className="live-empty"><div className="live-error-state__icon" aria-hidden="true">{icon ?? <Box size={26} strokeWidth={1.4} />}</div><h2>{title}</h2>{children && <p>{children}</p>}{action}</div>;
 }
 export function Pending({ label: text = '正在读取平台数据' }: { label?: string }) {
   return <div className="live-pending" role="status"><LoaderCircle className="live-spin" size={22} /><span>{text}</span></div>;
@@ -61,7 +61,8 @@ export function Modal({ title, children, onClose, wide = false }: { title: strin
     dialog?.addEventListener('cancel', cancel);
     return () => { dialog?.removeEventListener('cancel', cancel); dialog?.close(); previous?.focus(); };
   }, []);
-  return <dialog ref={ref} className={`live-dialog ${wide ? 'wide' : ''}`} aria-label={title}>
+  return <dialog ref={ref} className={`live-dialog ${wide ? 'wide' : ''}`} aria-label={title}
+    onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <header><h2>{title}</h2><button type="button" className="live-icon" aria-label="关闭对话框" onClick={onClose}><X size={18} /></button></header>
     <div className="live-dialog-content">{children}</div>
   </dialog>;
@@ -85,12 +86,15 @@ export function Confirm({ title, description, action, children, danger = false, 
       <button type="button" className={`live-btn ${danger ? 'danger' : ''}`} disabled={busy || disabled} onClick={submit}>{busy ? <LoaderCircle size={15} className="live-spin" /> : <Check size={15} />}{busy ? '正在处理' : action}</button></footer>
   </Modal>;
 }
-export function Pagination({ page, size, total, change }: { page: number; size: number; total: number; change: (page: number) => void }) {
-  const max = Math.max(1, Math.ceil(total / size));
-  return <div className="live-pagination"><span>共 {total} 条 · 第 {page} / {max} 页</span><div>
-    <button className="live-icon" aria-label="上一页" disabled={page <= 1} onClick={() => change(page - 1)}><ChevronLeft size={17} /></button>
-    <button className="live-icon" aria-label="下一页" disabled={page >= max} onClick={() => change(page + 1)}><ChevronRight size={17} /></button>
-  </div></div>;
+export function Pagination({ page, size, total, change }: { page: number; size: number; total?: number; change: (page: number) => void }) {
+  const max = total === undefined ? undefined : Math.max(1, Math.ceil(total / size));
+  useEffect(() => { if (max !== undefined && page > max) change(max); }, [page, max, change]);
+  if (max === undefined) return null;
+  const current = Math.min(page, max);
+  return <nav aria-label="列表分页" className="live-pagination"><span aria-live="polite">共 {total} 条 · 第 {current} / {max} 页</span><div>
+    <button type="button" className="live-icon" aria-label="上一页" disabled={current <= 1} onClick={() => change(current - 1)}><ChevronLeft size={17} /></button>
+    <button type="button" className="live-icon" aria-label="下一页" disabled={current >= max} onClick={() => change(current + 1)}><ChevronRight size={17} /></button>
+  </div></nav>;
 }
 export function FormSubmit({ busy, children, disabled }: { busy: boolean; children: ReactNode; disabled?: boolean }) {
   return <button type="submit" className="live-btn" disabled={busy || disabled}>{busy && <LoaderCircle size={15} className="live-spin" />}{busy ? '正在保存' : children}</button>;

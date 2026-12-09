@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { CopyIdButton } from '../../components/CopyIdButton';
 import { RepairParameterEvidence } from '../studio/RepairParameterEvidence';
 import { archiveParameterEvidence } from '../studio/parameterEvidence';
 import { ArrowDown, ArrowLeft, ArrowUpRight, Download, Maximize, Pause, Play, RotateCcw } from 'lucide-react';
@@ -33,10 +34,19 @@ export function ArchiveShowcasePage({ archive, file, canPreview, previewReason, 
   const [spinning, setSpinning] = useState(!reduced);
   const [reset, setReset] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const [heroVisible, setHeroVisible] = useState(true);
+  const heroRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = heroRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setHeroVisible(entry.isIntersecting), { threshold: 0.05 });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const name = archivedExhibitName(archive);
   const version = archive.candidateVersionId || archive.versionId || '';
   return <div className="archive-exhibit">
-    <section className="archive-exhibit__hero" aria-label={`${name} · 归档展厅`}>
+    <section ref={heroRef} className="archive-exhibit__hero" aria-label={`${name} · 归档展厅`}>
       <header className="archive-exhibit__top">
         <button type="button" onClick={onBack}><ArrowLeft size={15} />{backLabel}</button>
         <span>RE:FORM / ARCHIVE COLLECTION</span>
@@ -48,7 +58,7 @@ export function ArchiveShowcasePage({ archive, file, canPreview, previewReason, 
       <div className="archive-exhibit__corner archive-exhibit__corner--right">
         <strong>再现，成形。</strong><span>CAPTURED. REPAIRED. ARCHIVED.<br />{archive.evidenceStatus && <EvidenceStatusChip status={archive.evidenceStatus} />}</span>
       </div>
-      <div className="archive-exhibit__wordmark" aria-hidden="true"><span>RE:FORM — {name} — </span><span>RE:FORM — {name} — </span></div>
+      <div className={`archive-exhibit__wordmark${heroVisible ? '' : ' is-paused'}`} aria-hidden="true"><span>RE:FORM — {name} — </span><span>RE:FORM — {name} — </span></div>
       <div className="archive-exhibit__pedestal" aria-hidden="true">
         <img src="/archive-showcase/plinth.webp" alt="" width="1920" height="1086" draggable={false} />
       </div>
@@ -72,8 +82,8 @@ export function ArchiveShowcasePage({ archive, file, canPreview, previewReason, 
     <section id="archive-exhibit-record" className="archive-exhibit__record" aria-labelledby="archive-record-title">
       <header><span>01 / PROVENANCE</span><h2 id="archive-record-title">形态之外，有迹可循。</h2><p>此处展示归档当时采用的模型，后续处理不会覆盖这个版本。</p></header>
       <dl>
-        <div><dt>归档编号</dt><dd>{archive.id}</dd></div>
-        <div><dt>采用版本</dt><dd>{version || '未记录'}</dd></div>
+        <div><dt>归档编号</dt><dd className="inline-flex items-center gap-1.5">{archive.id}<CopyIdButton value={archive.id} label="复制归档编号" /></dd></div>
+        <div><dt>采用版本</dt><dd className="inline-flex items-center gap-1.5">{version || '未记录'}<CopyIdButton value={version} label="复制采用版本编号" /></dd></div>
         <div><dt>采用人</dt><dd>{archive.adoptedBy || archive.createdBy || '见流程清单'}</dd></div>
         <div><dt>模型文件</dt><dd>{file ? `${file.format.toUpperCase()} · ${(file.byteSize / 1024 / 1024).toFixed(2)} MB` : '未包含可预览模型'}</dd></div>
       </dl>

@@ -5,6 +5,8 @@ import { archiveParameterEvidence } from '../studio/parameterEvidence';
 import { useEffect, useState } from 'react';
 import { displayName } from '../../domain/displayName';
 import { StudioSelect } from '../../components/StudioSelect';
+import { CopyIdButton } from '../../components/CopyIdButton';
+import { TableSkeleton } from '../../components/Skeleton';
 import { ModelThumbnail } from '../assets/AssetPreview';
 import { ArchiveRowActions } from './ArchiveRowActions';
 import './ArchiveIndex.css';
@@ -42,7 +44,7 @@ export function LiveArchivesPage({ project, onAsset, onShowcase, onMake }: { onM
     <WorkspacePages screen="s13" archives={rows} onNavigate={() => {}} onSelectAssetAndNavigate={onAsset}
       connection={{
         archiveTotal: archives.data?.total ?? 0,
-        feedback: archives.error ? <ErrorState error={archives.error} retry={archives.reload} /> : !archives.data ? <Pending /> : undefined,
+        feedback: archives.error ? <ErrorState error={archives.error} retry={archives.reload} /> : !archives.data ? <TableSkeleton rows={5} label="正在读取归档记录" /> : undefined,
         toolbar: <div className="archive-tools"><label className="archive-search kin-search-surface"><AppIcon name="search" size={16}/><input type="search" maxLength={200} placeholder="搜索资产或归档编号" aria-label="搜索归档" value={query} onChange={e=>setQuery(e.target.value)}/></label>
           <StudioSelect value={status} aria-label="存证状态" placeholder="全部存证状态" onValueChange={v=>{setStatus(v);setPage(1)}} options={[{value:'',label:'全部存证状态'}, ...['CONFIRMED','PENDING','PROCESSING','FAILED','NOT_REQUESTED'].map(value=>({value,label:evidencePresentation(value).label}))]}/></div>,
         renderArchiveCover: row => { const id = archives.data?.items.find(a=>a.id===row.id)?.previewFileId; return <ModelThumbnail name={row.assetTitle} allowed={access.projectId===project.id && access.allowed('CANDIDATE')} file={id ? {id,contentUrl:'/api/v1/files/'+encodeURIComponent(id)+'/content'} : null}/>; },
@@ -73,7 +75,7 @@ export function ArchiveDetail({ id, onClose, onAsset, onExport, onChanged }: { i
   const archive = useRemote(`${id}|${access.cacheKey}|${canReadArchive}`, () => canReadArchive ? liveApi.archive(id) : Promise.resolve(null));
   const template = archive.data?.manifest?.templateSnapshot as { name?: string; revision?: number } | undefined;
   return <Modal title="归档详情" wide onClose={onClose}>{!canReadArchive ? <Notice tone="info">{access.reason('ARCHIVE')}</Notice> : archive.error ? <ErrorState error={archive.error} retry={archive.reload} /> : !archive.data ? <Pending /> : <div className="flex flex-col gap-lg">
-    <dl className="grid grid-cols-[100px_1fr] gap-sm font-body text-[13px] text-text-secondary"><dt className="text-text-muted">归档ID</dt><dd className="font-technical break-all">{archive.data.id}</dd><dt className="text-text-muted">资产</dt><dd>{archive.data.assetName || archive.data.assetId}</dd><dt className="text-text-muted">采用版本</dt><dd className="font-technical break-all">{archive.data.candidateVersionId || archive.data.versionId || '—'}</dd><dt className="text-text-muted">归档时间</dt><dd>{dateLabel(archive.data.createdAt)}</dd><dt className="text-text-muted">采用人</dt><dd>{archive.data.adoptedBy || archive.data.createdBy || '见决定记录'}</dd></dl>
+    <dl className="grid grid-cols-[100px_1fr] gap-sm font-body text-[13px] text-text-secondary"><dt className="text-text-muted">归档ID</dt><dd className="font-technical break-all inline-flex items-center gap-1">{archive.data.id}<CopyIdButton value={archive.data.id} label="复制归档编号" /></dd><dt className="text-text-muted">资产</dt><dd>{archive.data.assetName || archive.data.assetId}</dd><dt className="text-text-muted">采用版本</dt><dd className="font-technical break-all inline-flex items-center gap-1">{archive.data.candidateVersionId || archive.data.versionId || '—'}<CopyIdButton value={archive.data.candidateVersionId || archive.data.versionId} label="复制采用版本编号" /></dd><dt className="text-text-muted">归档时间</dt><dd>{dateLabel(archive.data.createdAt)}</dd><dt className="text-text-muted">采用人</dt><dd>{archive.data.adoptedBy || archive.data.createdBy || '见决定记录'}</dd></dl>
     <p className="font-caption text-[12px] text-text-muted">归档固定本次输入、方案、候选与决定，不随之后的模型处理覆盖。</p>
     {template && typeof template.name === 'string' && Number.isInteger(template.revision) && <p className="font-caption text-[12px] text-text-secondary">当时方案模板：{template.name} · r{template.revision}（归档快照，只读）</p>}
     {archive.data.manifest && <details className="rounded-sm bg-background border border-border-subtle p-md"><summary className="font-label text-[13px] text-primary cursor-pointer">查看保存的完整流程清单</summary><pre className="font-technical text-[12px] text-text-secondary whitespace-pre-wrap break-all max-h-[380px] overflow-auto mt-md">{JSON.stringify(archive.data.manifest, null, 2)}</pre></details>}

@@ -1,5 +1,7 @@
 # API 入口与运行约定
 
+业务列表从第 1 页起查询。`GET /projects/page` 接受 `q`、`status`、`page`、`size`，返回当前账号可见的 `items` 和 `total`。`GET /assets/{id}/studio/history/{kind}` 分页读取 `versions`、`candidates` 或 `tasks`，工作台当前选择由 `GET /assets/{id}/studio` 单独读取。归档展示目录支持 `page` 和 `size`，同时返回当前发布指针及个人草稿。管理员概览通过 `nodePage`、`attentionPage`、`size` 分别指定节点和关注事项明细，两个指标均为完整范围内的数量。
+
 展示版本沿用 `/api/v1`、用户会话、CSRF 和项目文件策略。`GET /projects/{id}/exhibits/lookup` 根据采用版本定位归档。`GET` 和 `POST /archives/{id}/exhibits` 分别读取目录和创建或恢复当前用户的草稿。`PUT /exhibits/{id}` 保存，子路径 `/files` 上传，`/publish` 发布，`/restore` 恢复旧版。文件下载使用 `/exhibits/{id}/files/{file}/content` 并重新鉴权。
 
 `GET` 和 `POST /showcase-versions/{id}/stages` 分别查询和提交生成阶段。提交需提供草稿修订号、明确确认和幂等键。同一操作网络中断后沿用原键。阶段的 `/cancel`、`/resume`、`/reconcile` 分别取消、续办和关联已核实的供应商任务。普通浏览、切换原件和发布历史均不调用供应商。授权、持久化和 Worker 校验说明见 [CONTRACTS.md](CONTRACTS.md)。

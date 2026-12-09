@@ -10,10 +10,12 @@ import { supportsTopologyCleanup } from '../analysis/analysisDiagnostics';
 import { InputQualityPanel } from '../analysis/InputQualityPanel';
 import { TaskFailureNotice } from '../production/TaskFailureNotice';
 import {
+  CameraSnapPreset,
   ProjectedAnchor,
   SpatialInteractionMode,
   SpatialViewport3D,
 } from '../../components/SpatialViewport3D';
+import { CopyIdButton } from '../../components/CopyIdButton';
 import { StudioAssetArtwork } from '../../components/StudioAssetArtwork';
 import { VersionThumbnail } from '../../components/VersionThumbnails';
 import { ViewportDock } from '../../components/ViewportDock';
@@ -38,6 +40,7 @@ import { describeTaskFailure } from '../../domain/taskFailures';
 
 export interface StudioViewportContext {
   resetSignal: number;
+  cameraPreset?: { preset: CameraSnapPreset; seq: number };
   onSelectRegion: () => void;
   onQuaternion: (value: [number, number, number, number]) => void;
   onAnchorProject: (anchor: ProjectedAnchor) => void;
@@ -47,6 +50,10 @@ import { IndependentGeometryEvidence } from './IndependentGeometryEvidence';
 import { RepairParameterEvidence } from './RepairParameterEvidence';
 
 export interface StudioBackendBinding {
+  versionPager?: React.ReactNode;
+  assetPager?: React.ReactNode;
+  taskHistory?: { items: Job[]; total?: number; controls: React.ReactNode };
+  currentExecution?: Job;
   measuredPlane?: boolean;
   parameterOptions?: import('./parameterEvidence').RepairOption[];
   executionParameters?: import('../production/types').RepairPlan | null;
@@ -193,6 +200,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
   const [advancedWorkflow, setAdvancedWorkflow] = useState(false);
   const [projectedAnchor, setProjectedAnchor] = useState<ProjectedAnchor | null>(null);
   const [resetSignal, setResetSignal] = useState(0);
+  const [cameraPreset, setCameraPreset] = useState<{ preset: CameraSnapPreset; seq: number }>({ preset: 'iso', seq: 0 });
   const [gizmoQuat, setGizmoQuat] = useState<[number, number, number, number]>([0, 0, 0, 1]);
 
   // Progressive disclosure toggles inside floating Agent panel
@@ -411,6 +419,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
       <main className="app-page-background flex-1 min-h-0 w-full relative overflow-hidden">
         {backend ? backend.renderViewport({
           resetSignal,
+          cameraPreset,
           onSelectRegion: () => onUpdateSession({ selectedRegion: backend.boundaryId ? 'R-01' : null, agentPanelOpen: true, interactionMode: 'select' }),
           onQuaternion: setGizmoQuat,
           onAnchorProject: setProjectedAnchor,
@@ -425,6 +434,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
           selectedRegion={selectedRegion}
           interactionMode={interactionMode}
           resetSignal={resetSignal}
+          cameraPreset={cameraPreset}
           externalCameraPose={sharedCameraPose}
           viewportId="studio-main"
           onSelectRegion={(region) => {
@@ -453,7 +463,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
               onClick={() => setDrawerOpen((v) => !v)}
               aria-expanded={drawerOpen}
               title="切换当前项目资产"
-              className="group inline-flex items-center gap-1.5 text-left rounded-[6px] py-0.5 pr-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/80"
+              className="group inline-flex items-center gap-1.5 text-left rounded-[6px] py-0.5 pr-1.5"
             >
               <h1 className="font-heading text-[16px] font-semibold tracking-tight text-[#F0EEE9] group-hover:text-[#EDB263] transition-colors duration-150 truncate">
                 {asset.displayTitle}
@@ -587,6 +597,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                 })}
               </div>
 
+              {backend?.assetPager}
               <div className="p-sm border-t border-[#2B3136] flex items-center gap-xs bg-[#181B1D]">
                 <button
                   type="button"
@@ -615,8 +626,16 @@ export const StudioPage: React.FC<StudioPageProps> = ({
         </AnimatePresence>
 
         {/* Dynamic 3D-Anchored Spatial Callout (Connects cleanly to Floating Agent Panel) */}
+        <AnimatePresence>
         {calloutLayout && selectedRegion && (
-          <>
+          <motion.div
+            key={`callout-${selectedRegion}`}
+            initial={prefersReducedMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: prefersReducedMotion ? 0.01 : 0.16, ease: [0.23, 1, 0.32, 1] }}
+            className="pointer-events-none absolute inset-0 z-20"
+          >
             <svg
               className="absolute inset-0 w-full h-full pointer-events-none z-10"
               aria-hidden="true"
@@ -650,20 +669,24 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                   y1={calloutLayout.connectorY}
                   x2={calloutLayout.connectorRightX}
                   y2={calloutLayout.connectorY}
-                  stroke="#EDB263"
-                  strokeOpacity={0.36}
+                  stroke="var(--kin-yellow, #e2e626)"
+                  strokeOpacity={0.32}
                   strokeWidth={1}
                   strokeDasharray="3 3"
                 />
               )}
             </svg>
 
-            <div
+            <motion.div
+              initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96, y: 3 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.97 }}
+              transition={{ duration: prefersReducedMotion ? 0.01 : 0.16, ease: [0.23, 1, 0.32, 1] }}
               style={{
                 left: `${calloutLayout.boxLeft}px`,
                 top: `${calloutLayout.boxTop}px`,
               }}
-              className="absolute z-20 w-[170px] bg-[#1C1F21]/94 border border-[#33393E] rounded-[8px] px-sm py-[6px] shadow-[0_8px_20px_rgba(0,0,0,0.4)] flex flex-col gap-1 pointer-events-auto"
+              className="absolute z-20 w-[170px] bg-[#1C1F21]/94 backdrop-blur-md border border-[#33393E] rounded-[10px] px-sm py-[6px] shadow-[0_8px_20px_rgba(0,0,0,0.4)] flex flex-col gap-1 pointer-events-auto"
             >
               <div className="flex items-center justify-between gap-xs">
                 <span className="font-technical text-[11px] font-medium text-[#F0EEE9] truncate">
@@ -715,9 +738,10 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                   </button>
                 )}
               </div>
-            </div>
-          </>
+            </motion.div>
+          </motion.div>
         )}
+        </AnimatePresence>
 
         {/* Top-Right Floating Collapsible Agent Panel (20px inset, 320-360px wide, solid #1C1F21, natural shrink height) */}
         <div
@@ -749,7 +773,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                       selectedRegion: selectedRegion ?? 'R-01',
                     })
                   }
-                  className="floating-panel-craft h-[42px] pl-md pr-sm rounded-full inline-flex items-center gap-sm hover:border-[#4A535C] transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/80"
+                  className="floating-panel-craft h-[42px] pl-md pr-sm rounded-full inline-flex items-center gap-sm hover:border-[#4A535C] transition-[border-color,transform] duration-150 active:scale-[0.97]"
                 >
                   <MagneticItem maxOffset={2}>
                     <span className="inline-flex items-center gap-2">
@@ -1602,7 +1626,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
             <OrientationGizmo
               quaternion={gizmoQuat}
               compact={compactHeight || narrowWidth}
-              onSnapPreset={() => setResetSignal((n) => n + 1)}
+              onSnapPreset={(preset) => setCameraPreset((prev) => ({ preset, seq: prev.seq + 1 }))}
             />
           </div>
         </div>
@@ -1637,7 +1661,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                   aria-pressed={active}
                   className={`relative ${
                     compactHeight ? 'h-[36px] px-xs pr-sm' : 'h-[46px] px-xs pr-md'
-                  } rounded-[8px] flex items-center gap-sm text-left shrink-0 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/80 ${
+                  } rounded-[8px] flex items-center gap-sm text-left shrink-0 transition-[background-color,border-color,transform] duration-150 active:not-disabled:scale-[0.97] ${
                     active
                       ? 'bg-[#221E18]'
                       : item.dashed
@@ -1684,6 +1708,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
           })}
         </div>
 
+        {backend?.versionPager}
         <span className="font-caption text-[11px] text-[#7E8892] whitespace-nowrap hidden lg:inline shrink-0">
           切换版本保持当前相机与比例
         </span>
@@ -1747,17 +1772,17 @@ function ActualStudioContent({ binding: b, stage, planStale }: { binding: Studio
   const notices = <>{b.actionError && <p role="alert" className="p-sm rounded-[6px] border border-[#704844] bg-[#2B2020] text-[#F28F85] text-[12px] leading-relaxed">{b.actionError}</p>}{b.planError && <p role="alert" className="p-sm rounded-[6px] border border-[#704844] text-[#F28F85] text-[12px] leading-relaxed">{b.planError}</p>}{b.analysisFailure&&<div className="flex flex-col gap-2"><TaskFailureNotice code={b.analysisFailure.code} title="模型分析未完成" /><button type="button" onClick={b.onOpenFiles} className="self-start text-[12px] text-primary hover:underline">{b.canOperate?'查看模型与文件 · 更换输入版本':'查看模型与文件'}</button></div>}{stage !== 'plan' && b.templates?.snapshot && <p className="text-[11px] text-text-muted">当时方案模板：{b.templates.snapshot.name} · r{b.templates.snapshot.revision}（不可变快照）</p>}</>;
   if (stage === 'run') {
     const ordered = [...b.tasks].sort((a, c) => (c.createdAt ?? c.created_at ?? '').localeCompare(a.createdAt ?? a.created_at ?? ''));
-    const current = ordered.find(job => job.id === b.selectedCandidateTaskId) ??
+    const current = b.currentExecution ?? ordered.find(job => job.id === b.selectedCandidateTaskId) ??
       ordered.find(job => job.inputVersionId === b.inputVersionId && (job.type ?? job.taskType ?? job.task_type) === 'REPAIR_MODEL') ??
       ordered.find(job => job.inputVersionId === b.inputVersionId);
-    const history = ordered.filter(job => job.id !== current?.id);
+    const history = b.taskHistory?.items ?? ordered.filter(job => job.id !== current?.id);
     function record(task: Job, selected: boolean) {
       const type = task.type ?? task.taskType ?? task.task_type ?? '';
       const active = ['QUEUED', 'RUNNING', 'CANCEL_REQUESTED'].includes(task.status);
       return <details key={task.id} open={selected || undefined} className={`${block} group`}>
         <summary className="cursor-pointer list-none flex items-start gap-2"><AppIcon name={task.status === 'COMPLETED' ? 'check_circle' : task.status === 'FAILED' ? 'warning' : 'autorenew'} size={15} className={task.status === 'COMPLETED' ? 'text-success' : 'text-primary'} />
           <span className="flex-1 min-w-0"><span className="block text-[12.5px] text-[#F0EEE9]">{actualTaskNames[type] ?? type}</span><span className="block mt-1 font-technical text-[11px] text-[#929CA5]">{task.id.slice(0, 12)}</span></span><span className="text-[11.5px] text-[#BBC0C5]">{actualStateNames[task.status] ?? task.status}</span>
-        </summary><div className="mt-sm pt-sm border-t border-[#2B3136] flex flex-col gap-1 text-[12px] text-[#929CA5] break-all"><span>任务：{task.id}</span><span>输入：{task.inputVersionId ?? b.inputVersionId}</span>
+        </summary><div className="mt-sm pt-sm border-t border-[#2B3136] flex flex-col gap-1 text-[12px] text-[#929CA5] break-all"><span className="inline-flex items-center gap-1">任务：{task.id}<CopyIdButton value={task.id} label="复制任务编号" /></span><span className="inline-flex items-center gap-1">输入：{task.inputVersionId ?? b.inputVersionId}<CopyIdButton value={task.inputVersionId ?? b.inputVersionId} label="复制输入版本编号" /></span>
           {task.createdAt && <span>创建：{new Date(task.createdAt).toLocaleString('zh-CN', { hour12: false })}</span>}
           {(task.errorCode || task.error_code) && <TaskFailureNotice code={task.errorCode || task.error_code} onRecover={() => recoverFailure(task.errorCode || task.error_code)} />}
           {type === 'REPAIR_MODEL' && ['COMPLETED', 'FAILED'].includes(task.status) && task.inputVersionId === b.inputVersionId && b.onFeedback && b.canFeedback &&
@@ -1768,7 +1793,7 @@ function ActualStudioContent({ binding: b, stage, planStale }: { binding: Studio
     }
     return <>{notices}<section className={`${block} flex flex-col gap-1`}><span className="font-label text-[13px] text-[#F0EEE9]">{b.selectedCandidateTaskId ? '当前候选的执行记录' : '当前输入的执行记录'}</span></section>
       {current ? record(current, true) : <p className={muted}>当前版本尚无执行记录。</p>}
-      {!!history.length && <details key={current?.id ?? b.inputVersionId} className={block}><summary className="cursor-pointer text-[12px] text-text-secondary">历史任务（{history.length}）</summary><div className="mt-2 flex flex-col gap-xs">{history.map(task => record(task, false))}</div></details>}</>;
+      {(!!history.length || !!b.taskHistory?.controls) && <details key={current?.id ?? b.inputVersionId} className={block}><summary className="cursor-pointer text-[12px] text-text-secondary">历史任务{b.taskHistory?.total != null ? `（${b.taskHistory.total}）` : ''}</summary><div className="mt-2 flex flex-col gap-xs">{history.map(task => record(task, false))}{b.taskHistory?.controls}</div></details>}</>;
   }
   if (stage === 'review') return <>{notices}<section className="flex flex-col gap-1.5"><div className="flex justify-between items-center"><span className={muted}>同相机版本切换</span><button type="button" onClick={b.onOpenCompare} disabled={!b.hasCandidate} className="text-[11.5px] text-primary hover:underline disabled:opacity-40">双视口对比</button></div>
     <div className="grid grid-cols-2 gap-1.5">{[{ id: b.inputVersionId, label: '输入工作版本' }, { id: b.candidateVersionId, label: '真实候选' }].map(item => <button key={item.label} disabled={!item.id} onClick={() => item.id && b.onSelectVersion(item.id)} className={`h-[32px] rounded-[6px] border text-[12px] disabled:opacity-40 ${item.id === b.selectedVersionId ? 'bg-[#2C241A] border-[#EDB263]/60 text-[#EDB263]' : 'bg-[#171A1C] border-[#2B3136] text-[#929CA5]'}`}>{item.label}</button>)}</div></section>
@@ -1836,8 +1861,8 @@ function ActualStudioContent({ binding: b, stage, planStale }: { binding: Studio
         <label className="flex gap-2 text-[12px] text-[#BBC0C5]"><input type="checkbox" className="accent-[#EDB263] mt-1" checked={b.symmetryConfirmed} disabled={!b.canOperate} onChange={event => b.onSymmetryConfirmedChange(event.target.checked)} />我已核实对应平面与缺失侧方向。</label></div>}
       <label className="flex items-start gap-2 text-[12px] text-[#BBC0C5] mt-1"><input type="checkbox" className="accent-[#EDB263] mt-1 shrink-0" checked={b.confirmed} disabled={!b.canOperate || planStale || b.draft.strategy === 'manual_review'} onChange={event => b.onConfirmedChange(event.target.checked)} /><span>{b.draft.strategy === 'topology_cleanup_v1' ? '我确认移除已判定的退化面，保留有效面及顶点；候选仍需人员评审。' : '我确认上述前提、选定边界及处理范围；候选仍需人员评审。'}</span></label>
     </section> : <p className="text-[12px] text-[#929CA5]">尚未生成方案。规划只读取实算摘要，不提前生成或展示虚构补片。</p>}
-    <section className="flex flex-col gap-1"><button type="button" onClick={() => setAdvanced(value => !value)} aria-expanded={advanced} className="py-1 flex justify-between items-center text-[11.5px] text-[#929CA5] hover:text-[#F0EEE9]"><span>高级参数、执行位置与数据去向</span><AppIcon name="chevron_down" size={13} className={advanced ? 'rotate-180' : ''} /></button>
-      {advanced && <div className={`${block} flex flex-col gap-1.5 text-[12px]`}><div className="flex justify-between"><span className="text-[#929CA5]">几何执行</span><span>本机 CPU Worker</span></div><div className="flex justify-between gap-sm"><span className="text-[#929CA5]">规划数据</span><span>分析、目标、选区、参考与模板来源（不传图片字节）</span></div><div className="flex justify-between"><span className="text-[#929CA5]">费用</span><span className="text-[#929CA5]">未获供应商费用回传</span></div><button type="button" onClick={b.onOpenFiles} className="text-primary text-left">查看输入文件与版本</button>{b.onOpenConsole && <button type="button" onClick={b.onOpenConsole} className="text-primary text-left">Agent 运行台 · 全局只读诊断</button>}</div>}
+    <section className="flex flex-col gap-1"><button type="button" onClick={() => setAdvanced(value => !value)} aria-expanded={advanced} className="py-1 flex justify-between items-center text-[11.5px] text-[#929CA5] hover:text-[#F0EEE9] transition-colors"><span>高级参数、执行位置与数据去向</span><AppIcon name="chevron_down" size={13} className={`transition-transform duration-150 ${advanced ? 'rotate-180' : ''}`} /></button>
+      <AnimatePresence initial={false}>{advanced && <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }} className="overflow-hidden"><div className={`${block} flex flex-col gap-1.5 text-[12px]`}><div className="flex justify-between"><span className="text-[#929CA5]">几何执行</span><span>本机 CPU Worker</span></div><div className="flex justify-between gap-sm"><span className="text-[#929CA5]">规划数据</span><span>分析、目标、选区、参考与模板来源（不传图片字节）</span></div><div className="flex justify-between"><span className="text-[#929CA5]">费用</span><span className="text-[#929CA5]">未获供应商费用回传</span></div><button type="button" onClick={b.onOpenFiles} className="text-primary text-left">查看输入文件与版本</button>{b.onOpenConsole && <button type="button" onClick={b.onOpenConsole} className="text-primary text-left">Agent 运行台 · 全局只读诊断</button>}</div></motion.div>}</AnimatePresence>
     </section>
   </>;
 }
@@ -1882,7 +1907,7 @@ export function ActualQualityEvidence({ quality }: { quality: QualityReport | nu
       <h4 className="text-text-primary">完好部件参照来源</h4>
       <p>输入模型点位（mm） {quality.fit.donorProvenance.selection.centerMm.map(x => x.toFixed(2)).join(' / ')}</p>
       <p>搜索半径 {quality.fit.donorProvenance.selection.radiusMm} mm，命中 {quality.fit.donorProvenance.selectionHitFaceCount} 面，取用连通部件 {quality.fit.donorProvenance.selectedClippedFaceCount} 面。</p>
-      <details><summary>参照几何 SHA-256</summary><code className="break-all">{quality.fit.donorProvenance.selectedReflectedGeometrySha256}</code></details>
+      <details><summary>参照几何 SHA-256</summary><span className="inline-flex items-center gap-1 mt-1"><code className="break-all">{quality.fit.donorProvenance.selectedReflectedGeometrySha256}</code><CopyIdButton value={quality.fit.donorProvenance.selectedReflectedGeometrySha256} label="复制 SHA-256" /></span></details>
     </section>}
     {quality.reconstructionMode === 'RESEARCH_HYPOTHESIS' && <p className="text-warning">研究用途推测补建；归档保存的是该方法、输入、结果和人员决定，不代表精细原貌还原验收。</p>}
     <div className="flex justify-between gap-sm"><span className="text-[#929CA5]">拓扑开放边界</span><span className="font-technical text-[#BBC0C5]">{quality.before.boundaryEdgeCount ?? '—'} → {quality.after.boundaryEdgeCount ?? '—'}</span></div>

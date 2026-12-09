@@ -79,6 +79,63 @@ class PersonnelIntegrationTest {
     }
 
     @Test
+    void pagingCountsOnlyVisibleProjectsAndRetainsLiteralDescriptions() throws Exception {
+        db.update("UPDATE projects SET description='100% 精确检索' WHERE id='person-p1'");
+        mvc.perform(
+                        get("/api/v1/projects/page")
+                                .param("q", "100%")
+                                .param("size", "1")
+                                .with(user("viewer")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].id").value("person-p1"));
+        mvc.perform(
+                        get("/api/v1/projects/page")
+                                .param("q", "person-p")
+                                .param("page", "2")
+                                .param("size", "1")
+                                .with(user("viewer")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items").isEmpty());
+        mvc.perform(get("/api/v1/personnel/editor/projects").with(user("viewer")))
+                .andExpect(status().isForbidden());
+        mvc.perform(
+                        get("/api/v1/personnel/editor/projects")
+                                .param("q", "person-p")
+                                .param("assigned", "true")
+                                .param("page", "2")
+                                .param("size", "1")
+                                .with(user("admin")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.items[0].projectId").value("person-p2"));
+    }
+
+    @Test
+    void conflictingMultiPageChangeRollsBackEarlierRoles() throws Exception {
+        String changes =
+                """
+          {"changes":[
+            {"projectId":"person-p1","base":[{"projectId":"person-p1","role":"EDITOR"}],"assignments":[]},
+            {"projectId":"person-p2","base":[{"projectId":"person-p2","role":"VIEWER"}],"assignments":[]}
+          ]}
+          """;
+        mvc.perform(
+                        put("/api/v1/personnel/editor/project-changes")
+                                .contentType("application/json")
+                                .content(changes)
+                                .with(user("admin"))
+                                .with(csrf()))
+                .andExpect(status().isConflict());
+        assertEquals(
+                "EDITOR",
+                db.queryForObject(
+                        "SELECT member_role FROM project_members WHERE username='editor' AND project_id='person-p1'",
+                        String.class));
+    }
+
+    @Test
     void administratorCreatesAccountAndDifferentProjectRolesTogether() throws Exception {
         mvc.perform(
                         post("/api/v1/personnel")

@@ -26,4 +26,7 @@ public final class PersonnelRequests {
             @Size(max = 64) String projectId,
             @NotNull @Size(max = 100) List<@NotNull @Valid Assignment> base,
             @NotNull @Size(max = 100) List<@NotNull @Valid Assignment> assignments) {}
+
+    public record Changes(
+            @NotNull @Size(min = 1, max = 100) List<@NotNull @Valid Grants> changes) {}
 }

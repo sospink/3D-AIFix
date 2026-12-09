@@ -50,6 +50,20 @@ public class ProjectService {
                 .toList();
     }
 
+    public record ProjectPage(List<ProjectView> items, long total, int page, int size) {}
+
+    public ProjectPage page(String user, String search, String status, int page, int size) {
+        Values.page(page);
+        Values.size(size);
+        if (!Set.of("ACTIVE", "ARCHIVED", "ALL").contains(status)) throw Values.bad("未知项目状态");
+        boolean admin = access.admin(user);
+        String pattern = Values.like(search);
+        var rows = projects.searchPage(admin, user, pattern, status, size, (page - 1) * size);
+        var items = rows.stream().map(project -> decorate(project, user)).toList();
+        return new ProjectPage(
+                items, projects.countVisible(admin, user, pattern, status), page, size);
+    }
+
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProjectView create(ProjectRequests.Create input, String user) {
         if (users.lockEnabledUser(user) == null) {

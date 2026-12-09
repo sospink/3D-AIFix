@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { AppIcon, IconName } from '../../components/AppIcon';
+import { AssetStageSkeleton, TableSkeleton } from '../../components/Skeleton';
 import { AssetStage } from './AssetStage';
 import { AssetShowcaseCard } from '../../components/AssetShowcaseCard';
 import { ToolbarSearch } from '../../components/ToolbarSearch';
@@ -180,7 +181,7 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
         </div>
 
         {/* Asset Showcase Grid or Compact Row List */}
-        {connection?.error ? connection.error : connection?.loading ? <div role="status" className="py-xxl text-center text-text-muted font-body">正在读取授权资产…</div> : filteredAssets.length === 0 ? (
+        {connection?.error ? connection.error : connection?.loading ? (viewMode === 'grid' ? <AssetStageSkeleton label="正在读取授权资产…" /> : <TableSkeleton rows={6} label="正在读取授权资产…" />) : filteredAssets.length === 0 ? (
           <div className="rounded-[10px] bg-[#1A1D20] border border-[#262B30] p-xxl flex flex-col items-center justify-center text-center gap-md">
             <AppIcon name="inventory_2" size={32} className="text-[#929CA5]" />
             <div className="flex flex-col gap-1">

@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type PointerEvent, type KeyboardEvent } from 'react';
+import { useId, useMemo, useState, type CSSProperties, type PointerEvent, type KeyboardEvent } from 'react';
 import { ArrowRight, Box, CircleCheck, Columns2, Focus, Hand, MousePointer2, RotateCcw, ScanLine } from 'lucide-react';
 import { overviewGeometry, overviewModelCoordinates } from '../../domain/overviewGeometry';
 import { modelDownloadCategory } from '../../domain/downloadPolicy';
@@ -47,6 +47,7 @@ function OverviewModelContent({ asset, onOpen, compact = false }: OverviewModelS
   const compareAllowed = inputAllowed && candidateAllowed;
   const [view, setView] = useState<View>(!compact && compareAllowed ? 'compare' : candidateAllowed ? 'candidate' : 'input');
   const [divider, setDivider] = useState(50);
+  const [draggingDivider, setDraggingDivider] = useState(false);
   const [interaction, setInteraction] = useState<'orbit' | 'pan'>('orbit');
   const [reset, setReset] = useState(0);
   const [camera, setCamera] = useState<CameraPose | null>(null);
@@ -106,9 +107,10 @@ function OverviewModelContent({ asset, onOpen, compact = false }: OverviewModelS
     <header className="ov-model-stage__header">
       <div className="ov-model-stage__identity"><strong title={asset.name}>{asset.name}</strong><span>{selectedVersion?.id.slice(0, 8) ?? '待分析'} · {actualView === 'compare' ? '输入 / 候选' : actualView === 'candidate' ? '候选' : inputLabel}</span></div>
       {!compact && <div className="ov-model-stage__switch"><SlidingTabs ariaLabel="概览模型显示方式" size="sm" showAmberDot={false} fullWidth={false}
-        value={actualView === 'compare' ? 'candidate' : actualView} onChange={setView} items={[
+        value={actualView} onChange={setView} items={[
           { id: 'input', label: inputLabel, disabled: !inputAllowed },
           { id: 'candidate', label: '候选', disabled: !candidateAllowed },
+          ...(compareAllowed ? [{ id: 'compare' as const, label: '对比' }] : []),
         ]} /></div>}
     </header>
     <div className="ov-model-stage__scene">
@@ -118,12 +120,15 @@ function OverviewModelContent({ asset, onOpen, compact = false }: OverviewModelS
           <div className="ov-model-stage__layer ov-model-stage__layer--candidate" style={{ clipPath: `inset(0 0 0 ${divider}%)` }}>
             {render(geometry.candidate, geometry.candidateFile, true)}
           </div>
-          <div className="ov-model-stage__divider" style={{ left: `${divider}%` }}>
+          <div className={`ov-model-stage__divider${draggingDivider ? ' is-dragging' : ''}`} style={{ left: `${divider}%` }}>
+            <i className="ov-model-stage__split-tag is-left" aria-hidden="true">{inputLabel}</i>
+            <i className="ov-model-stage__split-tag is-right" aria-hidden="true">候选</i>
             <span role="slider" tabIndex={0} aria-label="拖动输入与候选分界线" aria-valuemin={4} aria-valuemax={96} aria-valuenow={divider}
               aria-valuetext={`输入占 ${divider}%，候选占 ${100 - divider}%`}
-              onPointerDown={event => { event.preventDefault(); event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId); moveDivider(event); }}
+              onPointerDown={event => { event.preventDefault(); event.stopPropagation(); setDraggingDivider(true); event.currentTarget.setPointerCapture(event.pointerId); moveDivider(event); }}
               onPointerMove={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) moveDivider(event); }}
-              onPointerUp={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
+              onPointerUp={event => { setDraggingDivider(false); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
+              onPointerCancel={() => setDraggingDivider(false)}
               onKeyDown={dividerKey}><Columns2 size={15} aria-hidden="true" /></span>
           </div>
         </> : <div className="ov-model-stage__layer">
@@ -153,7 +158,9 @@ function OverviewModelContent({ asset, onOpen, compact = false }: OverviewModelS
     </dl>}
     <footer className="ov-model-stage__footer">
       {actualView === 'compare' && compareAllowed && !compact ? <label className="ov-model-stage__range">
-        <span>{inputLabel}</span><input type="range" min="4" max="96" value={divider} onChange={event => setDivider(Number(event.target.value))}
+        <span>{inputLabel}</span><input type="range" className="kin-range" min="4" max="96" value={divider}
+          style={{ '--range-pct': `${((divider - 4) / 92 * 100).toFixed(1)}%` } as CSSProperties}
+          onChange={event => setDivider(Number(event.target.value))}
           aria-label="输入与候选对比位置" aria-valuetext={`输入占 ${divider}%，候选占 ${100 - divider}%`} /><span>候选</span>
       </label> : <span className="ov-model-stage__hint">{hasGeometry ? '拖动旋转 · 滚轮缩放' : '文件读取受当前项目权限控制'}</span>}
       <button type="button" className="ov-model-stage__open" onClick={onOpen}>{geometry.candidate ? '查看对比' : '进入工作台'}<ArrowRight size={14} /></button>

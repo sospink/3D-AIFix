@@ -5,7 +5,7 @@
 .live-app button,.live-login button{cursor:pointer}
 .live-app button:disabled,.live-login button:disabled{cursor:not-allowed;opacity:.48}
 .live-login a{text-decoration:none}
-.live-app :focus-visible,.live-login :focus-visible{outline:2px solid #edb263;outline-offset:3px}
+.live-app :focus-visible,.live-login :focus-visible{outline:2px solid var(--kin-focus-ring,#7cf8fa);outline-offset:2px}
 .live-topbar{height:72px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:18px;padding:0 24px;border-bottom:1px solid #292e32;position:relative;z-index:30;background:#141617}
 .live-brand-block,.live-top-actions{display:flex;align-items:center;gap:14px;min-width:0}
 .live-brand{font-size:19px;font-weight:600;letter-spacing:-.07em;white-space:nowrap}
@@ -37,7 +37,7 @@
 .live-eyebrow{display:flex;align-items:center;gap:7px;font-size:12px;color:#edb263;letter-spacing:.1em;margin-bottom:14px}
 .live-muted{color:#929ca5;font-size:13px}
 .live-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 15px;border-radius:6px;border:1px solid #e8ac5e;background:#edb263;color:#211a12;font-size:13px!important;font-weight:600;white-space:nowrap;box-shadow:inset 0 1px 0 #ffffff35;transition:background .12s,transform .12s}
-.live-btn:hover:not(:disabled){background:#f6c481}.live-btn:active:not(:disabled){transform:scale(.985)}
+.live-btn:hover:not(:disabled){background:#f6c481}.live-btn:active:not(:disabled){transform:scale(var(--kin-press,.97))}
 .live-btn.secondary{background:#24282b;border-color:#3a4248;color:#f0eee9;box-shadow:none}
 .live-btn.secondary:hover:not(:disabled){background:#30363b}
 .live-btn.quiet{background:transparent;border-color:transparent;color:#bbc0c5;box-shadow:none}

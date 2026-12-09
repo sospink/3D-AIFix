@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { GuidedRepair } from './useGuidedRepair';
 import { guidedParameters } from './guidedRepair';
 import { PlanDraftSummary } from './PlanDraftSummary';
@@ -11,6 +12,7 @@ export function GuidedRepairPanel({ flow, focus, onFocus, analysisReady, analysi
   analysisFailed: boolean; onAnalyze: () => void; onAdvanced: () => void;
 }) {
   const [adjust, setAdjust] = useState(false);
+  const reducedMotion = useReducedMotion();
   const { suggestion, plan } = flow;
   const active = !suggestion ? 0 : !plan?.draft || flow.edited ? 1 : 2;
   const actionable = guidedParameters(plan);
@@ -25,7 +27,7 @@ export function GuidedRepairPanel({ flow, focus, onFocus, analysisReady, analysi
   return <section className="flex flex-col gap-3 text-[12px] text-text-secondary" aria-label="快捷修复">
     <ol className="grid grid-cols-3 gap-1.5" aria-label="修复步骤">
       {['识别区域', '生成方案', '确认执行'].map((name,i) => <li key={name} aria-current={i === active ? 'step' : undefined}
-        className={`border-t-2 pt-1.5 ${i === active ? 'border-primary text-primary' : i < active ? 'border-success text-success' : 'border-border-subtle'}`}>{name}</li>)}
+        className={`border-t-2 pt-1.5 transition-colors duration-200 ${i === active ? 'border-primary text-primary font-medium' : i < active ? 'border-success text-success' : 'border-border-subtle'}`}>{name}</li>)}
     </ol>
     {!suggestion && <p role="status">{!analysisReady ? analysisFailed ? '模型分析未完成。' : '等待模型网格分析，完成后将自动识别修复范围。' : flow.loading ? '正在识别缺损、功能开口和待核实区域…' : flow.error ? '暂时无法读取识别结果。' : '尚无已保存的区域建议。'}</p>}
     {!analysisReady && !analysisRunning && analysisFailed && flow.canWrite && <button type="button" onClick={onAnalyze} className="live-btn secondary">重试模型分析</button>}
@@ -33,9 +35,9 @@ export function GuidedRepairPanel({ flow, focus, onFocus, analysisReady, analysi
       <div className="rounded-md border border-border-subtle bg-surface p-sm space-y-2">
         <h3 className="text-[14px] font-semibold text-text-primary">识别结果</h3><p>{flow.rangeSummary}</p>
         <p>{flow.selections.length ? `待修复 ${repairCount} 处 · 保留 ${flow.selections.length - repairCount} 处` : '当前输入未发现可标记的开放边界。'}</p>
-        {suggestion.items.map((item,i) => <div key={item.boundaryLoopId} className="flex items-start gap-2 border-t border-border-subtle pt-2">
+        {suggestion.items.map((item,i) => <div key={item.boundaryLoopId} className={`flex items-start gap-2 rounded-[8px] px-2 py-1.5 -mx-1 border transition-colors duration-150 ${focus === item.boundaryLoopId ? 'border-primary/40 bg-primary-container' : 'border-transparent hover:bg-[#fcfcfc]/5'}`}>
           <button type="button" onClick={() => onFocus(item.boundaryLoopId)} aria-pressed={focus === item.boundaryLoopId}
-            className={`flex-1 min-w-0 text-left ${focus === item.boundaryLoopId ? 'text-primary' : 'text-text-primary'}`}>
+            className={`flex-1 min-w-0 text-left transition-colors ${focus === item.boundaryLoopId ? 'text-primary' : 'text-text-primary'}`}>
             <span>{item.name || `区域 ${i + 1}`}{adjust && ` · ${item.boundaryLoopId}`}</span><small className="block text-text-muted">{flow.selections[i].role === item.role ? item.reason : flow.selections[i].role === 'OPENING' ? '已按操作员调整保留此处。' : '已按操作员调整修补此处。'}</small>
           </button>
           {adjust && flow.canWrite ? <button type="button" className="live-btn secondary" disabled={flow.occupied || !!flow.planId}
@@ -44,8 +46,8 @@ export function GuidedRepairPanel({ flow, focus, onFocus, analysisReady, analysi
         </div>)}
         {flow.canWrite && !flow.planId && <button type="button" onClick={() => setAdjust(v=>!v)} className="text-primary hover:underline">{adjust ? '收起调整' : '调整区域或目标'}</button>}
       </div>
-      {adjust && !flow.planId && <label>修复目标<textarea className="studio-prompt-input" rows={3} value={flow.goal}
-        disabled={!flow.canWrite || flow.occupied} maxLength={2000} onChange={event => flow.setGoal(event.target.value)} /></label>}
+      <AnimatePresence initial={false}>{adjust && !flow.planId && <motion.label initial={reducedMotion ? false : { opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={reducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }} transition={{ duration: reducedMotion ? 0.01 : 0.16, ease: [0.23, 1, 0.32, 1] }} className="overflow-hidden block">修复目标<textarea className="studio-prompt-input mt-1" rows={3} value={flow.goal}
+        disabled={!flow.canWrite || flow.occupied} maxLength={2000} onChange={event => flow.setGoal(event.target.value)} /></motion.label>}</AnimatePresence>
       {flow.planning && <p role="status">正在读取本次方案进度，可稍后返回。</p>}
       {plan?.status === 'FAILED' && <TaskFailureNotice title="方案生成失败" code={plan.errorCode} />}
       {flow.stale && <p role="alert">工作版本的选区已修改，请重新识别。</p>}

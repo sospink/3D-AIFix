@@ -36,7 +36,10 @@ public interface ExhibitMapper extends BaseMapper<ExhibitRow> {
 
     ExhibitRow draft(@Param("id") String id, @Param("actor") String actor);
 
-    List<ExhibitRow> published(@Param("id") String id);
+    List<ExhibitRow> published(
+            @Param("id") String id, @Param("size") int size, @Param("offset") int offset);
+
+    long countPublished(String id);
 
     int insertHead(@Param("id") String id);
 

@@ -27,6 +27,25 @@ public class ExhibitStagesController {
         return Api.data(stages.quota(version, actor.getName()));
     }
 
+    @GetMapping("/history")
+    public ApiResponse<ExhibitStageService.StagePage> history(
+            @PathVariable String version,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "8") int size,
+            @RequestParam(defaultValue = "false") boolean scenes,
+            Principal actor) {
+        return Api.data(stages.page(version, actor.getName(), page, size, scenes));
+    }
+
+    @GetMapping("/activity")
+    public ApiResponse<List<View>> activity(
+            @PathVariable String version,
+            @RequestParam(required = false) List<String> pinned,
+            Principal actor) {
+        return Api.data(
+                stages.activity(version, actor.getName(), pinned == null ? List.of() : pinned));
+    }
+
     @GetMapping("/by-request/{key}")
     public ApiResponse<View> receipt(
             @PathVariable String version, @PathVariable String key, Principal actor) {

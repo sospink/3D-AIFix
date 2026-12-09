@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { ArrowUpRight, Bot, Check, CheckCircle2, ChevronRight, CircleAlert, Clock3, FileCheck2, Layers3, Link2, RefreshCw, Upload } from 'lucide-react';
 import { SlidingTabs } from '../../components/SlidingTabs';
+import { OverviewSkeleton } from '../../components/Skeleton';
 import { AssetPreview } from '../assets/AssetPreview';
 import { overviewAction, overviewDate, overviewStageLabels } from '../../domain/workspaceOverview';
 import { overviewAgentSteps } from '../../domain/overviewProgress';
@@ -49,7 +50,7 @@ export function OverviewPage({ binding, feedback }: { binding?: OverviewBinding;
       </div>
     </header>
     {b.error && <div className="ov-error" role="alert"><span>{b.error}</span><button type="button" onClick={b.onRefresh}>重新加载</button></div>}
-    {!data ? <div className="ov-loading" role="status"><RefreshCw className={b.loading ? 'live-spin' : ''} size={22} /><span>{b.loading ? '正在读取项目数据…' : '概览数据暂不可用'}</span></div> : <>
+    {!data ? (b.loading ? <OverviewSkeleton label="正在读取项目数据…" /> : <div className="ov-loading" role="status"><span>概览数据暂不可用</span></div>) : <>
       <div className="ov-metrics" aria-label="当前项目统计">
         {stats.map(stat => <button key={stat.label} type="button" aria-pressed={stageFilter === stat.stage} onClick={() => selectFilter(stat.stage)}>
           <motion.strong key={`${stat.label}-${stat.value}`} initial={reducedMotion ? false : { opacity: .4, y: 3 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .22 }}>{stat.value.toLocaleString()}</motion.strong><span>{stat.label}</span>
@@ -120,6 +121,11 @@ export function OverviewPage({ binding, feedback }: { binding?: OverviewBinding;
               </button><StageBadge stage={asset.stage} /><time dateTime={asset.updatedAt}>{overviewDate(asset.updatedAt, true)}</time>
               <button className="ov-secondary" type="button" onClick={() => openAsset(asset)}>{overviewAction(asset, b.readOnly)}<ChevronRight size={14} /></button>
             </div>)}
+            {visible.length > 0 && visible.length < 3 && <div className="ov-list-filler">
+              <span>{stageFilter !== 'ALL' ? `当前筛选阶段共有 ${visible.length} 条记录` : `当前项目共有 ${allAssets.length} 条资产记录（最多展示 3 条优先项）`}</span>
+              {stageFilter !== 'ALL' ? <button type="button" onClick={() => selectFilter('ALL')}>查看全部阶段</button> :
+                b.canImport ? <button type="button" onClick={b.onImport}>继续导入模型</button> : null}
+            </div>}
             {!visible.length && <div className="ov-list-empty"><Layers3 size={23} /><strong>{allAssets.length ? '当前列表没有该阶段的资产' : '从第一个模型开始'}</strong>
               <span>{allAssets.length ? '阶段总数统计整个项目，可前往资产库查看全部。' : '导入残缺模型后，这里会显示实际分析、修复和归档进度。'}</span>
               {b.canImport && !allAssets.length && <button type="button" className="ov-primary" onClick={b.onImport}><Upload size={15} />导入模型</button>}</div>}

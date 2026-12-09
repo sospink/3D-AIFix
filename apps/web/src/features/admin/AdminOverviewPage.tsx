@@ -3,9 +3,11 @@ import { IntegrationEditor } from "./IntegrationEditor";
 import { useState } from 'react';
 import { AlertTriangle, ArrowUpRight, Check, CheckCircle2, ChevronRight, Circle, Monitor, RefreshCw, ShieldCheck } from 'lucide-react';
 import { SlidingTabs } from '../../components/SlidingTabs';
+import { OverviewSkeleton } from '../../components/Skeleton';
 import { overviewDate } from '../../domain/workspaceOverview';
 import { HOST_MEMORY_DESCRIPTION, JVM_MEMORY_DESCRIPTION, memorySizeLabel } from '../../domain/platformMemory';
-import { Modal, Pending } from '../production/ui';
+import { ErrorState, Modal, Pagination, Pending, useRefresh, useRemote } from '../production/ui';
+import { liveApi } from '../production/api';
 import { AuditPage } from '../production/SettingsPages';
 import type { AdminAttention, AdminOverview, AdminPanel, ResourceTab } from './adminTypes';
 import { PlatformLoadChart, resourceLabels, resourceValues } from './PlatformLoadChart';
@@ -46,7 +48,7 @@ function AdminOverviewPage({ data, loading, error, refresh, days, setDays, panel
       </div>
     </header>
     {error && <div className="pc-error" role="alert"><span>{error}</span><button type="button" onClick={refresh}>重新加载</button></div>}
-    {!data ? <div className="pc-initial"><Pending label="正在读取平台资源与配置" /></div> : <>
+    {!data ? <OverviewSkeleton label="正在读取平台资源与配置" /> : <>
       <div className="pc-metrics" aria-label="平台真实统计">
         {([
           [data.metrics.executionNodes, '执行节点', () => openPanel('resources')],
@@ -101,7 +103,7 @@ function AdminOverviewPage({ data, loading, error, refresh, days, setDays, panel
         <span>最近更新 {overviewDate(data.generatedAt)}<i />真实监控数据</span>
       </footer>
     </>}
-    {panel && <AdminDetails panel={panel} data={data} refresh={refresh} onClose={() => openPanel()} onUsers={onUsers} />}
+    {panel && <AdminDetails key={`${panel}-${days}`} panel={panel} data={data} refresh={refresh} onClose={() => openPanel()} onUsers={onUsers} />}
   </section>;
 }
 function StateIcon({ ready }: { ready: boolean }) {
@@ -124,6 +126,15 @@ function AdminDetails({ panel, data, refresh, onClose, onUsers }: {
 }) {
   const names: Record<AdminPanel, string> = { resources: '资源统筹', models: '模型配置', system: '系统配置', monitoring: '数据监控', attention: '平台关注事项', audit: '平台审计记录' };
   const [tableMode, setTableMode] = useState<ResourceTab>('compute');
+  const [page, setPage] = useState(1);
+  const size = 8;
+  const days = data?.days;
+  const needsDetails = !!days && page > 1 && (panel === 'resources' || panel === 'attention');
+  const detail = useRemote(`${panel}|${days}|${page}`, () => needsDetails
+    ? liveApi.adminOverview(days!, undefined, panel === 'resources' ? page : 1, panel === 'attention' ? page : 1)
+    : Promise.resolve(null));
+  useRefresh(detail.reload, needsDetails, 15000);
+  const rows = needsDetails ? detail.data : data;
   return <Modal title={names[panel]} onClose={onClose} wide>
     <div className="pc-detail">
       {panel === 'audit' ? <AuditPage initialSearch="USER_" />
@@ -146,8 +157,8 @@ function AdminDetails({ panel, data, refresh, onClose, onUsers }: {
           <p className="pc-detail-note">执行节点按最近30秒有效心跳统计。CPU与内存监控属于API宿主机，未声称测量远程Worker或GPU。</p>
           <dl className="pc-detail-grid"><dt>在线执行节点</dt><dd>{data.metrics.executionNodes}</dd><dt>已发布文件</dt><dd>{data.settings.registeredFiles.toLocaleString()} 个</dd><dt>登记容量</dt><dd>{(data.settings.registeredStorageBytes / 1048576).toFixed(2)} MiB</dd></dl>
           <div className="pc-detail-table"><table><thead><tr><th>节点</th><th>声明能力</th><th>最后心跳</th></tr></thead><tbody>
-            {data.nodes.map(node => <tr key={node.id}><td>{node.id}</td><td>{node.capabilities.join(' / ')}</td><td>{overviewDate(node.lastSeen, true)}</td></tr>)}
-            {!data.nodes.length && <tr><td colSpan={3}>暂无在线执行节点，请检查Runner进程与服务连接。</td></tr>}
+            {rows?.nodes.map(node => <tr key={node.id}><td>{node.id}</td><td>{node.capabilities.join(' / ')}</td><td>{overviewDate(node.lastSeen, true)}</td></tr>)}
+            {rows && !rows.metrics.executionNodes && <tr><td colSpan={3}>暂无在线执行节点，请检查Runner进程与服务连接。</td></tr>}
           </tbody></table></div>
           <p className="pc-detail-note">登记容量来自已发布文件元数据，不等于物理磁盘占用或MinIO剩余容量。</p>
         </>}
@@ -163,16 +174,19 @@ function AdminDetails({ panel, data, refresh, onClose, onUsers }: {
           <p className="pc-detail-note">{JVM_MEMORY_DESCRIPTION} JVM读数随概览刷新，不是历史采样曲线。</p>
           <SlidingTabs value={tableMode} onChange={setTableMode} ariaLabel="监控明细类型" fullWidth={false} size="sm" showAmberDot={false} items={[{ id: 'compute', label: '算力' }, { id: 'storage', label: '存储' }, { id: 'api', label: 'API' }]} />
           <div className="pc-detail-table"><table><thead><tr><th>日期</th><th>{resourceLabels[tableMode][0]}</th><th>{resourceLabels[tableMode][1]}</th><th>采样数</th></tr></thead><tbody>
-            {data.series.map(point => <tr key={point.date}><td>{point.date}</td>{resourceValues(point, tableMode).map((value, index) => <td key={index}>{value === null ? '未采集' : `${value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })}${tableMode === 'compute' ? '%' : ''}`}</td>)}<td>{point.samples}</td></tr>)}
+            {data.series.slice().reverse().slice((page - 1) * size, page * size).map(point => <tr key={point.date}><td>{point.date}</td>{resourceValues(point, tableMode).map((value, index) => <td key={index}>{value === null ? '未采集' : `${value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })}${tableMode === 'compute' ? '%' : ''}`}</td>)}<td>{point.samples}</td></tr>)}
           </tbody></table></div>
           <p className="pc-detail-note">采集开始：{data.firstSampleAt ? overviewDate(data.firstSampleAt, true) : '等待首次采集'}。内存包含操作系统缓存；未采集日期保留为空，不绘制虚假趋势。</p>
         </>}
         {panel === 'attention' && <div className="pc-detail-attention">
           <p className="pc-detail-note">当前服务异常及最近24小时账号审计事件。审计事件是事实记录，不表示存在未经确认的安全事故。</p>
-          {data.attention.map(item => <div key={item.id}><strong>{item.title}</strong><span>{item.source}</span><time>{item.occurredAt ? overviewDate(item.occurredAt, true) : '当前检查'}</time><span className="pc-tag">{item.state}</span></div>)}
-          {!data.attention.length && <p>当前没有需要关注的平台事项。</p>}
+          {rows?.attention.map(item => <div key={item.id}><strong>{item.title}</strong><span>{item.source}</span><time>{item.occurredAt ? overviewDate(item.occurredAt, true) : '当前检查'}</time><span className="pc-tag">{item.state}</span></div>)}
+          {rows && !rows.metrics.attentionTotal && <p>当前没有需要关注的平台事项。</p>}
         </div>}
-        <footer className="pc-detail-actions"><button type="button" className="pc-secondary" onClick={refresh}><RefreshCw size={15} />刷新服务状态</button><button type="button" className="pc-primary" onClick={onClose}><Check size={15} />完成</button></footer>
+        {needsDetails && (detail.error ? <ErrorState error={detail.error} retry={detail.reload} /> : !rows && <Pending />)}
+        {['resources','monitoring','attention'].includes(panel) && <Pagination page={page} size={size}
+          total={panel === 'monitoring' ? data.series.length : panel === 'resources' ? rows?.metrics.executionNodes : rows?.metrics.attentionTotal} change={setPage} />}
+        <footer className="pc-detail-actions"><button type="button" className="pc-secondary" onClick={() => { refresh(); if (needsDetails) detail.reload(); }}><RefreshCw size={15} />刷新服务状态</button><button type="button" className="pc-primary" onClick={onClose}><Check size={15} />完成</button></footer>
       </>}
     </div>
   </Modal>;

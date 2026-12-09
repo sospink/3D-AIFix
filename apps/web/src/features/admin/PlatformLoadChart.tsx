@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useReducedMotion } from 'motion/react';
 import { Chart, LineController, CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Filler, type Plugin, type ScriptableContext } from 'chart.js';
 import type { AdminPoint, ApiJvmMemory, ResourceTab } from './adminTypes';
 import { HOST_MEMORY_LABEL, HOST_MEMORY_DESCRIPTION, JVM_MEMORY_DESCRIPTION, memorySizeLabel } from '../../domain/platformMemory';
@@ -30,7 +31,9 @@ export function monitorChartSeries(series: AdminPoint[], recentSeries: AdminPoin
 }
 export function PlatformLoadChart({ series, recentSeries = [], mode, jvmMemory }: { series: AdminPoint[]; recentSeries: AdminPoint[]; mode: ResourceTab; jvmMemory?: ApiJvmMemory }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const reducedMotion = useReducedMotion();
   const [hidden, setHidden] = useState<[boolean, boolean]>([false, false]);
+  const [tooltipActive, setTooltipActive] = useState(false);
   const labels = resourceLabels[mode];
   const { minute, points, observedDays } = monitorChartSeries(series, recentSeries);
   const latest = points.filter(point => point.samples > 0).at(-1);
@@ -58,8 +61,10 @@ export function PlatformLoadChart({ series, recentSeries = [], mode, jvmMemory }
       },
       plugins: [cursorLine],
       options: {
-        responsive: true, maintainAspectRatio: false, animation: false,
+        responsive: true, maintainAspectRatio: false,
+        animation: reducedMotion ? false : { duration: 260 },
         interaction: { mode: 'index', intersect: false },
+        onHover: (_event, elements) => setTooltipActive(elements.length > 0),
         layout: { padding: { top: 12, right: 12 } },
         scales: {
           x: { grid: { display: false }, border: { color: '#fcfcfc55' }, ticks: {
@@ -84,8 +89,8 @@ export function PlatformLoadChart({ series, recentSeries = [], mode, jvmMemory }
         } },
       },
     });
-    return () => chart.destroy();
-  }, [points, minute, mode, hidden, labels]);
+    return () => { setTooltipActive(false); chart.destroy(); };
+  }, [points, minute, mode, hidden, labels, reducedMotion]);
   return <div className="pc-chart">
     <div className="pc-chart-legend" aria-label="监控数据系列">
       {labels.map((label, index) => <button type="button" key={`${mode}-${label}`} aria-pressed={!hidden[index]}
@@ -97,9 +102,9 @@ export function PlatformLoadChart({ series, recentSeries = [], mode, jvmMemory }
         API JVM 堆 <strong>{memorySizeLabel(jvmMemory?.heapUsedBytes)}</strong>
       </span> : <span>{minute ? '最近分钟采样' : mode === 'storage' ? '文件登记 · 日峰值' : '公开 API · 按日累计'}</span>}
     </div>
-    <div className="pc-chart-canvas">
+    <div className="pc-chart-canvas" onMouseLeave={() => setTooltipActive(false)}>
       <canvas ref={canvas} role="img" aria-label={`${labels[0]}与${labels[1]}的真实${minute ? '分钟' : '历史'}监控`} />
-      {latest && latestValues && <div className="pc-current-reading" aria-label="最新监控读数">
+      {latest && latestValues && <div className={`pc-current-reading${tooltipActive ? ' is-hidden' : ''}`} aria-label="最新监控读数">
         <time>{latest.date.slice(5)}</time>
         {latestValues.map((value, index) => <div key={labels[index]}><i className={index ? 'is-lime' : ''} /><span>{mode === 'compute' ? index ? '物理内存' : 'CPU' : labels[index]}</span>
           <strong>{value === null ? '未采集' : `${value.toLocaleString('zh-CN', { maximumFractionDigits: 1 })}${mode === 'compute' ? '%' : ''}`}</strong></div>)}

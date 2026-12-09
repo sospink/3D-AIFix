@@ -69,9 +69,47 @@ public class ExhibitStageService {
     }
 
     public List<View> list(String version, String actor) {
+        return page(version, actor, 1, 8, false).items();
+    }
+
+    private void authorizeHistory(String version, String actor) {
         var d = exhibits.get(version, actor);
         if (!actor.equals(d.createdBy())) throw Values.forbidden();
-        return db.history(version).stream().map(ExhibitStageService::view).toList();
+    }
+
+    public record StagePage(List<View> items, long total, int page, int size) {}
+
+    @Transactional(readOnly = true)
+    public StagePage page(String version, String actor, int page, int size, boolean scenes) {
+        authorizeHistory(version, actor);
+        Values.page(page);
+        Values.size(size);
+        return new StagePage(
+                db.history(version, scenes, size, (page - 1) * size).stream()
+                        .map(ExhibitStageService::view)
+                        .toList(),
+                db.countHistory(version, scenes),
+                page,
+                size);
+    }
+
+    @Transactional(readOnly = true)
+    public List<View> activity(String version, String actor, List<String> pinned) {
+        authorizeHistory(version, actor);
+        if (pinned.size() > KINDS.size()) throw Values.bad("最多查询四份当前回执");
+        var rows = new LinkedHashMap<String, View>();
+        for (String kind : KINDS) addActivity(rows, db.latest(version, kind));
+        addActivity(rows, db.activeRow(version));
+        for (String id : pinned) {
+            var row = db.selectById(id);
+            if (row != null && version.equals(row.versionId) && actor.equals(row.actor))
+                addActivity(rows, row);
+        }
+        return List.copyOf(rows.values());
+    }
+
+    private static void addActivity(Map<String, View> rows, ExhibitStage row) {
+        if (row != null) rows.putIfAbsent(row.id, view(row));
     }
 
     public View receiptByKey(String version, String key, String actor) {

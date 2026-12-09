@@ -16,6 +16,7 @@ import {
 } from '../three/viewportMath';
 
 export type SpatialInteractionMode = 'orbit' | 'pan' | 'select';
+export type CameraSnapPreset = 'iso' | 'front' | 'top' | 'side';
 
 export interface ProjectedAnchor {
   x: number;
@@ -36,6 +37,7 @@ export interface SpatialViewport3DProps {
   selectedRegion: 'R-01' | 'O-01' | 'F-01' | null;
   interactionMode: SpatialInteractionMode;
   resetSignal?: number;
+  cameraPreset?: { preset: CameraSnapPreset; seq: number };
   externalCameraPose?: CameraPose | null;
   /** Optional composition for embedded previews; also used by the reset control. */
   homeCameraPose?: CameraPose;
@@ -88,6 +90,7 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
   selectedRegion,
   interactionMode,
   resetSignal = 0,
+  cameraPreset,
   externalCameraPose,
   homeCameraPose = DEFAULT_STUDIO_CAMERA,
   presentation = 'studio',
@@ -166,7 +169,7 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
     bumpMap: THREE.Texture;
     currentAssetId: string;
     requestRender: () => void;
-    triggerReset: () => void;
+    triggerReset: (preset?: CameraSnapPreset) => void;
     applyVisualProps: () => void;
     applyExternalPose: (pose: CameraPose) => void;
   } | null>(null);
@@ -315,7 +318,21 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
     let isDisposed = false;
     let presented = false;
     setFirstFrame(false);
-    let isResettingCamera = false;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    let camAnim: {
+      startMs: number;
+      durationMs: number;
+      fromPos: THREE.Vector3;
+      fromLook: THREE.Vector3;
+      toPos: THREE.Vector3;
+      toLook: THREE.Vector3;
+    } | null = null;
+    let prevShowPatch = stateRef.current.showPatch;
+    let patchFadeStartMs: number | null = null;
+    let prevSelectedRegion = stateRef.current.selectedRegion;
+    let boundaryPulseStartMs: number | null = null;
     let lastEmitTs = 0;
     let previewedAsset = '';
 
@@ -391,24 +408,22 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
         if (isDisposed) return;
         renderDirty = false;
 
-        // Handle smooth camera reset transition
-        if (isResettingCamera) {
-          _targetPos.set(...homeCameraRef.current.position);
-          _targetLook.set(...homeCameraRef.current.target);
-          if (isSoftwareGl) {
-            camera.position.copy(_targetPos);
-            controls.target.copy(_targetLook);
-            isResettingCamera = false;
+        const now = performance.now();
+        // Handle smooth time-based camera reset / preset transition (280ms easeOutCubic)
+        if (camAnim) {
+          if (isSoftwareGl || prefersReducedMotion) {
+            camera.position.copy(camAnim.toPos);
+            controls.target.copy(camAnim.toLook);
+            camAnim = null;
           } else {
-            camera.position.lerp(_targetPos, 0.16);
-            controls.target.lerp(_targetLook, 0.16);
-            if (
-              camera.position.distanceTo(_targetPos) < 0.03 &&
-              controls.target.distanceTo(_targetLook) < 0.02
-            ) {
-              camera.position.copy(_targetPos);
-              controls.target.copy(_targetLook);
-              isResettingCamera = false;
+            const elapsed = Math.min(1, (now - camAnim.startMs) / camAnim.durationMs);
+            const eased = 1 - Math.pow(1 - elapsed, 3);
+            camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, eased);
+            controls.target.lerpVectors(camAnim.fromLook, camAnim.toLook, eased);
+            if (elapsed >= 1) {
+              camera.position.copy(camAnim.toPos);
+              controls.target.copy(camAnim.toLook);
+              camAnim = null;
             } else {
               renderDirty = true;
             }
@@ -420,6 +435,32 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
           if (moved) {
             renderDirty = true;
             emitCameraTelemetry(false);
+          }
+        }
+
+        // Smooth patch fade-in (240ms) and single-shot boundary selection pulse (320ms)
+        const hAnim = sceneHandleRef.current;
+        if (hAnim && !isSoftwareGl && !prefersReducedMotion) {
+          if (patchFadeStartMs !== null) {
+            const t = Math.min(1, (now - patchFadeStartMs) / 240);
+            const eased = 1 - Math.pow(1 - t, 3);
+            const targetOpacity = stateRef.current.patchOpacity;
+            hAnim.model.patchMaterials.forEach((mat) => {
+              mat.opacity = targetOpacity * eased;
+              mat.depthWrite = mat.opacity >= 0.96;
+            });
+            if (t >= 1) patchFadeStartMs = null;
+            else renderDirty = true;
+          }
+          if (boundaryPulseStartMs !== null) {
+            const t = Math.min(1, (now - boundaryPulseStartMs) / 320);
+            const boost = Math.sin(t * Math.PI) * 0.45;
+            const base = stateRef.current.selectedRegion === 'R-01' ? 0.52 : 0.22;
+            hAnim.model.boundaryMaterials.forEach((mat) => {
+              mat.emissiveIntensity = base + boost;
+            });
+            if (t >= 1) boundaryPulseStartMs = null;
+            else renderDirty = true;
           }
         }
 
@@ -504,18 +545,30 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
         mat.needsUpdate = true;
       });
 
-      // Patch visibility & opacity
+      // Patch visibility & smooth fade-in on reveal
       m.patchGroup.visible = st.showPatch;
       const isR01Selected = st.selectedRegion === 'R-01';
+      if (st.showPatch && !prevShowPatch && !isSoftwareGl && !prefersReducedMotion) {
+        patchFadeStartMs = performance.now();
+      } else if (!st.showPatch) {
+        patchFadeStartMs = null;
+      }
+      prevShowPatch = st.showPatch;
       m.patchMaterials.forEach((mat) => {
-        mat.opacity = st.patchOpacity;
-        mat.depthWrite = st.patchOpacity >= 0.96;
+        mat.opacity = patchFadeStartMs !== null ? 0.01 : st.patchOpacity;
+        mat.depthWrite = mat.opacity >= 0.96;
         mat.emissiveIntensity = isR01Selected ? 0.36 : 0.16;
         mat.needsUpdate = true;
       });
 
-      // Coral boundary visibility & crisp semantic coral highlight when R-01 selected
+      // Coral boundary visibility & crisp semantic coral highlight with single-shot pulse on R-01 select
       m.boundaryGroup.visible = st.showBoundary;
+      if (isR01Selected && prevSelectedRegion !== 'R-01' && st.showBoundary && !isSoftwareGl && !prefersReducedMotion) {
+        boundaryPulseStartMs = performance.now();
+      } else if (!isR01Selected) {
+        boundaryPulseStartMs = null;
+      }
+      prevSelectedRegion = st.selectedRegion;
       m.boundaryMaterials.forEach((mat) => {
         mat.color.set(isR01Selected ? '#F27D72' : '#E0776D');
         mat.emissiveIntensity = isR01Selected ? 0.52 : 0.22;
@@ -547,7 +600,7 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
     };
 
     const applyExternalPose = (pose: CameraPose) => {
-      isResettingCamera = false;
+      camAnim = null;
       camera.position.set(...pose.position);
       controls.target.set(...pose.target);
       controls.update();
@@ -563,8 +616,25 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
       bumpMap,
       currentAssetId: stateRef.current.assetId,
       requestRender,
-      triggerReset: () => {
-        isResettingCamera = true;
+      triggerReset: (preset: CameraSnapPreset = 'iso') => {
+        _targetLook.set(...homeCameraRef.current.target);
+        _targetPos.set(...homeCameraRef.current.position);
+        const dist = Math.max(2.5, _targetPos.distanceTo(_targetLook));
+        if (preset === 'front') {
+          _targetPos.set(_targetLook.x, _targetLook.y, _targetLook.z + dist);
+        } else if (preset === 'side') {
+          _targetPos.set(_targetLook.x + dist, _targetLook.y, _targetLook.z);
+        } else if (preset === 'top') {
+          _targetPos.set(_targetLook.x, _targetLook.y + dist, _targetLook.z + 0.08);
+        }
+        camAnim = {
+          startMs: performance.now(),
+          durationMs: 280,
+          fromPos: camera.position.clone(),
+          fromLook: controls.target.clone(),
+          toPos: _targetPos.clone(),
+          toLook: _targetLook.clone(),
+        };
         requestRender();
       },
       applyVisualProps,
@@ -574,7 +644,7 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
     // OrbitControls listeners
     let isApplyingExternal = false;
     const handleControlsStart = () => {
-      isResettingCamera = false;
+      camAnim = null;
     };
     const handleControlsChange = () => {
       if (isApplyingExternal) return;
@@ -761,9 +831,16 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
   // Smooth camera reset signal
   useEffect(() => {
     if (resetSignal > 0) {
-      sceneHandleRef.current?.triggerReset();
+      sceneHandleRef.current?.triggerReset('iso');
     }
   }, [resetSignal]);
+
+  // Smooth camera axis preset snap (from OrientationGizmo)
+  useEffect(() => {
+    if (cameraPreset && cameraPreset.seq > 0) {
+      sceneHandleRef.current?.triggerReset(cameraPreset.preset);
+    }
+  }, [cameraPreset?.seq, cameraPreset?.preset]);
 
   // External synchronized camera pose (for S10 dual viewport or version switch)
   useEffect(() => {

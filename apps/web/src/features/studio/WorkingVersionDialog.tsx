@@ -3,10 +3,13 @@ import { randomUuid } from '../../shared/runtime/browserCrypto';
 import { StudioSelect } from '../../components/StudioSelect';
 import { rebaseWorkingVersionDraft, WORKING_OPERATION_LABELS, workingSourceEligible, workingVersionRequest } from '../../domain/workingVersions';
 import { ApiClientError } from '../../shared/api/client';
-import { apiMessage, liveApi } from '../production/api';
+import { apiMessage } from '../production/api';
 import type { AssetRecord } from '../production/types';
 import { FormSubmit, Modal, Notice } from '../production/ui';
 import { workingVersionApi } from './workingVersionApi';
+import { studioSnapshot, useStudioHistory } from './StudioHistory';
+import { useRemote } from '../production/ui';
+import type { AssetVersion } from '../production/types';
 import type { WorkingVersionCreated, WorkingVersionDraft, WorkingVersionOperation } from './workingVersionTypes';
 
 interface Props {
@@ -20,7 +23,7 @@ function initialDraft(asset: AssetRecord, operation: WorkingVersionOperation, se
   const source = versions.find(item => item.id === selected && workingSourceEligible(item, operation))
     ?? versions.find(item => item.id === asset.currentVersionId && workingSourceEligible(item, operation))
     ?? [...versions].reverse().find(item => workingSourceEligible(item, operation));
-  return { operation, sourceVersionId: source?.id ?? '', expectedCurrentVersionId: asset.currentVersionId,
+  return { operation, sourceVersionId: selected || source?.id || '', expectedCurrentVersionId: asset.currentVersionId,
     requestId: randomUuid(), keepLargestComponent: false, repairWinding: true,
     smoothingIterations: '0', smoothingLambda: '0.25', targetFaces: '',
     denoiseIterations: '0', maxDisplacementMm: '.2', featureAngleDegrees: '35',
@@ -48,7 +51,9 @@ function restoreDraft(key: string, fallback: WorkingVersionDraft): WorkingVersio
 export function WorkingVersionDialog({ asset, username, initialOperation, selectedVersionId, writable, blockedReason, onClose, onDirtyChange, onCreated }: Props) {
   const key = `aifix-working:${encodeURIComponent(username)}:${asset.id}:${initialOperation}`;
   const [draft, setDraft] = useState(() => restoreDraft(key, initialDraft(asset, initialOperation, selectedVersionId)));
-  const [versions, setVersions] = useState(asset.versions ?? []);
+  const page = useStudioHistory<AssetVersion>(asset.id, 'files', asset.currentVersionId);
+  const chosen = useRemote(`${asset.id}:${draft.sourceVersionId}`, () => studioSnapshot(asset.id, draft.sourceVersionId));
+  const versions = chosen.data?.versions ?? asset.versions ?? [];
   const [busy, setBusy] = useState(false), [reading, setReading] = useState(false);
   const [error, setError] = useState(''), [conflict, setConflict] = useState(false), [confirmed, setConfirmed] = useState(false);
   const [info, setInfo] = useState('');
@@ -63,7 +68,9 @@ export function WorkingVersionDialog({ asset, username, initialOperation, select
     setConfirmed(false); setError(''); setInfo('');
   };
   const close = () => { if (!busy && !reading) onClose(); };
-  const eligible = versions.filter(version => workingSourceEligible(version, draft.operation));
+  const selected = versions.find(version => version.id === draft.sourceVersionId);
+  const options = selected && !page.items.some(v => v.id === selected.id) ? [selected, ...page.items] : page.items;
+  const eligible = options.filter(version => workingSourceEligible(version, draft.operation));
   return <Modal title={WORKING_OPERATION_LABELS[draft.operation]} wide onClose={close}>
     <form onSubmit={async event => {
       event.preventDefault();
@@ -89,6 +96,7 @@ export function WorkingVersionDialog({ asset, username, initialOperation, select
         onValueChange={value => patch({ sourceVersionId: value })} options={eligible.map(version => ({
           value: version.id, label: `${version.kind === 'CANDIDATE' ? '候选' : version.kind === 'CANONICAL' ? '工作版本' : '原始文件'} · ${version.id.slice(0, 8)}${version.id === asset.currentVersionId ? ' · 当前' : ''}`,
         }))} /></label>
+      {page.controls}
       {!eligible.length && <Notice>当前没有符合条件的来源版本。继续修复需要已通过独立检查的候选；预处理与恢复需要原始或工作输入。</Notice>}
       {draft.operation === 'PREPROCESS' && <section className="live-section">
         <label className="live-checkbox"><input type="checkbox" disabled={busy || !writable} checked={draft.keepLargestComponent} onChange={event => patch({ keepLargestComponent: event.target.checked })} /><span>仅保留最大连通部件（会删除其他部件，请先确认其不是物品组成部分）</span></label>
@@ -119,10 +127,10 @@ export function WorkingVersionDialog({ asset, username, initialOperation, select
       {conflict && <button type="button" className="live-text-button" disabled={busy || reading} onClick={async () => {
         const start = revision.current; setReading(true);
         try {
-          const latest = await liveApi.asset(asset.id);
+          const latest = await studioSnapshot(asset.id, draft.sourceVersionId);
           if (!active.current || start !== revision.current) return;
           const next = rebaseWorkingVersionDraft(draft, latest.currentVersionId);
-          setVersions(latest.versions ?? []);
+          chosen.setData(latest);
           revision.current += 1;
           setDraft(next);
           setConfirmed(false); setError('');

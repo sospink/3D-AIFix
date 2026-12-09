@@ -64,8 +64,8 @@ public class PersonnelService {
         var rows = mapper.search(pattern, project, role, enabled, (page - 1) * size, size);
         var grants =
                 rows.isEmpty()
-                        ? List.<PersonnelMapper.GrantRow>of()
-                        : mapper.grants(
+                        ? List.<PersonnelMapper.GrantSummary>of()
+                        : mapper.grantSummaries(
                                 rows.stream().map(row -> row.getUsername()).toList(),
                                 admin ? null : project);
         var items = new ArrayList<PersonnelView>();
@@ -86,10 +86,49 @@ public class PersonnelService {
                             row.getDisplayName(),
                             admin ? row.getRoleName() : null,
                             row.getEnabled(),
-                            bindings));
+                            bindings,
+                            grants.stream()
+                                    .filter(
+                                            grant ->
+                                                    grant.username()
+                                                            .equalsIgnoreCase(row.getUsername()))
+                                    .mapToLong(PersonnelMapper.GrantSummary::total)
+                                    .findFirst()
+                                    .orElse(0)));
         }
         return new PersonnelView.Page(
                 items, mapper.count(pattern, project, role, enabled), page, size);
+    }
+
+    public record GrantPage(
+            List<PersonnelMapper.GrantOption> items, long total, int page, int size) {}
+
+    public GrantPage grantPage(
+            String username, String actor, String q, boolean assigned, int page, int size) {
+        access.requireAdmin(actor);
+        users.detail(username, actor);
+        Values.page(page);
+        Values.size(size);
+        String pattern = Values.like(q);
+        return new GrantPage(
+                mapper.grantOptions(username, pattern, assigned, (page - 1) * size, size),
+                mapper.grantOptionCount(username, pattern, assigned),
+                page,
+                size);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void updateGrantPages(String username, PersonnelRequests.Changes request, String actor) {
+        access.requireAdmin(actor);
+        var byProject = new java.util.TreeMap<String, PersonnelRequests.Grants>();
+        for (var change : request.changes()) {
+            if (change.projectId() == null
+                    || change.projectId().isBlank()
+                    || byProject.put(change.projectId(), change) != null)
+                throw Values.bad("项目授权变更应按项目唯一提交");
+        }
+        lockProjects(byProject.keySet(), actor);
+        for (var change : byProject.values()) updateGrants(username, change, actor);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

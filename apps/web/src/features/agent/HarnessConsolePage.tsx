@@ -58,7 +58,7 @@ export function HarnessConsolePage({ project, session, taskId, mode, assetId, on
       {current && <span className="live-muted truncate text-xs">{mode === 'consult' ? `${displayName(current.identity.assetName || '')} · ${current.identity.assetVersionId?.slice(0,8)}` : mode === 'shared' ? (current.identity.canWrite ? '项目成员共享 · 可续写' : '项目成员共享 · 只读') : '管理员权限'}</span>}
       <div className="ml-auto flex items-center gap-2">
         {mode !== 'admin' && <button className="live-btn secondary" type="button" onClick={() => setPicker(true)}>{mode === 'consult' ? '切换咨询资产' : '选择资产提问'}</button>}
-        <button type="button" className="live-icon" aria-label="重新连接 Agent" onClick={() => setRevision(n => n + 1)}><RefreshCw size={15}/></button>
+        <button type="button" className="live-icon" aria-label="重新连接 Agent" onClick={() => setRevision(n => n + 1)}><RefreshCw size={15} className={!current && !error && !empty ? 'live-spin' : ''}/></button>
       </div>
     </header>
     {empty ? <Empty title="选择一项资产开始咨询" action={<button type="button" className="live-btn" onClick={() => setPicker(true)}>选择资产</button>}>在原生会话中向 AI 询问这项资产的修复建议。</Empty> : error ? <div className="m-auto p-4" role="alert">{error}</div> : <NativeFrame key={key} path={current?.path} label={tabs.find(tab=>tab.id===mode)!.label} retry={()=>setRevision(n=>n+1)}/>}
@@ -94,6 +94,6 @@ function NativeFrame({ path, label, retry }: { path?: string; label: string; ret
   };
   return <div className="agent-surface" data-ready={ready}>
     {path && <iframe ref={ref} src={path} inert={!ready} aria-hidden={!ready} title="RE:FORM Agent 运行台" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads" referrerPolicy="same-origin" onLoad={loaded} onError={()=>setError('无法连接原生服务。')}/>}
-    {!ready && <div className="agent-curtain"><img src="/brand/reform-mark.svg" alt=""/><p role={error?'alert':'status'}>{error || '正在打开'+label}</p>{error ? <button className="live-btn secondary" onClick={retry}>重新连接</button> : <i aria-hidden="true"/>}</div>}
+    <div className="agent-curtain" aria-hidden={ready}><img src="/brand/reform-mark.svg" alt=""/><p role={error?'alert':'status'}>{error || '正在打开'+label}</p>{error ? <button className="live-btn secondary" onClick={retry}>重新连接</button> : <i aria-hidden="true"/>}</div>
   </div>;
 }

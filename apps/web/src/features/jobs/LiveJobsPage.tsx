@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { displayName } from '../../domain/displayName';
+import { studioSnapshot } from '../studio/StudioHistory';
 import { canEditProjectContent } from '../../domain/projectAccess';
 import type { RepairRun, ScreenId } from '../../types';
-import { AppIcon } from '../../components/AppIcon';
+import { ToolbarSearch } from '../../components/ToolbarSearch';
+import { TableSkeleton } from '../../components/Skeleton';
 import { StudioSelect } from '../../components/StudioSelect';
 import { liveApi } from '../production/api';
 import type { Job, Project, Session } from '../production/types';
@@ -45,8 +47,8 @@ export function LiveJobsPage({ project, session, onAsset, onLibrary, notify }: {
     <WorkspacePages screen="s14" onNavigate={() => {}} onSelectAssetAndNavigate={onAsset}
       connection={{
         tasks: jobs.data?.items.map(workspaceTaskEntry) ?? [], onRefresh: jobs.reload,
-        feedback: jobs.error ? <ErrorState error={jobs.error} retry={jobs.reload} /> : jobs.loading && !jobs.data ? <Pending /> : undefined,
-        toolbar: <div className="flex flex-wrap gap-sm items-center"><label className="relative"><AppIcon name="search" size={15} className="absolute left-[11px] top-1/2 -translate-y-1/2 text-text-muted" /><input className="kin-search-surface h-[36px] w-[260px] pl-[34px] pr-sm bg-[#1A1D20] border border-[#33393E] rounded-[6px] font-body text-[13px] text-text-primary" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索任务或资产…" aria-label="搜索任务" /></label><StudioSelect aria-label="任务状态筛选" className="h-[36px] px-md bg-[#1A1D20] border border-[#33393E] rounded-[6px] text-text-primary font-label text-[13px]" value={status} onValueChange={value => { setStatus(value); setPage(1); }} options={[{ value: '', label: '全部状态' }, ...['QUEUED', 'RUNNING', 'CANCEL_REQUESTED', 'COMPLETED', 'FAILED', 'CANCELLED'].map(value => ({ value, label: label(value) }))]} /></div>,
+        feedback: jobs.error ? <ErrorState error={jobs.error} retry={jobs.reload} /> : jobs.loading && !jobs.data ? <TableSkeleton rows={6} label="正在读取任务记录" /> : undefined,
+        toolbar: <div className="kin-filter-toolbar flex flex-wrap gap-sm items-center"><ToolbarSearch className="w-[260px]" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索任务或资产…" aria-label="搜索任务" /><StudioSelect aria-label="任务状态筛选" className="px-md" value={status} onValueChange={value => { setStatus(value); setPage(1); }} options={[{ value: '', label: '全部状态' }, ...['QUEUED', 'RUNNING', 'CANCEL_REQUESTED', 'COMPLETED', 'FAILED', 'CANCELLED'].map(value => ({ value, label: label(value) }))]} /></div>,
         renderTaskActions: row => {
           const job = records.get(row.id)!;
           return <div className="inline-flex flex-wrap items-center gap-sm"><button className="h-[30px] px-sm rounded-[6px] bg-[#24282B] hover:bg-[#2C3135] border border-[#33393E] font-label text-[12px] text-text-primary" onClick={() => setDetail(job.id)}>执行详情</button>{job.assetId && <button className="font-caption text-[12px] text-primary hover:underline" onClick={() => onAsset(job.assetId!)}>工作台</button>}{canEdit && activeJob(job.status) && <button className="font-caption text-[12px] text-error disabled:opacity-50" disabled={job.status === 'CANCEL_REQUESTED'} onClick={() => setCancel(job)}>{job.status === 'CANCEL_REQUESTED' ? '取消中' : '取消'}</button>}</div>;
@@ -70,7 +72,7 @@ export function ConnectedRunDetail({ jobId, canCancel, onClose, onAsset, onChang
 }) {
   const detail = useRemote(jobId, async () => {
     const job = await liveApi.job(jobId);
-    const asset = job.assetId ? await liveApi.asset(job.assetId) : null;
+    const asset = job.assetId ? await studioSnapshot(job.assetId, job.inputVersionId, job.id) : null;
     return { job, asset };
   });
   useRefresh(detail.reload, !!detail.data && activeJob(detail.data.job.status), 2500);

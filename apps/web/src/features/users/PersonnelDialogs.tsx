@@ -42,7 +42,7 @@ export function PersonnelEditor({ value, projects, session, onClose, onSaved }: 
         onValueChange={next => setRole(next as UserRecord['role'])} /></label>}
       {platformRole === 'ADMIN' && <Notice tone="info">管理员拥有所有项目的管理权限，项目授权不限制其平台权限；模型文件仍受项目文件策略约束。</Notice>}
       {isNew && <>
-        <ProjectGrantFields projects={projects} value={grants} onChange={setGrants} disabled={submit.busy} defaultRole={defaultRole === 'ADMIN' ? 'EDITOR' : defaultRole} />
+        <ProjectGrantFields projects={projects} value={grants} onChange={setGrants} disabled={submit.busy} pagedPicker defaultRole={defaultRole === 'ADMIN' ? 'EDITOR' : defaultRole} />
         <label className="live-field">初始密码<input type="password" required minLength={6} maxLength={72} autoComplete="new-password" value={password} disabled={submit.busy} onChange={e => setPassword(e.target.value)} /><small>至少6位，可使用纯数字，UTF-8不超过72字节。</small></label>
         <label className="live-field">账号状态<StudioSelect aria-label="账号状态" value={enabled ? 'true' : 'false'} onValueChange={value => setEnabled(value === 'true')} disabled={submit.busy} options={[{ value: 'true', label: '启用' }, { value: 'false', label: '停用' }]} /></label>
       </>}

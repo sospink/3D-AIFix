@@ -30,8 +30,11 @@ public class ExhibitController {
 
     @GetMapping("/archives/{archive}/exhibits")
     public ApiResponse<ExhibitService.Catalogue> list(
-            @PathVariable String archive, Principal user) {
-        return Api.data(exhibits.list(archive, user.getName()));
+            @PathVariable String archive,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "8") int size,
+            Principal user) {
+        return Api.data(exhibits.list(archive, user.getName(), page, size));
     }
 
     @PostMapping("/archives/{archive}/exhibits")

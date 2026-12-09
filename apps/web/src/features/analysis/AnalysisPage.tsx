@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { CanvasLoading } from '../../components/CanvasLoading';
 import { OrientationGizmo } from '../../components/OrientationGizmo';
 import { SpatialViewport3D } from '../../components/SpatialViewport3D';
 import { CameraPose } from '../../three/viewportMath';
@@ -76,11 +77,12 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
         <main className="flex-1 min-w-0 min-h-[340px] lg:min-h-[440px] bg-canvas relative overflow-hidden">
           {production.viewport}
+          {production.loading && <CanvasLoading label="正在分析网格拓扑" />}
           <div className="absolute top-md left-md right-md z-10 pointer-events-none flex flex-wrap gap-sm text-caption">
-            <span className="rounded-sm bg-surface/90 border border-border-subtle px-sm py-xs text-error">{selected ? `${selected.id} · ${selected.edgeCount} 条边` : meshScope ? '整网格 · 退化面清理' : '选择边界以检查；边界不等于缺损'}</span>
-            {analysis && <span className="rounded-sm bg-surface/90 border border-border-subtle px-sm py-xs text-text-secondary">连通分量 {analysis.connectedComponents} · 非流形边 {analysis.nonManifoldEdgeCount}</span>}
+            <span className="rounded-[10px] bg-[#18181a]/82 backdrop-blur-md border border-[#fcfcfc]/14 px-sm py-xs text-error">{selected ? `${selected.id} · ${selected.edgeCount} 条边` : meshScope ? '整网格 · 退化面清理' : '选择边界以检查；边界不等于缺损'}</span>
+            {analysis && <span className="rounded-[10px] bg-[#18181a]/82 backdrop-blur-md border border-[#fcfcfc]/14 px-sm py-xs text-text-secondary">连通分量 {analysis.connectedComponents} · 非流形边 {analysis.nonManifoldEdgeCount}</span>}
           </div>
-          {analysis && <div className="absolute bottom-md left-md z-10 bg-surface/90 rounded-sm px-sm py-xs text-caption text-text-muted pointer-events-none">
+          {analysis && <div className="absolute bottom-md left-md z-10 bg-[#18181a]/82 backdrop-blur-md border border-[#fcfcfc]/12 rounded-[10px] px-sm py-xs text-caption text-text-muted pointer-events-none">
             <p>输入 {production.versionLabel} · {analysis.bounds.dimensions.map(n => n.toFixed(2)).join(' × ')} mm</p>
             <p>{analysis.faceCount.toLocaleString()} 三角面 · 绕序{analysis.consistentWinding ? '一致' : '不一致'}</p>
           </div>}
@@ -97,7 +99,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({
               <p className="text-label text-text-secondary">检测结果 · {analysis.boundaryLoops.length} 个边界环</p>
               <InputQualityPanel analysis={analysis} boundary={selected} />
               {analysis.boundaryLoops.map(loop => <button key={loop.id} onClick={() => production.onSelectBoundary(loop.id)} aria-pressed={loop.id === production.selectedBoundaryId}
-                className={`text-left p-md rounded-sm border flex flex-col gap-xs ${loop.id === production.selectedBoundaryId ? 'border-primary bg-primary-container' : 'border-border-subtle bg-background'}`}>
+                className={`text-left p-md rounded-[12px] border flex flex-col gap-xs transition-[border-color,background-color,transform] duration-150 active:scale-[0.985] ${loop.id === production.selectedBoundaryId ? 'border-primary bg-primary-container shadow-[inset_3px_0_0_var(--kin-yellow,#e2e626)]' : 'border-border-subtle bg-background hover:bg-[#202024] hover:border-[#fcfcfc]/22'}`}>
                 <span className="text-technical text-error">{loop.id} <span className="text-caption text-text-secondary">待人工判断</span></span>
                 <span className="text-caption text-text-secondary">{loop.edgeCount} 条边 · 周长 {loop.perimeterMm.toFixed(2)} mm</span>
                 <span className="text-caption text-text-muted">平面残差 {loop.planarityResidualMm.toFixed(4)} mm</span>

@@ -38,4 +38,23 @@
         <if test="project != null">AND g.project_id = #{project}</if>
         ORDER BY g.project_id, g.username
     </select>
+    <select id="grantSummaries" resultType="com.reform.platform.modules.user.mapper.PersonnelMapper$GrantSummary">
+      SELECT username,project_id,project_name,role,total FROM (
+        SELECT g.*, ROW_NUMBER() OVER(PARTITION BY username ORDER BY project_id) AS rn,
+               COUNT(*) OVER(PARTITION BY username) AS total
+        FROM (<include refid="grants"/>) g WHERE g.username IN
+        <foreach collection="usernames" item="username" open="(" separator="," close=")">#{username}</foreach>
+        <if test="project != null">AND g.project_id=#{project}</if>
+      ) numbered WHERE rn &lt;= 3 ORDER BY username, project_id
+    </select>
+    <sql id="grantOptionsFilter">
+      FROM projects p LEFT JOIN project_members m ON m.project_id=p.id AND m.username=#{username}
+      WHERE p.deleted=false AND p.name LIKE #{q} ESCAPE '!'
+      <if test="assigned">AND (p.owner_username=#{username} OR m.username IS NOT NULL)</if>
+    </sql>
+    <select id="grantOptions" resultType="com.reform.platform.modules.user.mapper.PersonnelMapper$GrantOption">
+      SELECT p.id AS project_id,p.name AS project_name,CASE WHEN p.owner_username=#{username} THEN 'OWNER' ELSE m.member_role END AS role
+      <include refid="grantOptionsFilter"/> ORDER BY p.name,p.id LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="grantOptionCount" resultType="long">SELECT COUNT(*) <include refid="grantOptionsFilter"/></select>
 </mapper>

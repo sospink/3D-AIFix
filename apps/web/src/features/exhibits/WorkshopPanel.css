@@ -67,9 +67,9 @@
 .workshop-panel .live-field input::placeholder { color: #999aa3; }
 .workshop-panel .live-field input:hover { border-color: #ffffff49; }
 .workshop-panel .live-field input:focus-visible {
-  outline: 2px solid #e2e62683;
+  outline: 2px solid var(--kin-focus-ring, #7cf8fa);
   outline-offset: 2px;
-  border-color: #b5b83b;
+  border-color: rgba(124, 248, 250, .6);
 }
 .workshop-generation { display: grid; gap: 5px; min-width: 0; }
 .workshop-generation .workshop-generate { justify-self: stretch; }

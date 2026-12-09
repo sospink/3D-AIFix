@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Asset, ScreenId } from '../types';
 import { AppIcon } from './AppIcon';
@@ -221,20 +221,41 @@ export const ArchiveConfirmModal: React.FC<{
 };
 
 /* Command Palette Modal (⌘K) */
+function HighlightMatch({ text, query }: { text: string; query: string }) {
+  const needle = query.trim();
+  if (!needle) return <>{text}</>;
+  const idx = text.toLowerCase().indexOf(needle.toLowerCase());
+  if (idx === -1) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, idx)}
+      <mark className="bg-transparent text-[var(--kin-yellow,#e2e626)] font-medium">
+        {text.slice(idx, idx + needle.length)}
+      </mark>
+      {text.slice(idx + needle.length)}
+    </>
+  );
+}
+
+interface CommandAction { id?: string; matched?: boolean; label: string; hint: string; action: () => void }
 export const CommandPaletteModal: React.FC<{
   assets: Asset[];
   onClose: () => void;
   onNavigate: (screen: ScreenId) => void;
   onSelectAssetAndNavigate: (assetId: string, screen: ScreenId) => void;
-  actions?: { label: string; hint: string; action: () => void }[];
+  actions?: CommandAction[];
   onSearch?: (query: string) => void;
   searchStatus?: string;
-}> = ({ assets, onClose, onNavigate, onSelectAssetAndNavigate, actions, onSearch, searchStatus }) => {
+  footer?: React.ReactNode;
+}> = ({ assets, onClose, onNavigate, onSelectAssetAndNavigate, actions, onSearch, searchStatus, footer }) => {
   const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
   const prefersReducedMotion = useReducedMotion();
   const focusRef = useModalFocus(onClose, 'input');
+  const listId = useId();
+  const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  const quickActions: { label: string; hint: string; action: () => void }[] = (actions ?? [
+  const candidates: CommandAction[] = actions ?? [
     { label: '返回工作空间', hint: '三维修复主工作台', action: () => onNavigate('s08') },
     { label: '打开资产库', hint: '浏览与筛选全部模型资产', action: () => onNavigate('s04') },
     { label: '导入新模型', hint: '启动 4 步模型导入向导', action: () => onNavigate('s05-1') },
@@ -246,34 +267,62 @@ export const CommandPaletteModal: React.FC<{
       hint: `${a.sourceType} · ${a.statusLabel}`,
       action: () => onSelectAssetAndNavigate(a.id, a.targetScreen),
     })),
-  ]).filter(
+  ];
+  const quickActions = candidates.filter(
     (item) =>
-      !query.trim() ||
+      item.matched || !query.trim() ||
       item.label.toLowerCase().includes(query.toLowerCase()) ||
       item.hint.toLowerCase().includes(query.toLowerCase())
   );
 
+  const clampedIndex = quickActions.length ? Math.min(activeIndex, quickActions.length - 1) : -1;
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query]);
+
+  useEffect(() => {
+    if (clampedIndex >= 0) {
+      itemRefs.current[clampedIndex]?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [clampedIndex]);
+
   return (
-    <div
+    <motion.div
       ref={focusRef} tabIndex={-1}
-      className="fixed inset-0 z-50 bg-black/68 backdrop-blur-[3px] flex items-start justify-center pt-[14vh] p-lg"
+      initial={prefersReducedMotion ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: prefersReducedMotion ? 0.01 : 0.14 }}
+      className="fixed inset-0 z-50 bg-black/68 backdrop-blur-[4px] flex items-start justify-center pt-[14vh] p-lg"
       role="dialog"
       aria-modal="true"
       aria-label="命令面板"
       onKeyDown={event => {
-        const items=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[data-command-action]'));
-        const input=(event.target as HTMLElement).tagName==='INPUT';
-        if(input&&event.key==='Enter'&&quickActions[0]){event.preventDefault();quickActions[0].action();onClose();return;}
-        if(input&&(event.key==='Home'||event.key==='End'))return;
-        const next=menuItemIndex(event.key,items.indexOf(document.activeElement as HTMLButtonElement),items.length);
-        if(next!==null){event.preventDefault();items[next]?.focus();}
+        const input = (event.target as HTMLElement).tagName === 'INPUT';
+        if (event.key === 'Enter' && clampedIndex >= 0 && quickActions[clampedIndex]) {
+          if (input) {
+            event.preventDefault();
+            quickActions[clampedIndex].action();
+            onClose();
+          }
+          return;
+        }
+        if (input && (event.key === 'Home' || event.key === 'End')) return;
+        const next = menuItemIndex(event.key, clampedIndex, quickActions.length);
+        if (next !== null) {
+          event.preventDefault();
+          setActiveIndex(next);
+          if (!input) itemRefs.current[next]?.focus();
+        }
       }}
       onClick={onClose}
     >
       <motion.div
-        initial={{ opacity: 0, scale: 0.98, y: -6 }}
+        initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.98, y: -6 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ duration: prefersReducedMotion ? 0.01 : 0.16, ease: [0.2, 0, 0, 1] }}
+        exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: -4 }}
+        transition={{ duration: prefersReducedMotion ? 0.01 : 0.16, ease: [0.23, 1, 0.32, 1] }}
         className="w-full max-w-[540px] bg-[#1E2225] border border-[#3E464E] rounded-[14px] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_24px_64px_rgba(0,0,0,0.65)] overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
@@ -282,6 +331,8 @@ export const CommandPaletteModal: React.FC<{
           <input
             type="text"
             aria-label="搜索项目、模型或操作"
+            aria-controls={listId}
+            aria-activedescendant={clampedIndex >= 0 ? `${listId}-opt-${clampedIndex}` : undefined}
             value={query}
             onChange={(e) => { setQuery(e.target.value); onSearch?.(e.target.value); }}
             placeholder="搜索项目、模型资产、页面或动作..."
@@ -296,32 +347,47 @@ export const CommandPaletteModal: React.FC<{
             ESC
           </button>
         </div>
-        <div className="max-h-[340px] overflow-y-auto divide-y divide-[#262B30]">
-          {searchStatus && <p role="status" className="px-lg py-sm text-caption text-text-muted">{searchStatus}</p>}
+        <div id={listId} role="listbox" className="max-h-[340px] overflow-y-auto p-1.5 flex flex-col gap-0.5">
+          {searchStatus && <p role="status" className="px-md py-sm text-caption text-text-muted">{searchStatus}</p>}
           {quickActions.length === 0 ? (
             <div className="px-lg py-xl text-center font-caption text-[13px] text-[#929CA5]">
               未找到匹配「{query}」的页面或资产
             </div>
           ) : (
-            quickActions.map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                data-command-action
-                onClick={() => {
-                  item.action();
-                  onClose();
-                }}
-                className="w-full px-lg py-sm flex items-center justify-between gap-md text-left hover:bg-[#272C31] transition-colors duration-150"
-              >
-                <span className="font-label text-[13px] text-[#F0EEE9]">{item.label}</span>
-                <span className="font-caption text-[12px] text-[#929CA5] shrink-0">{item.hint}</span>
-              </button>
-            ))
+            quickActions.map((item, idx) => {
+              const isSelected = idx === clampedIndex;
+              return (
+                <button
+                  key={item.id ?? `${item.label}-${item.hint}`}
+                  id={`${listId}-opt-${idx}`}
+                  ref={(el) => { itemRefs.current[idx] = el; }}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  data-command-action
+                  onMouseEnter={() => setActiveIndex(idx)}
+                  onClick={() => {
+                    item.action();
+                    onClose();
+                  }}
+                  className={`w-full px-md py-2.5 rounded-[9px] flex items-center justify-between gap-md text-left transition-colors duration-120 ${
+                    isSelected ? 'bg-[#2C2C31] text-[#FCFCFC]' : 'text-[#D8DCE0] hover:bg-[#272C31]'
+                  }`}
+                >
+                  <span className="font-label text-[13px] truncate">
+                    <HighlightMatch text={item.label} query={query} />
+                  </span>
+                  <span className="font-caption text-[12px] text-[#929CA5] shrink-0">
+                    <HighlightMatch text={item.hint} query={query} />
+                  </span>
+                </button>
+              );
+            })
           )}
         </div>
+        {footer && <div className="command-search-pages">{footer}</div>}
       </motion.div>
-    </div>
+    </motion.div>
   );
 };
 
@@ -331,18 +397,23 @@ export const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const focusRef = useModalFocus(onClose);
 
   return (
-    <div
+    <motion.div
       ref={focusRef} tabIndex={-1}
-      className="fixed inset-0 z-50 bg-black/68 backdrop-blur-[3px] flex items-center justify-center p-lg"
+      initial={prefersReducedMotion ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: prefersReducedMotion ? 0.01 : 0.14 }}
+      className="fixed inset-0 z-50 bg-black/68 backdrop-blur-[4px] flex items-center justify-center p-lg"
       role="dialog"
       aria-modal="true"
       aria-label="相机与操作帮助"
       onClick={onClose}
     >
       <motion.div
-        initial={{ opacity: 0, scale: 0.97, y: 6 }}
+        initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.97, y: 6 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ duration: prefersReducedMotion ? 0.01 : 0.18, ease: [0.2, 0, 0, 1] }}
+        exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 4 }}
+        transition={{ duration: prefersReducedMotion ? 0.01 : 0.16, ease: [0.23, 1, 0.32, 1] }}
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-[460px] bg-[#1E2225] border border-[#363D43] rounded-[14px] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_24px_64px_rgba(0,0,0,0.62)] overflow-hidden flex flex-col"
       >
@@ -395,6 +466,6 @@ export const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           </button>
         </div>
       </motion.div>
-    </div>
+    </motion.div>
   );
 };

@@ -157,6 +157,44 @@ class ExhibitStageIntegrationTest {
     }
 
     @Test
+    void historyAndScenePagesDoNotDisplaceTheActiveStageOrPinnedReceipt() {
+        var pinned = stages.submit(version, "editor", request("SCENE"));
+        var scene =
+                new ExhibitScene(
+                        "庭院",
+                        "#223344",
+                        "#aabbcc",
+                        "#ddeeff",
+                        0.5,
+                        List.of(new ExhibitScene.Prop("rock", 3., 2., .5, .7, 1., 0., "#aaaaaa")),
+                        null,
+                        null,
+                        null);
+        for (int i = 0; i < 12; i++) {
+            var stage =
+                    i == 0
+                            ? pinned
+                            : stages.submit(
+                                    version, "editor", request(i % 2 == 0 ? "SCENE" : "REFERENCE"));
+            db.update(
+                    "UPDATE exhibit_generation_stages SET status='SUCCEEDED',scene_json=? WHERE id=?",
+                    i % 2 == 0 ? com.reform.platform.common.Values.encode(scene) : null,
+                    stage.id());
+        }
+        var active = stages.submit(version, "editor", request("MOTION"));
+        var page = stages.page(version, "editor", 2, 5, false);
+        assertEquals(13, page.total());
+        assertEquals(5, page.items().size());
+        assertEquals(6, stages.page(version, "editor", 2, 4, true).total());
+        assertEquals(2, stages.page(version, "editor", 2, 4, true).items().size());
+        var data = stages.activity(version, "editor", List.of(pinned.id()));
+        assertTrue(data.stream().anyMatch(s -> s.id().equals(pinned.id())));
+        assertTrue(data.stream().anyMatch(s -> s.id().equals(active.id())));
+        assertThrows(
+                ResponseStatusException.class, () -> stages.page(version, "editor", 1, 101, false));
+    }
+
+    @Test
     void samePaidRequestHasOneRowAndExpiredSubmitNeedsReconciliation() {
         var cmd = request("MOTION");
         var created = stages.submit(version, "editor", cmd);

@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** Preserve the complete original Kin OS document, scroll choreography and WebGL realm. */
 export function ProductHome({ onNavigate }: { onNavigate: (url: string) => void }) {
+  const [loaded, setLoaded] = useState(false);
   const cleanup = useRef<(() => void) | null>(null);
   const navigate = useRef(onNavigate); navigate.current = onNavigate;
   const connect = useCallback((frame: HTMLIFrameElement) => {
+    setLoaded(true);
     cleanup.current?.();
     const doc = frame.contentDocument;
     if (!doc) return;
@@ -22,10 +24,10 @@ export function ProductHome({ onNavigate }: { onNavigate: (url: string) => void 
     cleanup.current = () => doc.removeEventListener('click', click);
   }, []);
   useEffect(() => () => cleanup.current?.(), []);
-  return <main aria-label="RE:FORM 产品首页" style={{ position: 'fixed', inset: 0, background: '#000' }}>
+  return <main aria-label="RE:FORM 产品首页" style={{ position: 'fixed', inset: 0, background: '#141617' }}>
     <iframe src="/kin-os/index.html" title="RE:FORM · 三维数字修复"
       onLoad={event => connect(event.currentTarget)}
       sandbox="allow-scripts allow-same-origin allow-top-navigation-by-user-activation"
-      style={{ display: 'block', width: '100%', height: '100%', border: 0 }} />
+      style={{ display: 'block', width: '100%', height: '100%', border: 0, opacity: loaded ? 1 : 0, transition: 'opacity 220ms cubic-bezier(.23,1,.32,1)' }} />
   </main>;
 }

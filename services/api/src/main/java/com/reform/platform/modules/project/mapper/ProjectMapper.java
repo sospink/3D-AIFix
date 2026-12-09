@@ -11,6 +11,20 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface ProjectMapper extends BaseMapper<ProjectRecord> {
+    List<ProjectRecord> searchPage(
+            @Param("admin") boolean admin,
+            @Param("username") String username,
+            @Param("search") String search,
+            @Param("status") String status,
+            @Param("limit") int limit,
+            @Param("offset") int offset);
+
+    long countVisible(
+            @Param("admin") boolean admin,
+            @Param("username") String username,
+            @Param("search") String search,
+            @Param("status") String status);
+
     List<ProjectRecord> searchVisible(
             @Param("admin") boolean admin,
             @Param("username") String username,

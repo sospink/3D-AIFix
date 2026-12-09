@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.asset.mapper.StudioHistoryMapper">
+<sql id="versionFilter">asset_id=#{asset} <if test="candidates">AND kind='CANDIDATE'</if></sql>
+<select id="fileVersions" resultType="map">SELECT * FROM asset_versions WHERE asset_id=#{asset} ORDER BY created_at DESC,id DESC LIMIT #{limit} OFFSET #{offset}</select>
+<select id="versionCount" resultType="long">SELECT COUNT(*) FROM asset_versions WHERE <include refid="versionFilter"/></select>
+<select id="versions" resultType="map">SELECT id,kind,status,created_at,source_version_id FROM asset_versions WHERE <include refid="versionFilter"/> ORDER BY created_at DESC,id DESC LIMIT #{limit} OFFSET #{offset}</select>
+<sql id="taskFields">id,task_type,status,attempt,error_code,input_version_id,plan_id,created_at,updated_at</sql>
+<sql id="taskFilter">asset_id=#{asset} <if test="exclude != null and exclude != ''">AND id != #{exclude}</if></sql>
+<select id="taskCount" resultType="long">SELECT COUNT(*) FROM task_runs WHERE <include refid="taskFilter"/></select>
+<select id="tasks" resultType="map">SELECT <include refid="taskFields"/> FROM task_runs WHERE <include refid="taskFilter"/> ORDER BY created_at DESC,id DESC LIMIT #{limit} OFFSET #{offset}</select>
+<select id="anchors" resultType="map">
+ SELECT v.* FROM asset_versions v JOIN assets a ON a.id=v.asset_id WHERE a.id=#{asset} AND (
+ v.id IN (a.current_version_id,a.adopted_version_id,#{selected}) OR v.task_id=#{task}
+ OR v.id=(SELECT s.source_version_id FROM asset_versions s WHERE s.asset_id=a.id AND s.id=#{selected})
+ OR v.id=(SELECT t.input_version_id FROM task_runs t WHERE t.asset_id=a.id AND t.id=#{task})
+ OR v.id=(SELECT s.id FROM asset_versions s WHERE s.asset_id=a.id AND s.kind='SOURCE' ORDER BY s.created_at DESC,s.id DESC LIMIT 1)
+ OR v.id=(SELECT s.id FROM asset_versions s WHERE s.asset_id=a.id AND s.kind='CANONICAL' ORDER BY s.created_at DESC,s.id DESC LIMIT 1)
+ OR v.id=(SELECT s.id FROM asset_versions s WHERE s.asset_id=a.id AND s.kind='CANDIDATE' AND s.source_version_id=a.current_version_id ORDER BY s.created_at DESC,s.id DESC LIMIT 1)
+ OR v.id=(SELECT s.source_version_id FROM asset_versions s WHERE s.id=a.adopted_version_id AND s.asset_id=a.id))
+ ORDER BY v.created_at,v.id
+</select>
+<select id="currentTasks" resultType="map">SELECT <include refid="taskFields"/> FROM task_runs t WHERE t.asset_id=#{asset} AND (
+ t.status IN ('QUEUED','RUNNING','CANCEL_REQUESTED') OR t.id IN (SELECT v.task_id FROM asset_versions v WHERE v.asset_id=#{asset} AND v.id IN <foreach collection="versions" item="v" open="(" separator="," close=")">#{v}</foreach>)
+ OR t.id=(SELECT t2.id FROM task_runs t2 WHERE t2.asset_id=t.asset_id AND t2.input_version_id=t.input_version_id AND t2.task_type=t.task_type ORDER BY t2.created_at DESC,t2.id DESC LIMIT 1) AND t.input_version_id IN <foreach collection="versions" item="v" open="(" separator="," close=")">#{v}</foreach>) ORDER BY created_at DESC,id DESC</select>
+<select id="currentPlans" resultType="map">SELECT p.*, f.parent_task_id AS feedback_parent_task_id, f.round_number AS feedback_round FROM repair_plans p LEFT JOIN repair_feedback_actions f ON f.plan_id=p.id WHERE p.asset_id=#{asset} AND (
+ p.id=(SELECT p2.id FROM repair_plans p2 WHERE p2.asset_id=#{asset} ORDER BY p2.created_at DESC,p2.id DESC LIMIT 1)
+ OR (p.input_version_id IN <foreach collection="versions" item="v" open="(" separator="," close=")">#{v}</foreach> AND p.id=(SELECT p2.id FROM repair_plans p2 WHERE p2.asset_id=#{asset} AND p2.input_version_id=p.input_version_id ORDER BY p2.created_at DESC,p2.id DESC LIMIT 1))
+ <if test="!tasks.isEmpty()">OR p.id IN <foreach collection="tasks" item="t" open="(" separator="," close=")">#{t}</foreach></if>) ORDER BY p.created_at DESC,p.id DESC</select>
+<select id="decisions" resultType="map">SELECT id,asset_id,version_id AS candidate_version_id,decision_name AS decision,note,decided_by,created_at FROM review_decisions WHERE asset_id=#{asset} AND version_id IN <foreach collection="versions" item="v" open="(" separator="," close=")">#{v}</foreach> ORDER BY created_at DESC,id DESC</select>
+</mapper>

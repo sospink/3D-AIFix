@@ -15,7 +15,17 @@ public interface ExhibitStageMapper extends BaseMapper<ExhibitStage> {
 
     ExhibitStage existing(@Param("versionId") String versionId, @Param("key") String key);
 
-    List<ExhibitStage> history(String versionId);
+    List<ExhibitStage> history(
+            @Param("versionId") String versionId,
+            @Param("scenes") boolean scenes,
+            @Param("size") int size,
+            @Param("offset") int offset);
+
+    long countHistory(@Param("versionId") String versionId, @Param("scenes") boolean scenes);
+
+    ExhibitStage latest(@Param("versionId") String versionId, @Param("kind") String kind);
+
+    ExhibitStage activeRow(String versionId);
 
     int active(String versionId);
 

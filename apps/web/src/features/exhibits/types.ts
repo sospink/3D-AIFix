@@ -48,6 +48,10 @@ export interface ExhibitCatalogue {
   headRevision: number;
   draft: ExhibitVersion | null;
   versions: ExhibitVersion[];
+  currentVersion: ExhibitVersion | null;
+  total: number;
+  page: number;
+  size: number;
 }
 export type StageKind = 'REFERENCE' | 'TEXTURE' | 'MOTION' | 'SCENE';
 export interface ExhibitStage {

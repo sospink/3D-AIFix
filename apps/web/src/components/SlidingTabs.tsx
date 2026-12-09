@@ -131,7 +131,7 @@ export function SlidingTabs<T extends string>({
             onMouseLeave={() => setHoveredId(null)}
             className={`relative z-10 disabled:opacity-40 disabled:cursor-not-allowed ${
               fullWidth ? 'flex-1' : 'px-md'
-            } h-full rounded-full inline-flex items-center justify-center font-label ${textSize} whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/80 ${
+            } h-full rounded-full inline-flex items-center justify-center font-label ${textSize} whitespace-nowrap transition-colors duration-150 ${
               isActive
                 ? 'text-[#F0EEE9]'
                 : 'text-[#929CA5] hover:text-[#D8DCE0]'

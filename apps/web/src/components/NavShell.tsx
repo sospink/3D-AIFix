@@ -6,6 +6,8 @@ import { useMenuKeyboard } from './useMenuKeyboard';
 import { RoleNavigation } from './RoleNavigation';
 import type { NavigationGroup } from '../domain/roleNavigation';
 import type { Route } from '../features/production/types';
+import { Pagination, useRemote } from '../features/production/ui';
+import type { PageResult, Project } from '../features/production/types';
 
 interface AccountItem {
   id: string; label: string; icon?: React.ReactNode;
@@ -13,7 +15,7 @@ interface AccountItem {
 }
 export interface TopNavBarProps {
   currentProject: string;
-  projects: { id: string; name: string; assetCount?: number }[];
+  loadProjects: (query: string, page: number, size: number) => Promise<PageResult<Project>>;
   currentProjectId?: string;
   onSelectProjectId: (id: string) => void;
   groups: NavigationGroup[];
@@ -30,16 +32,24 @@ export interface TopNavBarProps {
 
 /** One shared shell: project switcher, role categories, personal account menu. */
 export function TopNavBar({
-  currentProject, projects, currentProjectId, onSelectProjectId, groups, route, onNavigateRoute,
+  currentProject, loadProjects, currentProjectId, onSelectProjectId, groups, route, onNavigateRoute,
   onOpenCommandPalette, onOpenHome, compact = false, userBadge, accountItems,
   connection, environmentNote = '',
 }: TopNavBarProps) {
   const reduced = useReducedMotion();
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [search, setSearch] = useState('');
+  const [projectPage, setProjectPage] = useState(1);
   const projectRef = useRef<HTMLDivElement>(null), accountRef = useRef<HTMLDivElement>(null);
   const projectTrigger = useRef<HTMLButtonElement>(null), accountTrigger = useRef<HTMLButtonElement>(null);
   const projectOpen = openMenu === 'project', accountOpen = openMenu === 'account';
+  useEffect(() => {
+    const timer = window.setTimeout(() => { setSearch(query.trim()); setProjectPage(1); }, 200);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  const results = useRemote(`${projectOpen}:${search}:${projectPage}`, () => projectOpen
+    ? loadProjects(search, projectPage, 8) : Promise.resolve(null));
   const projectKeyboard = useMenuKeyboard(projectOpen, open => setOpenMenu(open ? 'project' : null), projectRef, projectTrigger);
   const accountKeyboard = useMenuKeyboard(accountOpen, open => setOpenMenu(open ? 'account' : null), accountRef, accountTrigger);
   useEffect(() => {
@@ -60,7 +70,7 @@ export function TopNavBar({
     return () => window.removeEventListener('keydown', command);
   }, []);
   const transition = { duration: reduced ? 0 : .16 };
-  const visibleProjects = projects.filter(project => project.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const visibleProjects = query.trim() === search ? results.data?.items ?? [] : [];
   return <header className={`kin-workspace-header top-nav shrink-0 select-none z-40 relative${compact ? ' is-compact' : ''}`}>
     <div className="kin-hd__bar">
       <div className="top-nav-brand flex items-center min-w-0">
@@ -77,23 +87,26 @@ export function TopNavBar({
           <button ref={projectTrigger} type="button" className="inline-flex items-center gap-1.5"
             aria-label={`切换项目：${currentProject}`} aria-expanded={projectOpen} aria-haspopup="menu"
             title={currentProject}
-            onClick={() => { setQuery(''); setOpenMenu(projectOpen ? null : 'project'); }} onKeyDown={projectKeyboard.triggerKey}>
+            onClick={() => { setQuery(''); setSearch(''); setProjectPage(1); setOpenMenu(projectOpen ? null : 'project'); }} onKeyDown={projectKeyboard.triggerKey}>
             <span className="truncate">{currentProject}</span><AppIcon name="chevron_down" size={14} />
           </button>
           <AnimatePresence>{projectOpen && <motion.div role="menu" aria-label="项目切换菜单"
             initial={{ opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -3 }} transition={transition}
-            onKeyDown={projectKeyboard.menuKey} className="kin-project-menu absolute top-[calc(100%+8px)] left-0 w-[280px] p-1.5 shadow-xl">
+            onKeyDown={event => { if (event.key !== 'Tab') projectKeyboard.menuKey(event); }}
+            onBlur={event => { if (event.relatedTarget instanceof Node && !projectRef.current?.contains(event.relatedTarget)) setOpenMenu(null); }}
+            className="kin-project-menu absolute top-[calc(100%+8px)] left-0 w-[280px] p-1.5 shadow-xl">
             <div className="px-2 py-2 text-[12px] text-text-muted">切换当前项目</div>
-            {projects.length > 7 && <input aria-label="搜索可切换项目" placeholder="搜索项目…" value={query} onChange={event => setQuery(event.target.value)}
-              className="kin-project-search kin-search-surface" onKeyDown={event => { if (event.key !== 'Escape' && event.key !== 'Tab') event.stopPropagation(); }} />}
+            <input autoFocus aria-label="搜索可切换项目" placeholder="搜索项目…" value={query} onChange={event => setQuery(event.target.value)}
+              className="kin-project-search kin-search-surface" onKeyDown={event => { if (!['Escape','Tab','ArrowDown'].includes(event.key)) event.stopPropagation(); }} />
             <div className="kin-project-menu__list">
               {visibleProjects.map(project => <button key={project.id} type="button" role="menuitem"
                 className="kin-project-option" aria-current={project.id === currentProjectId ? 'true' : undefined}
                 onClick={() => { projectKeyboard.restoreBeforeAction(); setOpenMenu(null); onSelectProjectId(project.id); }}>
                 <span title={project.name}>{project.name}</span>{project.id === currentProjectId && <small>当前</small>}
               </button>)}
-              {!visibleProjects.length && <p className="p-3 text-[12px] text-text-muted">{projects.length ? '没有匹配的项目' : '暂无可切换项目'}</p>}
+              {results.error ? <button type="button" role="menuitem" onClick={results.reload}>项目读取失败，重试</button> : !visibleProjects.length && <p role="status" className="p-3 text-[12px] text-text-muted">{results.loading || query.trim() !== search ? '正在读取项目…' : search ? '没有匹配的项目' : '暂无可切换项目'}</p>}
             </div>
+            {results.data && results.data.total > results.data.size && <div role="group" aria-label="切换项目分页"><Pagination page={projectPage} size={results.data.size} total={results.data.total} change={setProjectPage}/></div>}
           </motion.div>}</AnimatePresence>
         </div>
       </div>
