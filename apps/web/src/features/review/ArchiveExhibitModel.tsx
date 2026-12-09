@@ -4,6 +4,7 @@ import { buildLocalModel, parseModelFile, releaseServerModel } from '../../three
 import { createArchiveExhibitScene, type ExhibitFinish } from '../../three/archiveExhibitScene';
 import type { ModelFile } from '../production/types';
 import { apiMessage } from '../production/api';
+import { CanvasLoading } from '../../components/CanvasLoading';
 
 interface Props {
   file: ModelFile;
@@ -28,6 +29,8 @@ export function ArchiveExhibitModel({ file, finish, spinning, reset, gallery=fal
     (async () => {
       try {
         const blob = await apiModelFile(file.id, controller.signal);
+        if (controller.signal.aborted) return;
+        setState('正在准备模型');
         const metadata = await parseModelFile(new File([blob], file.name));
         parsedId = metadata.id;
         if (controller.signal.aborted) { releaseServerModel('', [parsedId]); return; }
@@ -51,10 +54,11 @@ export function ArchiveExhibitModel({ file, finish, spinning, reset, gallery=fal
   useEffect(() => { scene.current?.setSpinning(spinning); }, [spinning]);
   useEffect(() => { scene.current?.reset(); }, [reset]);
   return <div className="archive-exhibit__model" aria-label={gallery ? "资产模型三维展示" : "归档模型三维展示"}>
-    <div ref={host} className="archive-exhibit__canvas" />
-    {state && <div className="archive-exhibit__model-state" role={failed ? 'alert' : 'status'}>
+    <div ref={host} className={`archive-exhibit__canvas ${state ? '' : 'canvas-first-frame'}`} />
+    {state && !failed && <CanvasLoading label={state} />}
+    {failed && <div className="archive-exhibit__model-state" role="alert">
       <span>{state}</span>
-      {failed && <button type="button" onClick={() => setRetry(value => value + 1)}>重新装载</button>}
+      <button type="button" onClick={() => setRetry(value => value + 1)}>重新装载</button>
     </div>}
   </div>;
 }

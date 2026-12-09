@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { AppIcon } from '../../components/AppIcon';
+import { StudioAgentPanel } from '../../components/StudioAgentPanel';
 import { MagneticItem } from '../../components/MagneticItem';
 import { OrientationGizmo } from '../../components/OrientationGizmo';
 import { SlidingTabs } from '../../components/SlidingTabs';
@@ -42,6 +43,7 @@ export interface StudioViewportContext {
   onAnchorProject: (anchor: ProjectedAnchor) => void;
 }
 import { GuidedRepairPanel } from './GuidedRepairPanel';
+import { IndependentGeometryEvidence } from './IndependentGeometryEvidence';
 import { RepairParameterEvidence } from './RepairParameterEvidence';
 
 export interface StudioBackendBinding {
@@ -65,6 +67,8 @@ export interface StudioBackendBinding {
   planError: string;
   actionError: string;
   planning: boolean;
+  submitting?: 'plan' | 'repair' | null;
+  repairState?: string;
   busy: boolean;
   canOperate: boolean;
   hasActiveTask: boolean;
@@ -76,7 +80,7 @@ export interface StudioBackendBinding {
   confirmed: boolean;
   onConfirmedChange: (confirmed: boolean) => void;
   symmetryConfirmed: boolean;
-  donor?: { picking: boolean; point: [number, number, number] | null; radius: string;
+  donor?: { picking: boolean; point: [number, number, number] | null; radius: string; issue?: string;
     pick: () => void; clear: () => void; changeRadius: (value: string) => void };
   onSymmetryConfirmedChange: (confirmed: boolean) => void;
   planeNormal: string;
@@ -94,10 +98,13 @@ export interface StudioBackendBinding {
   feedbackSummary?: { parentTaskId: string; round: number };
   onSaveGoal: () => void;
   onOpenCompare: () => void;
+  onMakeExhibit?: () => void;
+  hasExhibitDraft?: boolean;
   onOpenFiles: () => void;
   onOpenAnalysis: () => void;
   onOpenConsole?: () => void;
   tasks: Job[];
+  selectedCandidateTaskId?: string;
   onCancelTask: (id: string) => void;
   quality: QualityReport | null;
   inputVersionId: string;
@@ -763,45 +770,18 @@ export const StudioPage: React.FC<StudioPageProps> = ({
               </motion.div>
             ) : (
               /* State B: S08 Collaboration Mode — Floating Collapsible Agent Panel */
-              <motion.aside
+              <StudioAgentPanel
                 key="agent-expanded"
-                aria-label="修复 Agent 协作面板"
-                data-testid="floating-agent-panel"
-                initial={{ opacity: 0, y: -8, scale: 0.985 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6, scale: 0.985 }}
-                transition={{ duration: prefersReducedMotion ? 0.01 : 0.2, ease: [0.2, 0, 0, 1] }}
-                style={{
-                  width: `${floatingPanelWidth}px`,
-                }}
-                className="studio-agent-aside pointer-events-auto floating-panel-craft rounded-[10px] max-h-full flex flex-col overflow-hidden"
-              >
-                {/* Sticky Panel Header */}
-                <div className="px-lg pt-md pb-sm flex flex-col gap-sm shrink-0 border-b border-[#2B3136]">
-                  <div className="flex items-center justify-between gap-sm">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-[7px] h-[7px] rounded-full bg-[#EDB263] shrink-0" />
-                      <span className="font-heading text-[14px] font-semibold text-[#F0EEE9]">
-                        修复 Agent
-                      </span>
-                      <span className="px-2 py-[1px] rounded-full bg-[#24282B] border border-[#33393E] font-caption text-[11px] text-[#BBC0C5] truncate">
-                        {agentStatusLabel}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      data-testid="agent-panel-collapse-btn"
-                      onClick={() => onUpdateSession({ agentPanelOpen: false })}
-                      title="收起 Agent 面板，进入全景浏览态"
-                      aria-label="收起 Agent 面板"
-                      className="w-[28px] h-[28px] rounded-[6px] hover:bg-[#2C3135] text-[#929CA5] hover:text-[#F0EEE9] inline-flex items-center justify-center transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/80"
-                    >
-                      <AppIcon name="panel_close" size={15} />
-                    </button>
-                  </div>
-
-                  {/* Magnetic Sliding Tabs (Plan / Execute / Inspect) — switches ONLY panel body */}
-                  <SlidingTabs
+                label="修复 Agent 协作面板"
+                testId="floating-agent-panel"
+                title="修复 Agent"
+                status={agentStatusLabel}
+                style={{ width: `${floatingPanelWidth}px` }}
+                closeTestId="agent-panel-collapse-btn"
+                closeTitle="收起 Agent 面板，进入全景浏览态"
+                closeLabel="收起 Agent 面板"
+                onClose={() => onUpdateSession({ agentPanelOpen: false })}
+                tabs={<SlidingTabs
                     ariaLabel="Agent 协作阶段"
                     size="sm"
                     value={stage}
@@ -811,8 +791,8 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                       { id: 'run', label: '执行', disabled: backend ? !backend.tasks.length : run.assetId !== asset.id || !run.stages.length },
                       { id: 'review', label: '检查', disabled: backend ? !backend.hasCandidate : !canReview(asset) },
                     ]}
-                  />
-                </div>
+                />}
+              >
 
                 {/* Independently Scrollable Body (Natural Height When Short) */}
                 <div
@@ -905,7 +885,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                               onUpdateAsset(asset.id, { repairGoal: e.target.value });
                               onUpdateSession({ planStale: true });
                             }}
-                            className="w-full px-sm py-2 bg-[#141617] text-[13px] leading-[1.55] text-[#F0EEE9] border border-[#33393E] focus:border-[#EDB263] rounded-[6px] resize-none focus:outline-none transition-colors"
+                            className="studio-prompt-input"
                           />
                         </section>
 
@@ -1558,7 +1538,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                   )}
                   </>}
                 </div>
-              </motion.aside>
+              </StudioAgentPanel>
             )}
           </AnimatePresence>
         </div>
@@ -1715,7 +1695,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
           <span className="text-[#929CA5]">{asset.sourceType}</span>
           <span aria-hidden="true">·</span>
           <span className="truncate">
-            {backend ? '真实上传与计算文件 · 无完整参照，缺失形状真实误差未计算' : versionTrack === 'p03'
+            {backend ? '真实上传与计算文件 · 候选测量结果见「检查」' : versionTrack === 'p03'
               ? '当前显示方案预览补片（执行前示意，非实算输出）'
               : versionTrack === 'v03'
               ? '示例候选 · 未运行算法或质量检查；采用仅为会话演示'
@@ -1765,11 +1745,16 @@ function ActualStudioContent({ binding: b, stage, planStale }: { binding: Studio
     else b.onOpenFiles();
   };
   const notices = <>{b.actionError && <p role="alert" className="p-sm rounded-[6px] border border-[#704844] bg-[#2B2020] text-[#F28F85] text-[12px] leading-relaxed">{b.actionError}</p>}{b.planError && <p role="alert" className="p-sm rounded-[6px] border border-[#704844] text-[#F28F85] text-[12px] leading-relaxed">{b.planError}</p>}{b.analysisFailure&&<div className="flex flex-col gap-2"><TaskFailureNotice code={b.analysisFailure.code} title="模型分析未完成" /><button type="button" onClick={b.onOpenFiles} className="self-start text-[12px] text-primary hover:underline">{b.canOperate?'查看模型与文件 · 更换输入版本':'查看模型与文件'}</button></div>}{stage !== 'plan' && b.templates?.snapshot && <p className="text-[11px] text-text-muted">当时方案模板：{b.templates.snapshot.name} · r{b.templates.snapshot.revision}（不可变快照）</p>}</>;
-  if (stage === 'run') return <>{notices}<section className={`${block} flex flex-col gap-1`}><span className="font-label text-[13px] text-[#F0EEE9]">真实执行记录</span><p className={muted}>仅展示已持久化的任务状态，离开页面不会取消后台执行。</p></section>
-    {!b.tasks.length ? <p className={muted}>尚无执行记录。</p> : <div className="flex flex-col gap-xs">{b.tasks.map(task => {
+  if (stage === 'run') {
+    const ordered = [...b.tasks].sort((a, c) => (c.createdAt ?? c.created_at ?? '').localeCompare(a.createdAt ?? a.created_at ?? ''));
+    const current = ordered.find(job => job.id === b.selectedCandidateTaskId) ??
+      ordered.find(job => job.inputVersionId === b.inputVersionId && (job.type ?? job.taskType ?? job.task_type) === 'REPAIR_MODEL') ??
+      ordered.find(job => job.inputVersionId === b.inputVersionId);
+    const history = ordered.filter(job => job.id !== current?.id);
+    function record(task: Job, selected: boolean) {
       const type = task.type ?? task.taskType ?? task.task_type ?? '';
       const active = ['QUEUED', 'RUNNING', 'CANCEL_REQUESTED'].includes(task.status);
-      return <details key={task.id} className={`${block} group`}>
+      return <details key={task.id} open={selected || undefined} className={`${block} group`}>
         <summary className="cursor-pointer list-none flex items-start gap-2"><AppIcon name={task.status === 'COMPLETED' ? 'check_circle' : task.status === 'FAILED' ? 'warning' : 'autorenew'} size={15} className={task.status === 'COMPLETED' ? 'text-success' : 'text-primary'} />
           <span className="flex-1 min-w-0"><span className="block text-[12.5px] text-[#F0EEE9]">{actualTaskNames[type] ?? type}</span><span className="block mt-1 font-technical text-[11px] text-[#929CA5]">{task.id.slice(0, 12)}</span></span><span className="text-[11.5px] text-[#BBC0C5]">{actualStateNames[task.status] ?? task.status}</span>
         </summary><div className="mt-sm pt-sm border-t border-[#2B3136] flex flex-col gap-1 text-[12px] text-[#929CA5] break-all"><span>任务：{task.id}</span><span>输入：{task.inputVersionId ?? b.inputVersionId}</span>
@@ -1780,7 +1765,11 @@ function ActualStudioContent({ binding: b, stage, planStale }: { binding: Studio
           {active && b.canOperate && <button type="button" disabled={b.busy || task.status === 'CANCEL_REQUESTED'} onClick={() => b.onCancelTask(task.id)} className="self-start mt-1 text-error hover:underline disabled:opacity-40">{task.status === 'CANCEL_REQUESTED' ? '等待执行端确认取消' : '请求取消任务'}</button>}
         </div>
       </details>;
-    })}</div>}</>;
+    }
+    return <>{notices}<section className={`${block} flex flex-col gap-1`}><span className="font-label text-[13px] text-[#F0EEE9]">{b.selectedCandidateTaskId ? '当前候选的执行记录' : '当前输入的执行记录'}</span></section>
+      {current ? record(current, true) : <p className={muted}>当前版本尚无执行记录。</p>}
+      {!!history.length && <details key={current?.id ?? b.inputVersionId} className={block}><summary className="cursor-pointer text-[12px] text-text-secondary">历史任务（{history.length}）</summary><div className="mt-2 flex flex-col gap-xs">{history.map(task => record(task, false))}</div></details>}</>;
+  }
   if (stage === 'review') return <>{notices}<section className="flex flex-col gap-1.5"><div className="flex justify-between items-center"><span className={muted}>同相机版本切换</span><button type="button" onClick={b.onOpenCompare} disabled={!b.hasCandidate} className="text-[11.5px] text-primary hover:underline disabled:opacity-40">双视口对比</button></div>
     <div className="grid grid-cols-2 gap-1.5">{[{ id: b.inputVersionId, label: '输入工作版本' }, { id: b.candidateVersionId, label: '真实候选' }].map(item => <button key={item.label} disabled={!item.id} onClick={() => item.id && b.onSelectVersion(item.id)} className={`h-[32px] rounded-[6px] border text-[12px] disabled:opacity-40 ${item.id === b.selectedVersionId ? 'bg-[#2C241A] border-[#EDB263]/60 text-[#EDB263]' : 'bg-[#171A1C] border-[#2B3136] text-[#929CA5]'}`}>{item.label}</button>)}</div></section>
     {b.hasCandidate && !b.decisionState && <p role="status" className="text-success text-[12px]">已送审，可查看修复前后对比。</p>}
@@ -1803,7 +1792,7 @@ function ActualStudioContent({ binding: b, stage, planStale }: { binding: Studio
     {b.analysis && <details className={`${block} text-[12px]`}><summary className="cursor-pointer text-[#BBC0C5]">实算分析 · {b.analysis.faceCount.toLocaleString()} 面 / {b.analysis.boundaryEdgeCount} 条开放边</summary><dl className="grid grid-cols-[auto_1fr] gap-x-sm gap-y-1 mt-2 text-[#929CA5]"><dt>输入尺寸 mm</dt><dd className="text-right font-technical">{b.analysis.bounds.dimensions.map(value => value.toFixed(2)).join(' × ')}</dd><dt>规范化顶点</dt><dd className="text-right">{b.analysis.vertexCount.toLocaleString()}</dd><dt>连通分量</dt><dd className="text-right">{b.analysis.connectedComponents}</dd><dt>非流形 / 退化面</dt><dd className="text-right">{b.analysis.nonManifoldEdgeCount} / {b.analysis.degenerateFaceCount}</dd></dl></details>}
     {b.analysis && <InputQualityPanel analysis={b.analysis} boundary={loop} />}
     {b.analysis?.warnings.map((warning, index) => <p key={index} className="text-[11.5px] text-[#BBC0C5] leading-relaxed px-sm py-1.5 rounded-[6px] bg-[#192128]/60 border border-[#34424C]">{actualWarningLabels[warning] ?? '存在需人工核对的网格情况，请查看分析报告。'}</p>)}
-    <section className="flex flex-col gap-1.5"><label htmlFor="repair-goal-input" className={muted}>修复目标</label><textarea id="repair-goal-input" rows={2} value={b.goal} maxLength={2000} disabled={!b.canOperate || b.planning || b.hasActiveTask} onChange={event => b.onGoalChange(event.target.value)} placeholder={meshScope ? '例如：清理退化面，保留有效三角面及全部顶点…' : '描述待补部分、必须保留的开口和形状依据…'} className={`${field} resize-none disabled:opacity-60`} />{b.templates && <StudioTemplateControls binding={b.templates} />}</section>
+    <section className="flex flex-col gap-1.5"><label htmlFor="repair-goal-input" className={muted}>修复目标</label><textarea id="repair-goal-input" rows={3} value={b.goal} maxLength={2000} disabled={!b.canOperate || b.busy || b.planning || b.hasActiveTask} onChange={event => b.onGoalChange(event.target.value)} placeholder={meshScope ? '例如：清理退化面，保留有效三角面及全部顶点…' : '描述待补部分、必须保留的开口和形状依据…'} className="studio-prompt-input" />{b.templates && <StudioTemplateControls binding={b.templates} />}</section>
     <section className="flex flex-col gap-1.5"><span className={muted}>约束摘要</span><div className="flex flex-wrap gap-1.5"><span className="h-[28px] px-2.5 rounded-full border border-[#69737C] bg-[#24282B] text-[#F0EEE9] text-[12px] inline-flex items-center gap-1"><AppIcon name="check" size={12} className="text-success" />原始文件只读</span><span className="h-[28px] px-2.5 rounded-full border border-[#33393E] bg-[#171A1C] text-[#BBC0C5] text-[12px] inline-flex items-center">{meshScope ? '仅清理退化面' : '仅补选定边界'}</span></div><p className="text-[11.5px] text-[#929CA5]">保护区绘制尚未开放；输入顶点和面是否保留，以独立质量报告为准。</p></section>
     {b.planning ? <div className={`${block} flex items-center gap-2 text-[12px] text-[#EDB263]`}><AppIcon name="autorenew" size={15} className="animate-spin" />正在基于真实分析生成结构化方案</div> : b.draft ? <section className={`${block} flex flex-col gap-1.5`}>
       <div className="flex justify-between gap-sm items-center"><span className="font-label text-[13px] text-[#F0EEE9]">{actualMethodNames[b.draft.strategy] ?? b.draft.strategy}</span><span className="font-technical text-[11px] text-[#EDB263]">{b.planStatus === 'APPROVED' ? '已确认' : '草案'}</span></div>
@@ -1836,6 +1825,7 @@ function ActualStudioContent({ binding: b, stage, planStale }: { binding: Studio
           onClick={b.donor.pick}>{b.donor.picking ? '取消点选' : b.donor.point ? '重新点选参照点' : '在模型上点选参照点'}</button>
         {b.donor.picking && <span role="status">点击缺损对侧的完好部件表面。</span>}
         {b.donor.point && <><span>点位（mm） {b.donor.point.map(value => value.toFixed(2)).join(' / ')}</span>
+          {b.donor.issue && <span role="alert" className="text-warning">{b.donor.issue}</span>}
           <label>搜索半径（mm）<input aria-label="参照搜索半径" className={field} type="number" min=".01" max="1000" step="any"
             value={b.donor.radius} onChange={event => b.donor?.changeRadius(event.target.value)} /></label>
           <button type="button" className={muted} onClick={b.donor.clear}>清除参照点</button></>}
@@ -1858,13 +1848,22 @@ function ActualStudioActions({ binding: b, stage, planStale }: { binding: Studio
   const meshScope = supportsTopologyCleanup(b.analysis) && !b.boundaryId;
   const validScope = b.draft?.strategy === 'multi_boundary_patch_v1' ? b.batchSaved : b.draft?.strategy === 'topology_cleanup_v1' ? meshScope : !!b.boundaryId;
   const canExecuteNow = b.canOperate && !b.planningBlockedReason && !b.executionBlockedReason && !b.busy && !b.hasActiveTask && b.confirmed && validScope &&
+    !(b.draft?.strategy === 'local_symmetry_patch_v1' && !b.measuredPlane && b.donor?.issue) &&
     (!requiresConfirmedSymmetryPlane(b.draft?.strategy) || b.symmetryConfirmed && Number.isFinite(Number(b.planeOffset)));
   if (stage === 'plan' && b.projectReadOnlyReason) return <p className="text-[11.5px] leading-relaxed text-warning">{b.projectReadOnlyReason}</p>;
   if (stage === 'plan' && b.readOnlyReason) return <div className="flex flex-col gap-1.5"><button type="button" onClick={b.onFocusCurrent} className={primary}>切回当前输入版本</button><span className="text-[11.5px] text-[#929CA5]">当前所选版本只读，不会据此执行另一版本的方案。</span></div>;
+  const pendingText = b.submitting === 'repair' ? '正在提交修复…'
+    : b.repairState === 'QUEUED' ? '修复任务排队中'
+    : b.repairState === 'RUNNING' ? '正在执行修复…'
+    : b.repairState === 'CANCEL_REQUESTED' ? '正在取消修复…'
+    : b.submitting === 'plan' ? '正在提交方案…'
+    : b.planning ? '正在生成方案…' : '';
+  if (stage !== 'review' && pendingText) return <button type="button" disabled aria-busy="true" className={primary}><AppIcon name="autorenew" size={15} className="animate-spin motion-reduce:animate-none" />{pendingText}</button>;
   return <div className="flex flex-col gap-1.5">
     {stage === 'plan' ? !b.analysis ? <button type="button" disabled={b.busy || b.analysisRunning || !b.canOperate} onClick={b.onAnalyze} className={primary}>{b.analysisRunning ? '正在分析网格' : '开始真实网格分析'}</button> :
       executeReady ? <button type="button" disabled={!canExecuteNow} onClick={b.onExecute} className={primary}>确认方案并执行</button> :
         <button type="button" disabled={!b.canOperate || !!b.planningBlockedReason || b.busy || b.hasActiveTask || b.planning || !b.goal.trim() || (!b.boundaryId && !meshScope && !b.batchSaved)} onClick={b.onGenerate} className={primary}><AppIcon name="auto_fix_high" size={15} />{b.planning ? '正在生成方案…' : b.draft ? '重新生成方案' : '生成修复方案'}</button> :
+      stage === 'review' && b.onMakeExhibit ? <><button type="button" className={primary} onClick={b.onMakeExhibit}>{b.hasExhibitDraft?'继续创作':'制作展示版本'}</button><button type="button" className="live-text-button" onClick={b.onOpenCompare}>查看评审记录</button></> :
       <button type="button" disabled={!b.hasCandidate} onClick={b.onOpenCompare} className={primary}>{b.hasCandidate ? '对比与评审候选' : '等待真实计算产物'}</button>}
     <div className="flex justify-between gap-sm text-[11.5px] pt-0.5"><span className="text-[#929CA5]">{b.decisionState === 'ADOPT' ? '该结果已采用归档，决定只读' : b.decisionState === 'REJECT' ? '该候选已驳回，决定只读' : b.readOnlyReason ? '当前版本只读' : !b.canOperate ? '当前角色仅可查看' : b.inputVersionId ? `绑定输入 ${b.inputVersionId.slice(0, 8)}` : '等待网格分析'}</span>{stage === 'plan' && <button type="button" onClick={b.onSaveGoal} className="text-[#BBC0C5] hover:text-[#F0EEE9]">保留本机草稿</button>}</div>
     {stage === 'plan' && b.planningBlockedReason && <p className="text-[11px] text-warning">{b.planningBlockedReason}</p>}
@@ -1914,7 +1913,8 @@ export function ActualQualityEvidence({ quality }: { quality: QualityReport | nu
       <div className="flex justify-between gap-sm"><span className="text-[#929CA5]">补片外观</span><span className="text-warning">邻域或对称先验推断</span></div>
       <p className="text-[11.5px] text-[#929CA5] leading-relaxed">补片纹理为推断外观，不代表缺失部分原始纹理。</p>
     </>}
-    {quality.checks.map(check => <div key={check.id} className="pt-2 border-t border-[#2B3136]"><div className="flex justify-between gap-sm"><span className="text-[#BBC0C5]">{labels[check.id] ?? '其他检查'}</span><span className={`shrink-0 ${check.status === 'PASS' ? 'text-success' : check.status === 'FAIL' ? 'text-error' : 'text-warning'}`}>{check.status === 'PASS' ? '通过' : check.status === 'FAIL' ? '未通过' : '未检查'}</span></div><p className="mt-1 text-[11.5px] text-[#929CA5] leading-relaxed">{check.message}</p></div>)}
-    <p className="pt-1.5 border-t border-[#262B30] text-[11.5px] text-warning leading-relaxed">无完整参照，不能计算缺失形状真实误差。网格封闭不代表恢复了真实原貌，形状合理性仍需人员判断。</p>
+    {quality.checks.filter(check => !['shape_accuracy','self_intersection_wall_thickness','global_self_intersection','sampled_wall_thickness'].includes(check.id)).map(check => <div key={check.id} className="pt-2 border-t border-[#2B3136]"><div className="flex justify-between gap-sm"><span className="text-[#BBC0C5]">{labels[check.id] ?? check.id}</span><span className={`shrink-0 ${check.status === 'PASS' ? 'text-success' : check.status === 'FAIL' ? 'text-error' : 'text-warning'}`}>{check.status === 'PASS' ? '通过' : check.status === 'FAIL' ? '未通过' : '未检查'}</span></div><p className="mt-1 text-[11.5px] text-[#929CA5] leading-relaxed">{check.message}</p></div>)}
+    <IndependentGeometryEvidence quality={quality}/>
+    <p className="pt-1.5 border-t border-[#262B30] text-[11.5px] text-warning leading-relaxed">请结合用途、可接受误差和参考资料复核补建形状。</p>
   </section>;
 }

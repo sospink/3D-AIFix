@@ -277,7 +277,7 @@ export const CommandPaletteModal: React.FC<{
         className="w-full max-w-[540px] bg-[#1E2225] border border-[#3E464E] rounded-[14px] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_24px_64px_rgba(0,0,0,0.65)] overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-lg py-md border-b border-[#2D3338] flex items-center gap-sm">
+        <div className="kin-search-surface mx-sm mt-sm px-md py-sm flex items-center gap-sm">
           <AppIcon name="search" size={17} className="text-[#929CA5]" />
           <input
             type="text"

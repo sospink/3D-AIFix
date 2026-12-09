@@ -12,7 +12,12 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   const headers = new Headers(init.headers);
   const method = (init.method ?? 'GET').toUpperCase();
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
-    const csrf = await apiRequest<{ headerName: string; token: string }>('/auth/csrf');
+    const csrf = await apiRequest<{ headerName: string; token: string }>('/auth/csrf').catch(error => {
+      if (isServiceUnavailable(error)) {
+        throw new ApiClientError(0, 'REQUEST_NOT_SENT', '连接平台失败，请求尚未发送。恢复连接后可重试。');
+      }
+      throw error;
+    });
     headers.set(csrf.headerName, csrf.token);
   }
   if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');

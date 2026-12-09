@@ -416,6 +416,23 @@ def analyze_file(raw: bytes, payload: dict, output_dir: Path) -> Output:
 
 
 def repair_file(raw: bytes, payload: dict, output_dir: Path) -> Output:
+    output = _repair_candidate(raw, payload, output_dir)
+    from ..evaluation.geometry import frozen_quality, quality_checks
+    quality = output.result["quality"]
+    input_sha = hashlib.sha256(raw).hexdigest()
+    if payload.get("upAxis") != "Y" or (payload.get("inputFormat") == "obj" and payload.get("units") != "mm"):
+        input_sha = ""
+    report = frozen_quality(output.files["candidate"], output.files.get("patch"), quality["after"], input_sha)
+    # The repair contract records what the solver knew. The separately evaluated
+    # withheld region becomes available only after the candidate is frozen.
+    quality["independentGeometry"] = report
+    quality["checks"] = [check for check in quality.get("checks", [])
+                         if check["id"] not in ("shape_accuracy", "self_intersection_wall_thickness")] + quality_checks(report)
+    output.files["report"].write_text(json.dumps(quality, ensure_ascii=False, indent=2))
+    return output
+
+
+def _repair_candidate(raw: bytes, payload: dict, output_dir: Path) -> Output:
     start = time.monotonic()
     if payload.get("assumptionsConfirmed") is not True:
         raise ValueError("APPROVED_PLAN_REQUIRED")

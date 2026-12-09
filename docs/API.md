@@ -1,5 +1,9 @@
 # API 入口与运行约定
 
+展示版本沿用 `/api/v1`、用户会话、CSRF 和项目文件策略。`GET /projects/{id}/exhibits/lookup` 根据采用版本定位归档。`GET` 和 `POST /archives/{id}/exhibits` 分别读取目录和创建或恢复当前用户的草稿。`PUT /exhibits/{id}` 保存，子路径 `/files` 上传，`/publish` 发布，`/restore` 恢复旧版。文件下载使用 `/exhibits/{id}/files/{file}/content` 并重新鉴权。
+
+`GET` 和 `POST /showcase-versions/{id}/stages` 分别查询和提交生成阶段。提交需提供草稿修订号、明确确认和幂等键。同一操作网络中断后沿用原键。阶段的 `/cancel`、`/resume`、`/reconcile` 分别取消、续办和关联已核实的供应商任务。普通浏览、切换原件和发布历史均不调用供应商。授权、持久化和 Worker 校验说明见 [CONTRACTS.md](CONTRACTS.md)。
+
 `multi_boundary_patch_v1` 沿用资产分析、保存选区、方案批准及候选评审接口。批准时须给出已保存为 REPAIR 的全部目标 ID 和退化面清理参数。每个其余实测环须保存为 OPENING，候选及重新导入的导出模型均复核这些开口。质量字段及范围见 [CONTRACTS.md](CONTRACTS.md)。
 
 2026-12-07追加：现有规划/批准/执行/采用/归档接口支持受限研究策略

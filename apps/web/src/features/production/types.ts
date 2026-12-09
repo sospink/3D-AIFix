@@ -63,7 +63,12 @@ export interface QualityReport {
   kind: 'MESH_QUALITY'; before: Partial<MeshAnalysis>; after: Partial<MeshAnalysis>;
   observedVerticesMaxDeltaMm: number; observedFacesPreserved: boolean; patchFaceCount: number;
   checks: { id: string; status: 'PASS' | 'FAIL' | 'NOT_EVALUATED'; value?: number | string | boolean; message: string }[];
-  hasGroundTruth: false; shapeAccuracy: 'NOT_EVALUATED'; requiresHumanReview: true;
+  hasGroundTruth: boolean; shapeAccuracy: 'NOT_EVALUATED' | 'EVALUATED'; requiresHumanReview: true;
+  independentGeometry?: {
+    selfIntersection?: { status: string; testedPairCount?: number; intersectionCount?: number; allEligiblePairsChecked?: boolean; reasonCode?: string };
+    wallThickness?: { status: string; sampleCount?: number; validCount?: number; distanceMm?: MeasuredDistribution | null; minimumRequiredMm?: number | null; reasonCode?: string };
+    shapeAccuracy?: { status: string; samplesPerDirection?: number; worstP95Mm?: number | null; reasonCode?: string };
+  };
   checksPassed?: boolean;
   localPatchQuality?: {
     seam?: { status: string; normalAngleDegrees: MeasuredDistribution; reviewRecommended: boolean };
@@ -139,4 +144,4 @@ export interface ArchiveEvidenceVerification {
 }
 export interface ArchiveExportInfo { archiveId: string; fileCount: number; totalBytes: number; maxBytes: number; maxFiles: number; includesReferenceImages: boolean; snapshotOnly: true; format: 'zip'; requiredCategories?: import('../../domain/downloadPolicy').DownloadCategory[]; }
 export interface AuditRecord { id: string; actor: string; actionName: string; resourceId: string; createdAt: string; projectId?: string; }
-export interface Route { consoleMode?: import('../agent/consoleEntry').ConsoleMode; page: PageName; projectId: string; assetId: string; studioView?: 'compare'; archiveId?: string; taskId?: string; adminPanel?: import('../admin/adminTypes').AdminPanel; }
+export interface Route { consoleMode?: import('../agent/consoleEntry').ConsoleMode; page: PageName; projectId: string; assetId: string; studioView?: 'compare'; exhibitEdit?: boolean; archiveId?: string; taskId?: string; adminPanel?: import('../admin/adminTypes').AdminPanel; }

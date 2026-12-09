@@ -33,6 +33,15 @@ test('display name comes from frozen asset, not a later rename', () => {
   record.manifest!.asset = { name: 'adopted name' };
   assert.equal(archivedExhibitName(record), 'adopted name');
 });
+test('an archived high-detail GLB opens its display preview regardless of manifest order', () => {
+  const full = { ...file, format: 'glb', name: 'candidate.glb', byteSize: 120098236 };
+  const preview = { ...file, id: 'display', role: 'preview', format: 'glb', name: 'display-preview.glb',
+    contentUrl: '/api/v1/files/display/content', byteSize: 4800816 };
+  for (const files of [[full, preview], [preview, full]]) {
+    assert.equal(archivedExhibitFile(archive({ id: 'v1', files }))?.id, 'display');
+  }
+  assert.equal(archivedExhibitFile(archive({ id: 'v1', files: [full] }))?.id, full.id);
+});
 test('archive appearance only claims preserved texture from frozen evidence', () => {
   assert.equal(archivedAppearanceLabel(archive({ id: 'v1', quality: null })), '归档原材质');
   assert.equal(archivedAppearanceLabel(archive({ id: 'v1', quality: {
@@ -44,4 +53,17 @@ test('archive showcase deep link survives refresh without leaking into other pag
   assert.deepEqual(readLiveRoute(liveRouteUrl(route).slice(1)), route);
   assert.equal(readLiveRoute('?page=assets&archive=r1').archiveId, undefined);
   assert.equal(liveRouteUrl({ ...route, page: 'assets' }).includes('archive='), false);
+});
+test('Studio showcase preserves its model and project on refresh for editing and preview', () => {
+  const route = { page: 'studio' as const, projectId: 'p1', assetId: 'a1', archiveId: 'r1' };
+  for (const variant of [route, { ...route, exhibitEdit: true }]) {
+    assert.deepEqual(readLiveRoute(liveRouteUrl(variant).slice(1)), variant);
+  }
+  for (const incomplete of ['?page=studio&archive=r1&view=make&asset=a1', '?page=studio&archive=r1&view=make&project=p1']) {
+    assert.equal(readLiveRoute(incomplete).archiveId, undefined);
+    assert.equal(readLiveRoute(incomplete).exhibitEdit, undefined);
+  }
+  assert.deepEqual(readLiveRoute('?page=studio&project=p1&asset=a1&view=compare'), {
+    page: 'studio', projectId: 'p1', assetId: 'a1', studioView: 'compare',
+  });
 });

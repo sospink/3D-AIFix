@@ -1,6 +1,7 @@
 package com.reform.platform.modules.system.service;
 
 import com.reform.platform.common.Values;
+import com.reform.platform.config.CompatibleModel;
 import com.reform.platform.config.IntegrationFiles;
 import com.reform.platform.modules.auth.service.Access;
 import java.io.IOException;
@@ -13,18 +14,22 @@ import org.springframework.stereotype.Service;
 public class IntegrationSettingsService {
     private final Access access;
     private final Environment env;
+    private static final Set<String> RETIRED_EXHIBIT_FIELDS =
+            Set.of("EXHIBIT_DAILY_LIMIT", "EXHIBIT_PROJECTS", "EXHIBIT_PILOT_PROJECTS");
     private static final Map<String, String> DEFAULTS =
             Map.of(
+                    "EXHIBIT_CONCURRENCY",
+                    "1",
+                    "EXHIBIT_COS_REGION",
+                    "ap-nanjing",
+                    "EXHIBIT_COS_PREFIX",
+                    "3d/showcase/",
                     "S3_REGION",
                     "us-east-1",
-                    "HARNESS_PROVIDER",
-                    "deepseek",
                     "BLOCKCHAIN_GROUP_ID",
                     "1",
                     "BLOCKCHAIN_CHAIN_ID",
-                    "1",
-                    "DEEPSEEK_BASE_URL",
-                    "https://api.deepseek.com/anthropic");
+                    "1");
 
     public IntegrationSettingsService(Access access, Environment env) {
         this.access = access;
@@ -40,6 +45,7 @@ public class IntegrationSettingsService {
     public record Change(String revision, Map<String, String> fields) {}
 
     private Map<String, String> effective(String group) {
+        if (group.equals("model")) return CompatibleModel.settings(env, Map.of());
         var values = new LinkedHashMap<String, String>();
         for (String key : keys(group))
             values.put(
@@ -61,7 +67,7 @@ public class IntegrationSettingsService {
         var runtime = effective(group);
         var saved = IntegrationFiles.read(IntegrationFiles.directory(env), group);
         var fields = new LinkedHashMap<>(runtime);
-        fields.putAll(saved);
+        fields.putAll(group.equals("model") ? CompatibleModel.settings(env, saved) : saved);
         boolean pending = !fields.equals(runtime);
         var secrets = new HashSet<String>();
         for (String key : IntegrationFiles.SECRETS) {
@@ -81,12 +87,20 @@ public class IntegrationSettingsService {
         var previous = get(user, group);
         if (request == null
                 || request.fields() == null
-                || !keys(group).containsAll(request.fields().keySet()))
+                || request.fields().keySet().stream()
+                        .anyMatch(
+                                key ->
+                                        !keys(group).contains(key)
+                                                && !("exhibit".equals(group)
+                                                        && RETIRED_EXHIBIT_FIELDS.contains(key))))
             throw Values.bad("服务配置字段无效");
         if (!previous.revision().equals(request.revision())) throw Values.conflict("配置已更新，请重新打开");
         var values = effective(group);
-        values.putAll(IntegrationFiles.read(IntegrationFiles.directory(env), group));
+        var saved = IntegrationFiles.read(IntegrationFiles.directory(env), group);
+        values.putAll(group.equals("model") ? CompatibleModel.settings(env, saved) : saved);
         for (var entry : request.fields().entrySet()) {
+            if (group.equals("exhibit") && RETIRED_EXHIBIT_FIELDS.contains(entry.getKey()))
+                continue;
             var v = entry.getValue();
             if (v == null
                     || v.length() > 4096
@@ -119,11 +133,7 @@ public class IntegrationSettingsService {
                     String secret =
                             key.equals("S3_ENDPOINT")
                                     ? "S3_SECRET_KEY"
-                                    : key.equals("AI_PROXY_BASE_URL")
-                                            ? "AI_PROXY_API_KEY"
-                                            : key.equals("DEEPSEEK_BASE_URL")
-                                                    ? "DEEPSEEK_API_KEY"
-                                                    : "";
+                                    : key.equals("AI_PROXY_BASE_URL") ? "AI_PROXY_API_KEY" : "";
                     if (previous.configuredSecrets().contains(secret)
                             && request.fields().getOrDefault(secret, "").isBlank())
                         throw Values.bad("更改服务地址时请重新输入对应密钥");
@@ -132,18 +142,11 @@ public class IntegrationSettingsService {
         }
         if (Boolean.parseBoolean(values.get(keys(group).getFirst()))) {
             var required = keys(group);
+            if (group.equals("exhibit")) {
+                validateExhibit(values);
+                required = List.of("EXHIBIT_CONCURRENCY");
+            }
             if (group.equals("model")) {
-                var route = values.get("HARNESS_PROVIDER");
-                if (!Set.of("proxy", "deepseek").contains(route)) throw Values.bad("请选择模型提供方");
-                required =
-                        required.stream()
-                                .filter(
-                                        k ->
-                                                !k.startsWith(
-                                                        route.equals("proxy")
-                                                                ? "DEEPSEEK_"
-                                                                : "AI_PROXY_"))
-                                .toList();
                 String token = env.getProperty("app.harness-token", "");
                 if (token.length() < 32 || token.equals(env.getProperty("app.worker-token")))
                     throw Values.bad("请先在部署时初始化独立的 Harness 内部令牌");
@@ -165,5 +168,14 @@ public class IntegrationSettingsService {
         IntegrationFiles.write(IntegrationFiles.directory(env), group, values);
         access.audit(user, "INTEGRATION_SETTINGS_SAVED", group);
         return get(user, group);
+    }
+
+    private static void validateExhibit(Map<String, String> values) {
+        if (!values.get("EXHIBIT_COS_PREFIX").matches("([a-zA-Z0-9_-]+/)+")
+                || !values.get("EXHIBIT_COS_REGION").matches("[a-z]{2}-[a-z0-9-]{1,35}")
+                || (!values.get("EXHIBIT_COS_BUCKET").isBlank()
+                        && !values.get("EXHIBIT_COS_BUCKET").matches("[a-z0-9-]+-[0-9]{5,20}")))
+            throw Values.bad("请核对 COS 地域、桶名及以 / 结尾的专用对象前缀");
+        if (!values.get("EXHIBIT_CONCURRENCY").matches("[1-8]")) throw Values.bad("并发范围为 1–8");
     }
 }

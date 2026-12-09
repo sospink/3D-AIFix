@@ -1,0 +1,586 @@
+import { useEffect, useRef, useState, type ChangeEvent, type MutableRefObject } from 'react';
+import { Camera, Upload, History } from 'lucide-react';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
+import { StudioSelect } from '../../components/StudioSelect';
+import { SlidingTabs } from '../../components/SlidingTabs';
+import { StudioAgentPanel } from '../../components/StudioAgentPanel';
+import './WorkshopPanel.css';
+import { randomUuid } from '../../shared/runtime/browserCrypto';
+import { ApiClientError, isServiceUnavailable } from '../../shared/api/client';
+import { ExhibitGenerationControl, generationFailureMessage, generationLabels as labels, stageLabels as statuses, terminal, type GenerationSubmission } from './ExhibitGenerationControl';
+import { apiMessage } from '../production/api';
+import { Confirm, Modal, Notice, useRefresh, useRemote } from '../production/ui';
+import { exhibitApi } from './api';
+import type { ExhibitCamera, ExhibitCatalogue, ExhibitMotion, ExhibitVersion, StageKind, ExhibitScene } from './types';
+
+const choices = [
+  { id: 'appearance', label: '外观' },
+  { id: 'motion', label: '动作' },
+  { id: 'scene', label: '场景' },
+] as const;
+const promptLabel: Record<StageKind, string> = {
+  REFERENCE: '想要怎样的外观？',
+  TEXTURE: '选中的参考图',
+  MOTION: '动作描述',
+  SCENE: '场景描述',
+};
+export function ExhibitWorkshop({
+  version: v,
+  catalogue,
+  capture,
+  cameraFrame,
+  ready,
+  canCaptureReference,
+  admin,
+  registerLeaveGuard,
+  onSave,
+  onPublish,
+  onReload,
+  onScenePreview,
+  onStepChange,
+  onClose,
+}: {
+  admin: boolean;
+  registerLeaveGuard: (fn: () => boolean) => () => void;
+  version: ExhibitVersion;
+  catalogue: ExhibitCatalogue;
+  capture: MutableRefObject<(() => Promise<File>) | null>;
+  cameraFrame: MutableRefObject<(() => ExhibitCamera) | null>;
+  ready: boolean;
+  canCaptureReference: boolean;
+  onSave: (v: ExhibitVersion) => void;
+  onPublish: (v: ExhibitCatalogue) => void;
+  onReload: () => void;
+  onScenePreview: (s: ExhibitScene | null) => void;
+  onStepChange?: (step: 'appearance' | 'motion' | 'scene') => void;
+  onClose: () => void;
+}) {
+  const [step, setStep] = useState<(typeof choices)[number]['id']>('appearance'),
+    [title, setTitle] = useState(v.title);
+  const [prompt, setPrompt] = useState<Record<StageKind, string>>({
+    REFERENCE: '',
+    TEXTURE: '',
+    MOTION: '',
+    SCENE: '',
+  });
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [confirm, setConfirm] = useState<'publish' | null>(null);
+  const [publishMotion, setPublishMotion] = useState<ExhibitMotion>(v.motion);
+  const [submission, setSubmission] = useState<GenerationSubmission>();
+  const [rejection, setRejection] = useState<{ kind: StageKind; message: string }>();
+  const [history, setHistory] = useState(false),
+    [restore, setRestore] = useState<ExhibitVersion | null>(null),
+    [previewStage, setPreviewStage] = useState('');
+  const [reconcile, setReconcile] = useState(''),
+    [providerId, setProviderId] = useState('');
+  const [cancel, setCancel] = useState<string | null>(null);
+  const dirty =
+    title.trim() !== v.title || !!previewStage || Object.values(prompt).some((value) => !!value.trim());
+  const allowExit = useRef(false);
+  useEffect(
+    () =>
+      registerLeaveGuard(
+        () => allowExit.current || !dirty,
+      ),
+    [dirty, registerLeaveGuard],
+  );
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+  const pending = useRef(false),
+    picker = useRef<HTMLInputElement>(null),
+    seen = useRef(''),
+    intent = useRef(new Map<string, string>());
+  const stages = useRemote(v.id, () => exhibitApi.stages(v.id));
+  const occupied = stages.data?.some((s) => !terminal.includes(s.status)) ?? false;
+  useRefresh(stages.reload, stages.error ? isServiceUnavailable(stages.error) : occupied || !!submission?.uncertain, stages.error ? 10000 : 2500);
+  useEffect(() => {
+    if (!submission?.uncertain) return;
+    const latest = stages.data?.find((stage) => stage.kind === submission.kind);
+    if (latest && latest.id !== submission.previousId) setSubmission(undefined);
+  }, [stages.data, submission]);
+  const fingerprint = (stages.data ?? [])
+    .filter((s) => s.status === 'SUCCEEDED')
+    .map((s) => s.id)
+    .join(',');
+  useEffect(() => {
+    if (fingerprint && fingerprint !== seen.current) onReload();
+    seen.current = fingerprint;
+  }, [fingerprint]);
+  useEffect(() => {
+    setTitle(v.title);
+  }, [v.title]);
+  function run(action: () => Promise<void>) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    void action()
+      .catch((e) => setError(apiMessage(e)))
+      .finally(() => {
+        pending.current = false;
+        setBusy(false);
+      });
+  }
+  async function save(input: Partial<Pick<ExhibitVersion, 'motion' | 'scene' | 'title'>>) {
+    const next = await exhibitApi.save(v, {
+      motion: v.motion,
+      scene: v.scene,
+      title: title.trim() || v.title,
+      ...input,
+    });
+    onSave(next);
+    if ('scene' in input) {
+      onScenePreview(next.scene);
+      setPreviewStage('');
+    }
+  }
+  async function upload(kind: 'REFERENCE' | 'COVER', file: File) {
+    onSave(await exhibitApi.upload(v, kind, file));
+  }
+  async function generation(kind: StageKind) {
+    const text = prompt[kind].trim();
+    const input = JSON.stringify([v.id, v.revision, kind, text, v.referenceUrl]);
+    const identity = bytesToHex(sha256(new TextEncoder().encode(input)));
+    const slot = `exhibit-request:${v.id}:${kind}`;
+    let key = intent.current.get(identity);
+    if (!key) {
+      key = randomUuid();
+      try {
+        const prior = sessionStorage.getItem(slot)?.split('.');
+        if (prior?.[0] === identity && prior[1]) key = prior[1];
+        sessionStorage.setItem(slot, `${identity}.${key}`);
+      } catch {
+        // Browsers with session storage disabled can still retry in this tab.
+      }
+      intent.current.set(identity, key);
+    }
+    const referenceId = v.referenceUrl?.match(/\/files\/([^/]+)\/content/)?.[1];
+    const attempt: GenerationSubmission = {
+      kind, started: submission?.started ?? Date.now(),
+      previousId: stages.data?.find((stage) => stage.kind === kind)?.id, uncertain: false,
+    };
+    setSubmission(attempt);
+    setRejection(undefined);
+    try {
+      const receipt = await exhibitApi.generate(v, kind, text, key, referenceId);
+      stages.setData((list) => [receipt, ...(list ?? []).filter((s) => s.id !== receipt.id)]);
+      setSubmission(undefined);
+    } catch (e) {
+      if (isServiceUnavailable(e) && !(e instanceof ApiClientError && e.code === 'REQUEST_NOT_SENT')) {
+        setSubmission({ ...attempt, uncertain: true });
+      } else {
+        setSubmission(undefined);
+        setRejection({ kind, message: apiMessage(e) });
+      }
+      return;
+    } finally {
+      stages.reload();
+    }
+    intent.current.delete(identity);
+    try {
+      sessionStorage.removeItem(slot);
+    } catch {
+      // The server has acknowledged this intent.
+    }
+    setPrompt((prev) => ({ ...prev, [kind]: '' }));
+  }
+  const fileChanged = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
+    if (file) run(() => upload('REFERENCE', file));
+  };
+  function promptField(kind: StageKind) {
+    return (
+      <label className="live-field">
+        {promptLabel[kind]}
+        <textarea
+          className="studio-prompt-input"
+          maxLength={1000}
+          rows={3}
+          disabled={busy || !!submission?.uncertain}
+          value={prompt[kind]}
+          onChange={(e) => setPrompt({ ...prompt, [kind]: e.target.value })}
+          placeholder={
+            kind === 'SCENE'
+              ? '例如：让雕像走在雨后的石板庭院里'
+              : kind === 'MOTION'
+                ? '例如：向前走几步'
+                : '例如：深褐色青铜，甲片边缘磨亮'
+          }
+        />
+      </label>
+    );
+  }
+  const locked = busy || occupied || !stages.data || !!stages.error || !!submission?.uncertain;
+  function generateButton(kind: StageKind) {
+    const stage = stages.data?.find((item) => item.kind === kind);
+    const retrying = submission?.kind === kind && submission.uncertain;
+    return (
+      <ExhibitGenerationControl kind={kind} stage={stage} submission={submission?.kind === kind ? submission : undefined}
+        rejection={rejection?.kind === kind ? rejection.message : undefined}
+        disabled={
+          (retrying ? busy || occupied || !stages.data || !!stages.error : locked) ||
+          (kind !== 'TEXTURE' && !prompt[kind].trim()) ||
+          (['TEXTURE', 'REFERENCE'].includes(kind) && !v.referenceUrl)
+        }
+        onGenerate={() => run(() => generation(kind))}
+        onResume={stage?.resumable && stage.revision === v.revision && !locked ? () => run(async () => {
+          const receipt = await exhibitApi.resume(v, stage.id);
+          stages.setData((list) => [receipt, ...(list ?? []).filter((s) => s.id !== receipt.id)]);
+          stages.reload();
+        }) : undefined}
+      />
+    );
+  }
+  const layouts = (stages.data ?? []).filter(
+    (s) => s.status === 'SUCCEEDED' && s.kind === 'SCENE' && s.scene,
+  );
+  const panelBody = useRef<HTMLDivElement>(null);
+  const activeStage = stages.data?.find((stage) => !terminal.includes(stage.status));
+  const status = submission ? statuses[submission.uncertain ? 'UNCONFIRMED' : 'REQUESTING'] : activeStage ? statuses[activeStage.status] ?? activeStage.status
+    : busy ? '正在保存' : dirty ? '待保存' : '草稿';
+  return (
+    <StudioAgentPanel
+      className="exhibit-workshop workshop-panel"
+      label="展示版本制作台"
+      title="制作展示版本"
+      status={status}
+      closeLabel="结束编辑，查看作品"
+      onClose={onClose}
+      tabs={<SlidingTabs
+        ariaLabel="展示制作步骤"
+        size="sm"
+        value={step}
+        items={[...choices]}
+        onChange={(next) => {
+          setStep(next);
+          panelBody.current?.scrollTo({ top: 0 });
+          onStepChange?.(next);
+        }}
+      />}
+    >
+      <div className="exhibit-workshop__body" ref={panelBody}>
+        <div className="workshop-source"><span>采用版本</span><code>{v.sourceVersionId.slice(0, 8)}</code></div>
+        <label className="live-field">
+          展示名称
+          <input value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        {title.trim() !== v.title && (
+          <button
+            className="live-text-button"
+            disabled={locked || !title.trim()}
+            onClick={() => run(() => save({ title: title.trim() }))}
+          >
+            保存名称
+          </button>
+        )}
+        {step === 'appearance' && (
+          <section>
+            <h3>外观参考</h3>
+            {v.referenceUrl && (
+              <img className="exhibit-reference" src={v.referenceUrl} alt="已选中的外观参考图" />
+            )}
+            <div className="exhibit-buttons">
+              <button
+                className="live-btn secondary"
+                disabled={locked}
+                onClick={() => picker.current?.click()}
+              >
+                <Upload size={14} />
+                上传参考图
+              </button>
+              <button
+                className="live-btn secondary"
+                disabled={locked || !canCaptureReference}
+                onClick={() =>
+                  run(async () => {
+                    if (capture.current) await upload('REFERENCE', await capture.current());
+                  })
+                }
+              >
+                <Camera size={14} />
+                从模型取景
+              </button>
+            </div>
+            <input type="file" hidden ref={picker} accept="image/jpeg,image/png" onChange={fileChanged} />
+            {promptField('REFERENCE')}
+            {generateButton('REFERENCE')}
+            <h3>全身材质</h3>
+            <p>采用当前外观参考生成 2K PBR 贴图。</p>
+            {generateButton('TEXTURE')}
+          </section>
+        )}
+        {step === 'motion' && (
+          <section>
+            <h3>播放方式</h3>
+            <StudioSelect
+              aria-label="播放方式"
+              disabled={locked}
+              value={v.motion}
+              options={[
+                { value: 'STATIC', label: '静态陈列' },
+                { value: 'TURNTABLE', label: '转台' },
+                { value: 'ANIMATION', label: '模型动作', disabled: !v.animated },
+              ]}
+              onValueChange={(m) => run(() => save({ motion: m as ExhibitMotion }))}
+            />
+            {!v.animated && <p>当前模型可静态陈列或使用转台。角色动作生成时会检查可用的骨骼绑定。</p>}
+            {promptField('MOTION')}
+            {generateButton('MOTION')}
+          </section>
+        )}
+        {step === 'scene' && (
+          <section>
+            <h3>展厅布景</h3>
+            <p>当前使用：{v.scene?.title ?? '日光展厅'}</p>
+            {promptField('SCENE')}
+            {generateButton('SCENE')}
+            <div className="exhibit-layouts">
+              <button
+                disabled={locked}
+                onClick={() => {
+                  onScenePreview(null);
+                  setPreviewStage('daylight');
+                }}
+              >
+                预览日光展厅
+              </button>
+              {layouts.map((s) => (
+                <button
+                  key={s.id}
+                  disabled={locked}
+                  onClick={() => {
+                    onScenePreview(s.scene!);
+                    setPreviewStage(s.id);
+                  }}
+                >
+                  预览 · {s.scene!.title}
+                </button>
+              ))}
+            </div>
+            {previewStage && (
+              <button
+                className="live-btn secondary"
+                disabled={locked}
+                onClick={() =>
+                  run(() => save({ scene: layouts.find((s) => s.id === previewStage)?.scene ?? null }))
+                }
+              >
+                使用预览中的场景
+              </button>
+            )}
+          </section>
+        )}
+        {!!stages.error && (
+          <Notice>
+            任务状态更新中断。{apiMessage(stages.error)} <button onClick={stages.reload}>立即刷新状态</button>
+          </Notice>
+        )}
+        {!!stages.data?.length && (
+          <section className="exhibit-activities">
+            <h3>制作记录</h3>
+            {stages.data.slice(0, 8).map((s) => (
+              <div key={s.id}>
+                <strong>
+                  {labels[s.kind]} · {statuses[s.status] ?? s.status}
+                </strong>
+                <small>
+                  {new Date(s.updatedAt).toLocaleString('zh-CN')}
+                  {s.errorCode ? ' · ' + generationFailureMessage(s.errorCode) : ''}
+                </small>
+                {s.status === 'UNKNOWN' && <p>请先核对服务商记录，避免重复提交。</p>}
+                {s.errorCode?.startsWith('MOTION_EXHIBIT_') && (
+                  <p>{s.errorCode.endsWith('BLENDER_UNAVAILABLE')
+                    ? '计算节点未安装动作处理工具，请联系管理员。'
+                    : s.errorCode.endsWith('RIG_UNSUPPORTED')
+                      ? '此修复模型尚无适配骨架，可改选转台或静态陈列。'
+                      : '当前外观的网格与骨架不匹配，可切回原材质或使用转台。'}</p>
+                )}
+                {!terminal.includes(s.status) && (
+                  <button disabled={busy} onClick={() => setCancel(s.id)}>
+                    取消任务
+                  </button>
+                )}
+                {s.resumable && s.revision === v.revision && stages.data?.find((item) => item.kind === s.kind)?.id !== s.id && (
+                  <button
+                    disabled={locked}
+                    onClick={() =>
+                      run(async () => {
+                        await exhibitApi.resume(v, s.id);
+                        stages.reload();
+                      })
+                    }
+                  >
+                    从已有回执恢复
+                  </button>
+                )}
+                {admin && s.status === 'UNKNOWN' && ['MOTION', 'TEXTURE'].includes(s.kind) && (
+                  <button
+                    onClick={() => {
+                      setReconcile(s.id);
+                      setProviderId('');
+                    }}
+                  >
+                    核对并关联云任务
+                  </button>
+                )}
+              </div>
+            ))}
+          </section>
+        )}
+        {error && (
+          <Notice>
+            {error}{' '}
+            <button
+              onClick={() => {
+                onReload();
+                stages.reload();
+              }}
+            >
+              重新读取
+            </button>
+          </Notice>
+        )}
+        <button className="live-text-button" aria-expanded={history} onClick={() => setHistory(!history)}>
+          <History size={14} /> 发布历史
+        </button>
+        {history && (
+          <ul className="exhibit-history">
+            {catalogue.versions.map((item) => (
+              <li key={item.id}>
+                {item.title}
+                <small>
+                  {item.id === catalogue.currentId
+                    ? '当前展示'
+                    : new Date(item.createdAt).toLocaleDateString()}
+                </small>
+                {item.id !== catalogue.currentId && (
+                  <button disabled={busy} onClick={() => setRestore(item)}>
+                    恢复
+                  </button>
+                )}
+              </li>
+            ))}
+            {!catalogue.versions.length && <li>暂无发布记录</li>}
+          </ul>
+        )}
+      </div>
+      <footer>
+        <button
+          className="live-btn secondary"
+          disabled={locked || !ready}
+          onClick={() =>
+            run(async () => {
+              if (capture.current) await upload('COVER', await capture.current());
+            })
+          }
+        >
+          保存当前封面
+        </button>
+        <button
+          className="live-btn primary"
+          disabled={locked || !ready || !!previewStage || title.trim() !== v.title}
+          onClick={() => { setPublishMotion(v.motion); setConfirm('publish'); }}
+        >
+          发布到展厅
+        </button>
+      </footer>
+      {confirm && (
+        <Confirm
+          title="发布展示版本"
+          description={`将「${v.title}」发布到展厅，访客会看到当前镜头和所选播放效果。`}
+          action="发布并查看效果"
+          onClose={() => setConfirm(null)}
+          onConfirm={async () => {
+            const camera = cameraFrame.current?.();
+            if (!camera) throw Error('请等待展厅镜头加载完成。');
+            let target = v;
+            if (publishMotion !== v.motion) {
+              target = await exhibitApi.save(v, { title: v.title, scene: v.scene, motion: publishMotion });
+              onSave(target);
+            }
+            const result = await exhibitApi.publish(target, catalogue.headRevision, camera);
+            allowExit.current = true;
+            onPublish(result);
+            setConfirm(null);
+          }}
+        >
+          <label className="live-field">发布后的播放方式
+            <StudioSelect aria-label="发布后的播放方式" value={publishMotion}
+              onValueChange={value => setPublishMotion(value as ExhibitMotion)}
+              options={[
+                { value: 'STATIC', label: '静态陈列' },
+                { value: 'TURNTABLE', label: '转台旋转' },
+                { value: 'ANIMATION', label: '播放模型动作', disabled: !v.animated },
+              ]} />
+          </label>
+          {publishMotion === 'STATIC' && <p className="live-muted">作品会静止展示。{v.animated ? '当前模型已有动作，可选「播放模型动作」。' : '可选「转台旋转」环绕展示。'}</p>}
+        </Confirm>
+      )}
+      {cancel && (
+        <Confirm
+          title="取消生成任务"
+          description="将停止平台后续处理。云端已经接单的任务仍可能计费。"
+          action="确认取消任务"
+          onClose={() => setCancel(null)}
+          onConfirm={async () => {
+            await exhibitApi.cancel(v, cancel);
+            stages.reload();
+            onReload();
+            setCancel(null);
+          }}
+        />
+      )}
+      {reconcile && (
+        <Modal title="关联已核对的云任务" onClose={() => setReconcile('')}>
+          <label className="live-field">
+            供应商任务号
+            <input
+              inputMode="numeric"
+              value={providerId}
+              onChange={(e) => setProviderId(e.target.value)}
+              maxLength={32}
+            />
+          </label>
+          <button
+            className="live-btn primary"
+            disabled={busy || !/^\d{8,32}$/.test(providerId)}
+            onClick={() =>
+              run(async () => {
+                await exhibitApi.reconcile(v, reconcile, providerId);
+                setReconcile('');
+                stages.reload();
+              })
+            }
+          >
+            保存任务号并续查
+          </button>
+          {error && <Notice>{error}</Notice>}
+        </Modal>
+      )}
+      {restore && (
+        <Confirm
+          title="恢复展示版本"
+          description={`恢复「${restore.title}」供访客查看。`}
+          action="确认恢复"
+          onClose={() => setRestore(null)}
+          onConfirm={async () => {
+            const result = await exhibitApi.restore(restore, catalogue.headRevision);
+            allowExit.current = true;
+            onPublish(result);
+            setRestore(null);
+          }}
+        />
+      )}
+    </StudioAgentPanel>
+  );
+}

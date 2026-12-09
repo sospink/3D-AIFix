@@ -1,4 +1,4 @@
-import { Download } from "lucide-react";
+import { Download, Pencil } from "lucide-react";
 import { RepairParameterEvidence } from '../studio/RepairParameterEvidence';
 import { archiveParameterEvidence } from '../studio/parameterEvidence';
 
@@ -19,9 +19,10 @@ import { useDownloadAccess } from '../projects/DownloadPolicyProvider';
 import { Notice } from '../production/ui';
 import { evidencePresentation } from '../../domain/archiveEvidence';
 import { ArchiveEvidencePanel, EvidenceStatusChip } from './ArchiveEvidencePanel';
+import { exhibitApi } from '../exhibits/api';
 
 /** The original archive cards render saved records; no second archive layout. */
-export function LiveArchivesPage({ project, onAsset, onShowcase }: { project: Project; onAsset: (id: string) => void; onShowcase: (id: string) => void }) {
+export function LiveArchivesPage({ project, onAsset, onShowcase, onMake }: { onMake?: (id:string)=>void; project: Project; onAsset: (id: string) => void; onShowcase: (id: string) => void }) {
   const access = useDownloadAccess();
   const canReadArchive = access.allowed('ARCHIVE');
   const [query, setQuery] = useState(''), [search, setSearch] = useState(''), [page, setPage] = useState(1), [selected, setSelected] = useState('');
@@ -42,12 +43,15 @@ export function LiveArchivesPage({ project, onAsset, onShowcase }: { project: Pr
       connection={{
         archiveTotal: archives.data?.total ?? 0,
         feedback: archives.error ? <ErrorState error={archives.error} retry={archives.reload} /> : !archives.data ? <Pending /> : undefined,
-        toolbar: <div className="archive-tools"><label className="archive-search"><AppIcon name="search" size={16}/><input type="search" maxLength={200} placeholder="搜索资产或归档编号" aria-label="搜索归档" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+        toolbar: <div className="archive-tools"><label className="archive-search kin-search-surface"><AppIcon name="search" size={16}/><input type="search" maxLength={200} placeholder="搜索资产或归档编号" aria-label="搜索归档" value={query} onChange={e=>setQuery(e.target.value)}/></label>
           <StudioSelect value={status} aria-label="存证状态" placeholder="全部存证状态" onValueChange={v=>{setStatus(v);setPage(1)}} options={[{value:'',label:'全部存证状态'}, ...['CONFIRMED','PENDING','PROCESSING','FAILED','NOT_REQUESTED'].map(value=>({value,label:evidencePresentation(value).label}))]}/></div>,
         renderArchiveCover: row => { const id = archives.data?.items.find(a=>a.id===row.id)?.previewFileId; return <ModelThumbnail name={row.assetTitle} allowed={access.projectId===project.id && access.allowed('CANDIDATE')} file={id ? {id,contentUrl:'/api/v1/files/'+encodeURIComponent(id)+'/content'} : null}/>; },
         renderArchiveStatus: record => <EvidenceStatusChip status={archives.data?.items.find(item => item.id === record.id)?.evidenceStatus} />,
         onOpenArchive: canReadArchive ? onShowcase : undefined,
-        renderArchiveActions: record => <ArchiveRowActions id={record.id} title={record.assetTitle} allowed={canReadArchive} reason={access.reason('ARCHIVE')} open={()=>setSelected(record.id)} files={()=>onAsset(record.assetId)} download={()=>setExportId(record.id)}/>,
+        renderArchiveActions: record => <ArchiveRowActions id={record.id} title={record.assetTitle} allowed={canReadArchive} reason={access.reason('ARCHIVE')} open={()=>setSelected(record.id)} files={()=>onAsset(record.assetId)} download={()=>setExportId(record.id)}
+          creationAction={onMake && canReadArchive && access.projectId === project.id && access.allowed('CANDIDATE') && (
+            <ArchiveCreationAction key={`${access.cacheKey}|${record.id}`} id={record.id} onMake={onMake} />
+          )} />,
         footer: archives.data ? <Pagination page={page} size={8} total={archives.data.total} change={setPage} /> : undefined,
       }} />
     {selected && <ArchiveDetail id={selected} onClose={() => setSelected('')} onAsset={onAsset} onChanged={archives.reload} onExport={() => { setExportId(selected); setSelected(''); }} />}
@@ -55,7 +59,15 @@ export function LiveArchivesPage({ project, onAsset, onShowcase }: { project: Pr
   </>;
 }
 
-function ArchiveDetail({ id, onClose, onAsset, onExport, onChanged }: { id: string; onClose: () => void; onAsset: (id: string) => void; onExport: () => void; onChanged: () => void }) {
+function ArchiveCreationAction({ id, onMake }: { id: string; onMake: (id: string) => void }) {
+  const catalogue = useRemote(id, () => exhibitApi.catalogue(id));
+  if (!catalogue.data) return null;
+  return <button type="button" className="archive-detail-link archive-create-link" onClick={() => onMake(id)}>
+    <Pencil size={13} aria-hidden="true" />{catalogue.data.draft ? '继续创作' : '开始创作'}
+  </button>;
+}
+
+export function ArchiveDetail({ id, onClose, onAsset, onExport, onChanged }: { id: string; onClose: () => void; onAsset: (id: string) => void; onExport: () => void; onChanged: () => void }) {
   const access = useDownloadAccess();
   const canReadArchive = access.allowed('ARCHIVE');
   const archive = useRemote(`${id}|${access.cacheKey}|${canReadArchive}`, () => canReadArchive ? liveApi.archive(id) : Promise.resolve(null));

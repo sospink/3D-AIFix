@@ -80,6 +80,8 @@ def main():
         return
     root = Path(__file__).resolve().parents[3]
     load_dotenv(root / ".env.local", override=False)
+    from aifix_harness.managed_settings import load_model_settings
+    load_model_settings()
     if os.environ.get("HARNESS_PROVIDER") != "proxy" or any(
             not os.environ.get(name) for name in (
                 "AI_PROXY_API_KEY", "AI_PROXY_BASE_URL", "AI_PROXY_MODEL")):

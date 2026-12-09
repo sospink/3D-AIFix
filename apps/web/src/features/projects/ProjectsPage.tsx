@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { displayName } from '../../domain/displayName';
-import { ArrowUpRight, FolderOpen, Plus, Search } from 'lucide-react';
+import { ArrowUpRight, FolderOpen, Plus } from 'lucide-react';
 import { liveApi } from '../production/api';
 import type { Project, Session } from '../production/types';
 import { Confirm, Empty, ErrorState, FormSubmit, label, Modal, Notice, Pending, useRemote, useSubmit } from '../production/ui';
 import { WorkspacePages } from '../workspace/WorkspacePages';
+import { ToolbarSearch } from '../../components/ToolbarSearch';
 import { SlidingTabs } from '../../components/SlidingTabs';
 import { ProjectActions, ProjectCover, ProjectNumbers } from './ProjectListParts';
 import './ProjectGallery.css';
@@ -19,7 +20,7 @@ export function ProjectsPage({ projects, session, onSelect, reload, notify }: { 
     projects: visible.map(project => ({ id: project.id, name: displayName(project.name), description: displayName(project.description), lead: project.ownerUsername, updatedAt: project.createdAt ? new Date(project.createdAt).toLocaleDateString('zh-CN') : '—' })),
     headerActions: <button className="h-[40px] px-lg rounded-[6px] btn-primary-craft font-label text-[13px] inline-flex items-center gap-xs" onClick={() => setEdit('new')}><Plus size={16} />新建项目</button>,
     projectTotal: projects.length,
-    toolbar: <div className="project-toolbar"><label className="project-search"><Search size={17}/><input placeholder="搜索项目" aria-label="搜索项目名称或说明" value={search} onChange={e=>setSearch(e.target.value)}/></label><SlidingTabs value={status} onChange={setStatus} ariaLabel="项目状态" fullWidth={false} showAmberDot={false} items={[{id:'ALL',label:'全部'},{id:'ACTIVE',label:'进行中'},{id:'ARCHIVED',label:'已归档'}]}/>{(search||status!=='ALL')&&<small>{visible.length} 个匹配</small>}</div>,
+    toolbar: <div className="project-toolbar kin-filter-toolbar"><ToolbarSearch className="project-search" placeholder="搜索项目" aria-label="搜索项目名称或说明" value={search} onChange={e=>setSearch(e.target.value)}/><SlidingTabs value={status} onChange={setStatus} ariaLabel="项目状态" fullWidth={false} showAmberDot={false} items={[{id:'ALL',label:'全部'},{id:'ACTIVE',label:'进行中'},{id:'ARCHIVED',label:'已归档'}]}/>{(search||status!=='ALL')&&<small>{visible.length} 个匹配</small>}</div>,
     projectCover: row => <ProjectCover project={projects.find(p=>p.id===row.id)!} session={session}/>,
     projectDetails: row => setDetails(projects.find(p=>p.id===row.id)??null),
     projectStatus: row => projects.find(p=>p.id===row.id)?.status==='ARCHIVED'?<span className="archived">已归档 · 只读</span>:<span>进行中</span>,

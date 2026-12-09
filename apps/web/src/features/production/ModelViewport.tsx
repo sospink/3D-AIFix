@@ -6,7 +6,8 @@ import { bindServerModel, parseModelFile, releaseServerModel } from '../../three
 import type { CameraPose } from '../../three/viewportMath';
 import type { BoundaryLoop, ModelFile } from './types';
 import { apiMessage, contentUrl } from './api';
-import { Notice, Pending } from './ui';
+import { Notice } from './ui';
+import { CanvasLoading } from '../../components/CanvasLoading';
 import type { DownloadCategory } from '../../domain/downloadPolicy';
 import { useDownloadAccess } from '../projects/DownloadPolicyProvider';
 
@@ -105,8 +106,9 @@ export function ModelViewport({ file, patch, category, patchCategory, viewportId
   // A focus update can change both the measured rings and camera during the same frame.
   useEffect(() => () => { if (assetKey) releaseServerModel(assetKey, []); }, [assetKey]);
   if (!file) return <div className="live-viewport"><div className="live-pending">{emptyLabel ?? '选择模型版本后在这里查看真实几何。'}</div></div>;
+  if (!access.ready && !access.error) return <div className="live-viewport"><CanvasLoading label="正在准备画布" /></div>;
   if (!allowed) return <div className="live-viewport"><div className="live-error-state"><Notice tone="info">{access.reason(blockedCategory ?? category)}</Notice>{!!access.error && <button type="button" className="live-btn secondary" onClick={() => void access.reload()}>重新核对文件权限</button>}</div></div>;
   if (error) return <div className="live-viewport"><div className="live-error-state"><Notice>{error}</Notice><button className="live-btn secondary" onClick={() => setRetry(n => n + 1)}>重新加载模型</button></div></div>;
-  if (!assetKey || loadedScope !== modelScope) return <div className="live-viewport"><Pending label="正在读取和准备三维模型" /></div>;
+  if (!assetKey || loadedScope !== modelScope) return <div className="live-viewport"><CanvasLoading label="正在准备模型" /></div>;
   return <div className="live-viewport"><SpatialViewport3D assetId={assetKey} showPatch={showPatch} showBoundary={!!boundary || !!regions?.length} patchOpacity={patchOpacity} patchOnly={patchOnly} wireframe={wireframe} measureMode={measureMode} boundingBoxMeasurement anchorPoint={anchorPoint} selectedRegion={boundary ? 'R-01' : null} interactionMode={interactionMode} resetSignal={resetSignal} externalCameraPose={camera} homeCameraPose={homeCamera} presentation={presentation} cameraSyncSourceId={cameraSource} viewportId={viewportId} onCameraPoseChange={onCamera} onSelectRegion={onSelectRegion} onPickBoundary={onPickBoundary} onPickObservedPoint={onPickObservedPoint} onQuaternionChange={onQuaternion} onAnchorProject={onAnchorProject} onPreviewImage={onPreviewImage} /></div>;
 }

@@ -111,6 +111,11 @@ def test_native_rpc_enforces_membership_and_persists_real_session(tmp_path, monk
             try:
                 shared = await pool.get(operator, "shared")
                 assert shared is await pool.get(reader, "shared")
+                catalog = await api.call(shared, reader, "session/modelCatalog", {})
+                assert catalog["ok"]
+                routes = json.dumps(catalog["value"])
+                assert "reform-proxy" in routes and "fixture" in routes
+                assert "deepseek-official" not in routes
                 denied = await api.call(shared, reader, "session/create", {"request": {}})
                 assert not denied["ok"]
                 added = await api.call(shared, operator, "session/create", {"request": {}})

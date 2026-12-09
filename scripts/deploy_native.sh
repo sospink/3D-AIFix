@@ -3,7 +3,7 @@
 set -euo pipefail
 project_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$project_root"
-host=${REFORM_DEPLOY_HOST:-ubuntu@106.75.139.179}
+host=${REFORM_DEPLOY_HOST:-ubuntu@139.199.68.121}
 base=/opt/reform-aifix
 ssh_options=(-o ConnectTimeout=15)
 if [[ -n "${REFORM_SSH_CONTROL_PATH:-}" ]]; then
@@ -89,4 +89,4 @@ if [[ "${REFORM_STAGE_ONLY:-0}" == 1 ]]; then
 fi
 ssh "${ssh_options[@]}" "$host" \
   "sudo bash '$release/source/deploy/native/activate.sh' '$release'"
-printf 'Deployment finished: http://106.75.139.179:3000/ (%s)\n' "$release_id"
+printf 'Deployment finished: http://139.199.68.121/ (%s)\n' "$release_id"

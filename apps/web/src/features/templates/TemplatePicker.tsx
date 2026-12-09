@@ -18,7 +18,7 @@ export function TemplatePicker({ project, session, currentGoal, onClose, onApply
   let preview = '';
   try { if (selected.data) preview = applyTemplateGoal(currentGoal, selected.data, mode); } catch { /* Submission gives the actionable validation. */ }
   return <Modal title="应用方案模板" wide onClose={onClose}><p className="live-muted">只把模板目标和文字约束作为起点，不套用选区、空间保护、参考图片、人工批准或具体对称平面。</p>
-    <label className="live-field">搜索启用模板<input aria-label="搜索可应用模板" value={search} onChange={event => { setSearch(event.target.value); setId(''); }} placeholder="模板名称或适用说明" /></label>
+    <label className="live-field">搜索启用模板<input className="kin-search-surface" aria-label="搜索可应用模板" value={search} onChange={event => { setSearch(event.target.value); setId(''); }} placeholder="模板名称或适用说明" /></label>
     {list.error ? <ErrorState error={list.error} retry={list.reload} /> : list.loading && !list.data ? <Pending /> : <>
       <label className="live-field">项目模板<StudioSelect aria-label="选择方案模板" value={id} onValueChange={value => { setId(value); setError(''); }} placeholder={list.data?.items.length ? '选择启用模板' : '暂无符合条件的启用模板'} options={(list.data?.items ?? []).map(item => ({ value: item.id, label: `${item.name} · r${item.revision}`, disabled: !item.enabled || item.deleted }))} /></label>
       <Pagination page={page} size={8} total={list.data?.total ?? 0} change={value => { setPage(value); setId(''); }} />

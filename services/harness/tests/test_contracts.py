@@ -26,12 +26,11 @@ def test_draft_rejects_unapproved_execution_and_wrong_versions():
 
 
 def test_child_never_inherits_business_credentials(monkeypatch):
-    monkeypatch.setenv("HARNESS_PROVIDER", "deepseek")
     for name in ("DB_PASSWORD", "S3_SECRET_KEY", "WORKER_TOKEN", "HARNESS_TOKEN", "UIX_MCP_TOKEN"):
         monkeypatch.setenv(name, "private-test-value")
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "local-test-key")
+    monkeypatch.setenv("AI_PROXY_API_KEY", "local-test-key")
     env = child_environment("/tmp/test-home")
-    assert env["DEEPSEEK_API_KEY"] == "local-test-key"
+    assert env["AI_PROXY_API_KEY"] == "local-test-key"
     assert env["HOME"] == "/tmp/test-home"
     assert not any(name in env for name in (
         "DB_PASSWORD", "S3_SECRET_KEY", "WORKER_TOKEN", "HARNESS_TOKEN", "UIX_MCP_TOKEN"))

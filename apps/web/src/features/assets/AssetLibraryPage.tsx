@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { AppIcon, IconName } from '../../components/AppIcon';
 import { AssetStage } from './AssetStage';
 import { AssetShowcaseCard } from '../../components/AssetShowcaseCard';
+import { ToolbarSearch } from '../../components/ToolbarSearch';
 import { SlidingTabs } from '../../components/SlidingTabs';
 import { StudioSelect } from '../../components/StudioSelect';
 import { StudioAssetArtwork } from '../../components/StudioAssetArtwork';
@@ -120,29 +121,17 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
 
         {/* Clean Restrained Filter Row */}
         <div className="flex flex-wrap items-center justify-between gap-md">
-          <div className="flex flex-wrap items-center gap-sm">
-            {/* Search Input */}
-            <div className="relative">
-              <AppIcon
-                name="search"
-                size={15}
-                className="text-[#929CA5] absolute left-[11px] top-1/2 -translate-y-1/2 pointer-events-none"
-              />
-              <input
-                type="search"
-                aria-label="搜索模型资产"
-                value={searchQuery}
-                onChange={(e) => onUpdateFilters({ searchQuery: e.target.value })}
-                placeholder={connection ? '搜索资产名称或编号…' : '搜索名称、编号或方法...'}
-                className="h-[36px] w-[228px] pl-[34px] pr-sm bg-[#1A1D20] text-[#F0EEE9] placeholder:text-[#929CA5] border border-[#33393E] focus:border-[#EDB263] rounded-[6px] font-body text-[13px] focus:outline-none transition-colors"
-              />
-            </div>
+          <div className="kin-filter-toolbar flex flex-wrap items-center gap-sm">
+            <ToolbarSearch className="asset-toolbar-search"
+              aria-label="搜索模型资产" value={searchQuery}
+              onChange={e => onUpdateFilters({ searchQuery: e.target.value })}
+              placeholder={connection ? '搜索资产名称或编号…' : '搜索名称、编号或方法...'} />
 
             {/* Source Quick Filter Pills */}
             {connection && <div><StudioSelect aria-label="筛选资产来源" value={sourceFilter}
               onValueChange={value => onUpdateFilters({ sourceFilter: value })}
               options={['全部来源', '真实扫描', '本地导入'].map(value => ({ value, label: value }))}
-              className="h-[36px] px-md bg-[#1A1D20] border border-[#33393E] rounded-[6px] text-[12.5px] text-[#F0EEE9]" /></div>}
+              className="px-md" /></div>}
 
             <div className="relative">
               <StudioSelect
@@ -150,7 +139,7 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
                 value={projectFilter}
                 onValueChange={value => onUpdateFilters({ projectFilter: value })}
                 options={projects.map(project => ({ value: project, label: project }))}
-                className="appearance-none h-[36px] pl-md pr-xl bg-[#1A1D20] text-[#F0EEE9] border border-[#33393E] focus:border-[#EDB263] rounded-[6px] font-label text-[12.5px] focus:outline-none cursor-pointer"
+                className="px-md"
               />
             </div>
 
@@ -160,7 +149,7 @@ export const AssetLibraryPage: React.FC<AssetLibraryPageProps> = ({
                 value={statusFilter}
                 onValueChange={value => onUpdateFilters({ statusFilter: value })}
                 options={['全部状态', '方案待确认', '待评审', '边界待确认', '处理中', '已归档', '已驳回'].map(value => ({ value, label: value }))}
-                className="appearance-none h-[36px] pl-md pr-xl bg-[#1A1D20] text-[#F0EEE9] border border-[#33393E] focus:border-[#EDB263] rounded-[6px] font-label text-[12.5px] focus:outline-none cursor-pointer"
+                className="px-md"
               />
             </div>
 

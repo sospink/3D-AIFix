@@ -74,7 +74,7 @@ function AdminOverviewPage({ data, loading, error, refresh, days, setDays, panel
             <button className="pc-secondary" type="button" onClick={() => openPanel('models')}>管理模型<ChevronRight size={14} /></button>
           </div>
           <dl className="pc-config-rows">
-            <dt>接入方式</dt><dd>{data.model.provider === 'proxy' ? 'OpenAI兼容代理' : 'DeepSeek'}</dd>
+            <dt>接入方式</dt><dd>OpenAI 兼容接口</dd>
             <dt>执行框架</dt><dd>DeepSeek Harness</dd>
             <dt>API Key</dt><dd><StatusDot ready={data.model.keyConfigured} />{data.model.keyConfigured ? '已配置' : '未配置'}</dd>
             <dt>图像理解</dt><dd><StatusDot ready={data.model.visionEnabled} />{data.model.visionEnabled ? '已启用' : '未启用'}</dd>
@@ -126,19 +126,9 @@ function AdminDetails({ panel, data, refresh, onClose, onUsers }: {
   const [tableMode, setTableMode] = useState<ResourceTab>('compute');
   return <Modal title={names[panel]} onClose={onClose} wide>
     <div className="pc-detail">
-      {panel === 'audit' ? <AuditPage initialSearch="USER_" /> : !data ? <Pending label="正在读取平台配置" /> : <>
-        {panel === 'models' && <>
-          <div className="pc-detail-intro"><ShieldCheck size={21} /><span>这里只展示配置摘要，API Key 与服务令牌始终保留在服务端。</span></div>
-          <dl className="pc-detail-grid">
-            <dt>默认规划模型</dt><dd>{data.model.name || '未配置'}</dd>
-            <dt>接入方式</dt><dd>{data.model.provider === 'proxy' ? 'OpenAI兼容代理' : 'DeepSeek'}</dd>
-            <dt>执行框架</dt><dd>DeepSeek Harness</dd>
-            <dt>API Key</dt><dd>{data.model.keyConfigured ? '已配置 · 仅服务端保存' : '未配置'}</dd>
-            <dt>规划服务</dt><dd>{data.status.harness === 'UP' ? '执行端已连接' : '执行端未连接'}</dd>
-            <dt>图像理解</dt><dd>{data.model.visionEnabled ? '已启用，调用仍需人员同意' : '未启用'}</dd>
-          </dl>
-          <IntegrationEditor initial="model" />
-        </>}
+      {panel === 'audit' ? <AuditPage initialSearch="USER_" />
+        : panel === 'models' ? <IntegrationEditor initial="model" />
+        : !data ? <Pending label="正在读取平台配置" /> : <>
         {panel === 'system' && <>
           <IntegrationEditor />
 

@@ -23,26 +23,22 @@
 
 ## 配置与启动
 
-在项目根的私有 `.env.local` 中配置以下变量；不要提交或放入 `VITE_`：
+管理员在「系统设置 → AI 模型」保存兼容服务的地址、模型和该服务颁发的密钥。规划 CLI、参考图观察和项目原生 Web 使用同一份设置。首次接入也可通过项目根的私有 `.env.local` 初始化。
 
 ```dotenv
 HARNESS_ENABLED=true
 HARNESS_TOKEN=
 HARNESS_API_URL=http://127.0.0.1:8080
-DEEPSEEK_API_KEY=
-DEEPSEEK_BASE_URL=https://api.deepseek.com/anthropic
-DEEPSEEK_MODEL=deepseek-flash
 HARNESS_TIMEOUT_SECONDS=120
-HARNESS_PROVIDER=proxy
 AI_PROXY_API_KEY=
-AI_PROXY_BASE_URL=http://127.0.0.1:8317/v1
-AI_PROXY_MODEL=gpt-6.1-sol
+AI_PROXY_BASE_URL=https://tokenhub.tencentmaas.com/v1
+AI_PROXY_MODEL=deepseek/deepseek-flash
 # Explicitly enable only after this proxy/model's native image SDK path is verified.
 HARNESS_VISION_ENABLED=false
 HARNESS_VISION_PROXY_SUPPORTED=false
 ```
 
-`HARNESS_TOKEN`是与Worker不同的至少32字符随机服务令牌。`HARNESS_PROVIDER=deepseek`选择官方Messages API；`proxy`通过上游自带的`@deepseek-ai/dsh-llm-pi-ai`适配器选择OpenAI兼容Chat Completions路线。两者都经过真正官方Harness工具与执行循环，不是自制HTTP Agent。模型ID需按账号或代理返回值核对，两个协议不可混用。
+`HARNESS_TOKEN` 是 Harness 连接平台的独立服务令牌，至少 32 字符。模型请求通过上游 `@deepseek-ai/dsh-llm-pi-ai` 适配器调用 `chat/completions`。旧版 Messages 直连用户需在系统设置中重新绑定兼容地址、模型和对应的 Key，然后重启 API、Harness 与 Web 网关。`.env.local`、管理员私有设置和模型 Key 均不应提交到版本库。
 
 ```sh
 uv sync --project services/harness --python 3.12 --extra dev --locked

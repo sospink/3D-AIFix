@@ -112,7 +112,7 @@ def main():
         "HARNESS_PROVIDER": "deepseek", "DEEPSEEK_MODEL": "",
         "HARNESS_WEB_ENABLED": "true", "HARNESS_WEB_GATEWAY_URL": "http://127.0.0.1:18091",
         "HARNESS_CONSOLE_PORT": "18091", "HARNESS_NATIVE_PORT": "13081",
-        "HARNESS_PUBLIC_ORIGIN": "http://106.75.139.179:3000",
+        "HARNESS_PUBLIC_ORIGIN": "http://139.199.68.121",
         "HARNESS_TRACE_ROOT": str(BASE / "shared/harness-traces"),
         "AIFIX_ENV_FILE": str(PRIVATE), "S3_ENABLED": "true",
         "S3_ENDPOINT": "http://127.0.0.1:19000", "S3_REGION": "us-east-1",

@@ -1,5 +1,6 @@
 import type { ArchiveRecord, ModelFile } from '../features/production/types';
 import { displayName } from './displayName';
+import { preferredPreviewFile } from './modelPresentation';
 
 function object(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -43,6 +44,5 @@ export function archivedExhibitFile(archive: ArchiveRecord): ModelFile | null {
       byteSize: file.byteSize, sha256: file.sha256, contentUrl: file.contentUrl,
     });
   }
-  return files.find(file => file.format.toLowerCase() === 'glb')
-    ?? files.find(file => file.role === 'candidate') ?? null;
+  return preferredPreviewFile(files);
 }

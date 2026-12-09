@@ -22,16 +22,22 @@ public class IntegrationFiles
                                     "S3_BUCKET",
                                     "S3_ACCESS_KEY",
                                     "S3_SECRET_KEY"),
+                    "exhibit",
+                            List.of(
+                                    "EXHIBIT_ENABLED",
+                                    "EXHIBIT_TOKENHUB_KEY",
+                                    "EXHIBIT_COS_REGION",
+                                    "EXHIBIT_COS_BUCKET",
+                                    "EXHIBIT_COS_PREFIX",
+                                    "EXHIBIT_COS_ACCESS_KEY",
+                                    "EXHIBIT_COS_SECRET_KEY",
+                                    "EXHIBIT_CONCURRENCY"),
                     "model",
                             List.of(
                                     "HARNESS_ENABLED",
-                                    "HARNESS_PROVIDER",
                                     "AI_PROXY_BASE_URL",
                                     "AI_PROXY_MODEL",
-                                    "AI_PROXY_API_KEY",
-                                    "DEEPSEEK_BASE_URL",
-                                    "DEEPSEEK_MODEL",
-                                    "DEEPSEEK_API_KEY"),
+                                    "AI_PROXY_API_KEY"),
                     "chain",
                             List.of(
                                     "BLOCKCHAIN_ENABLED",
@@ -41,7 +47,14 @@ public class IntegrationFiles
                                     "BLOCKCHAIN_CONTRACT_ADDRESS",
                                     "BLOCKCHAIN_SIGNER_ADDRESS"));
     public static final Set<String> SECRETS =
-            Set.of("S3_ACCESS_KEY", "S3_SECRET_KEY", "DEEPSEEK_API_KEY", "AI_PROXY_API_KEY");
+            Set.of(
+                    "S3_ACCESS_KEY",
+                    "S3_SECRET_KEY",
+                    "DEEPSEEK_API_KEY",
+                    "AI_PROXY_API_KEY",
+                    "EXHIBIT_TOKENHUB_KEY",
+                    "EXHIBIT_COS_ACCESS_KEY",
+                    "EXHIBIT_COS_SECRET_KEY");
 
     public static Path directory(Environment env) {
         return Path.of(
@@ -90,7 +103,11 @@ public class IntegrationFiles
         var env = context.getEnvironment();
         var values = new HashMap<String, Object>();
         try {
-            for (String group : GROUPS.keySet()) values.putAll(read(directory(env), group));
+            for (String group : GROUPS.keySet()) {
+                var saved = read(directory(env), group);
+                values.putAll(group.equals("model") ? CompatibleModel.settings(env, saved) : saved);
+            }
+            values.put("HARNESS_PROVIDER", "proxy");
         } catch (IOException e) {
             throw new IllegalStateException("Cannot read private integration settings", e);
         }

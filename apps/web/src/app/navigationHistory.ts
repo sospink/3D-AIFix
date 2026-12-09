@@ -1,4 +1,4 @@
-import { allowLeaving, type LeaveGuardRef } from '../features/production/leaveGuard';
+import { allowLeaving, requestLeaveApproval, type LeaveGuardRef } from '../features/production/leaveGuard';
 
 export const APPLICATION_NAVIGATION = 'aifix:navigate';
 const INDEX = '__reformHistoryIndex';
@@ -25,6 +25,8 @@ export function createNavigationHistory(target: Window): ApplicationNavigation {
   current.state = indexed(current.state, current.index);
   target.history.replaceState(current.state, '', current.url);
   let restoring = false;
+  let afterRestore: (() => void) | null = null;
+  let authorized: { url: string; index: number | null } | null = null;
   const traversed = (event: Event) => {
     const next = { url: url(), index: position(target.history.state), state: target.history.state as unknown };
     if (restoring) {
@@ -33,12 +35,26 @@ export function createNavigationHistory(target: Window): ApplicationNavigation {
       // Native traversal normally returns the exact existing entry. If an
       // external history writer changed it, keep the still-mounted page intact.
       if (next.url !== current.url || next.index !== current.index) {
+        if (next.index !== null && next.index !== current.index) {
+          restoring = true;
+          target.history.go(current.index - next.index);
+          return;
+        }
         target.history.replaceState(current.state, '', current.url);
       }
+      const resume = afterRestore;
+      afterRestore = null;
+      resume?.();
       return;
     }
-    if (next.url !== current.url && !allowLeaving(guard)) {
+    const approved = authorized?.url === next.url && authorized.index === next.index;
+    authorized = null;
+    if (next.url !== current.url && !approved && !allowLeaving(guard)) {
       event.stopImmediatePropagation();
+      const returnToTarget = () => {
+        authorized = next;
+        target.history.go(next.index === null || next.index === current.index ? -1 : next.index - current.index);
+      };
       if (next.index !== null && next.index !== current.index) {
         restoring = true;
         target.history.go(current.index - next.index);
@@ -47,6 +63,10 @@ export function createNavigationHistory(target: Window): ApplicationNavigation {
         // Recreate the current entry; newly managed entries retain Back/Forward.
         target.history.pushState(current.state, '', current.url);
       }
+      requestLeaveApproval(guard, () => {
+        if (restoring) afterRestore = returnToTarget;
+        else returnToTarget();
+      });
       return;
     }
     const nextIndex = next.index ?? current.index - 1;

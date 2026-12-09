@@ -20,31 +20,22 @@ public class SystemService {
     private final ObjectStorageService storage;
     private final ReferenceVisionService vision;
     private final boolean harnessEnabled;
-    private final String deepseekKey;
-    private final String deepseekModel;
     private final String proxyKey;
     private final String proxyModel;
-    private final String plannerProvider;
 
     public SystemService(
             SystemMapper database,
             ObjectStorageService storage,
             ReferenceVisionService vision,
             @Value("${app.harness-enabled:false}") boolean harnessEnabled,
-            @Value("${DEEPSEEK_API_KEY:}") String deepseekKey,
-            @Value("${DEEPSEEK_MODEL:}") String deepseekModel,
             @Value("${AI_PROXY_API_KEY:}") String proxyKey,
-            @Value("${AI_PROXY_MODEL:}") String proxyModel,
-            @Value("${HARNESS_PROVIDER:deepseek}") String plannerProvider) {
+            @Value("${AI_PROXY_MODEL:deepseek/deepseek-flash}") String proxyModel) {
         this.database = database;
         this.storage = storage;
         this.vision = vision;
         this.harnessEnabled = harnessEnabled;
-        this.deepseekKey = deepseekKey;
-        this.deepseekModel = deepseekModel;
         this.proxyKey = proxyKey;
         this.proxyModel = proxyModel;
-        this.plannerProvider = plannerProvider;
     }
 
     public SystemStatus status() {
@@ -79,15 +70,11 @@ public class SystemService {
                 "CPU",
                 List.of("obj", "stl", "glb", "ply", "zip"),
                 ModelLimits.MAX_FILE_BYTES,
-                Map.of(
-                        "deepseek",
-                        new SystemResources.Provider(!deepseekKey.isBlank(), deepseekModel),
-                        "proxy",
-                        new SystemResources.Provider(!proxyKey.isBlank(), proxyModel)),
+                Map.of("proxy", new SystemResources.Provider(!proxyKey.isBlank(), proxyModel)),
                 storage.status(),
                 false,
-                plannerProvider,
-                plannerProvider.equals("proxy") ? proxyModel : deepseekModel,
+                "proxy",
+                proxyModel,
                 vision.capabilities());
     }
 }

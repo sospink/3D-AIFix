@@ -13,6 +13,7 @@ import uuid
 import httpx
 from .contracts import PlanInput, enforce_context_constraints, parse_draft
 from .native import trace_root
+from .managed_settings import MODEL_FIELDS
 from .history_metadata import write_history_metadata
 from .vision_contracts import (
     MAX_IMAGE_BYTES, VisionImage, VisionTaskInput, image_from_response, vision_result,
@@ -30,12 +31,8 @@ def child_environment(task_home: str) -> dict[str, str]:
     result = {name: os.environ[name] for name in (
         "PATH", "LANG", "LC_ALL", "TMPDIR", "SYSTEMROOT",
     ) if name in os.environ}
-    route = os.environ.get("HARNESS_PROVIDER", "deepseek")
-    credential_names = (("AI_PROXY_API_KEY", "AI_PROXY_BASE_URL", "AI_PROXY_MODEL")
-                        if route == "proxy" else (
-                            "DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL", "DEEPSEEK_MODEL"))
-    result.update({key: os.environ[key] for key in credential_names if key in os.environ})
-    result["HARNESS_PROVIDER"] = route
+    result.update({key: os.environ[key] for key in MODEL_FIELDS if key in os.environ})
+    result["HARNESS_PROVIDER"] = "proxy"
     result.update(HOME=task_home, AIFIX_TASK_HOME=task_home, NO_PROXY="*")
     return result
 

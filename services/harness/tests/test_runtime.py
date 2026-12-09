@@ -12,10 +12,9 @@ def isolated_native_history(monkeypatch, tmp_path):
     monkeypatch.setenv("HARNESS_TRACE_ROOT", str(tmp_path / "traces"))
 
 
-@pytest.mark.parametrize("route", ["deepseek", "proxy"])
 @pytest.mark.parametrize("mesh_analysis", [False, True])
 def test_official_harness_boots_calls_only_business_tools_and_returns_draft(
-        monkeypatch, route, mesh_analysis, tmp_path):
+        monkeypatch, mesh_analysis, tmp_path):
     requests = []
     draft = {
         "assetVersionId": "scan-v2", "strategy": "manual_review",
@@ -34,77 +33,35 @@ def test_official_harness_boots_calls_only_business_tools_and_returns_draft(
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
-            if route == "proxy":
-                if len(requests) == 1:
-                    delta = {"role": "assistant", "content": None, "tool_calls": [
-                        {"index": 0, "id": "analysis-1", "type": "function", "function": {
-                            "name": "get_asset_analysis",
-                            "arguments": '{"asset_version_id":"scan-v2"}'}},
-                        {"index": 1, "id": "methods-1", "type": "function", "function": {
-                            "name": "get_repair_methods", "arguments": "{}"}},
-                    ]}
-                    finish = "tool_calls"
-                else:
-                    delta = {"role": "assistant", "content": json.dumps(draft, ensure_ascii=False)}
-                    finish = "stop"
-                for part in [
-                    {"id": "local-fixture", "object": "chat.completion.chunk", "created": 1,
-                     "model": "fixture-model", "choices": [{"index": 0, "delta": delta,
-                                                           "finish_reason": None}]},
-                    {"id": "local-fixture", "object": "chat.completion.chunk", "created": 1,
-                     "model": "fixture-model", "choices": [{"index": 0, "delta": {},
-                                                           "finish_reason": finish}],
-                     "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150}},
-                ]:
-                    self.wfile.write(("data: " + json.dumps(part) + "\n\n").encode())
-                self.wfile.write(b"data: [DONE]\n\n")
-                self.wfile.flush()
-                return
-            events = [{
-                "type": "message_start", "message": {
-                    "id": "local-fixture", "model": "fixture-model",
-                    "usage": {"input_tokens": 100, "output_tokens": 0},
-                },
-            }]
             if len(requests) == 1:
-                for index, name, args in [
-                    (0, "get_asset_analysis", {"asset_version_id": "scan-v2"}),
-                    (1, "get_repair_methods", {}),
-                ]:
-                    events += [
-                        {"type": "content_block_start", "index": index, "content_block": {
-                            "type": "tool_use", "id": f"call-{index}", "name": name, "input": {}}},
-                        {"type": "content_block_delta", "index": index, "delta": {
-                            "type": "input_json_delta", "partial_json": json.dumps(args)}},
-                        {"type": "content_block_stop", "index": index},
-                    ]
-                finish = "tool_use"
+                delta = {"role": "assistant", "content": None, "tool_calls": [
+                    {"index": 0, "id": "analysis-1", "type": "function", "function": {
+                        "name": "get_asset_analysis",
+                        "arguments": '{"asset_version_id":"scan-v2"}'}},
+                    {"index": 1, "id": "methods-1", "type": "function", "function": {
+                        "name": "get_repair_methods", "arguments": "{}"}},
+                ]}
+                finish = "tool_calls"
             else:
-                events += [
-                    {"type": "content_block_start", "index": 0,
-                     "content_block": {"type": "text", "text": ""}},
-                    {"type": "content_block_delta", "index": 0, "delta": {
-                        "type": "text_delta", "text": json.dumps(draft, ensure_ascii=False)}},
-                    {"type": "content_block_stop", "index": 0},
-                ]
-                finish = "end_turn"
-            events += [
-                {"type": "message_delta", "delta": {"stop_reason": finish},
-                 "usage": {"output_tokens": 50}},
-                {"type": "message_stop"},
-            ]
-            for part in events:
-                self.wfile.write(("event: " + part["type"] + "\ndata: " +
-                                  json.dumps(part) + "\n\n").encode())
+                delta = {"role": "assistant", "content": json.dumps(draft, ensure_ascii=False)}
+                finish = "stop"
+            for part in [
+                {"id": "local-fixture", "object": "chat.completion.chunk", "created": 1,
+                 "model": "fixture-model", "choices": [{"index": 0, "delta": delta,
+                                                       "finish_reason": None}]},
+                {"id": "local-fixture", "object": "chat.completion.chunk", "created": 1,
+                 "model": "fixture-model", "choices": [{"index": 0, "delta": {},
+                                                       "finish_reason": finish}],
+                 "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150}},
+            ]:
+                self.wfile.write(("data: " + json.dumps(part) + "\n\n").encode())
+            self.wfile.write(b"data: [DONE]\n\n")
             self.wfile.flush()
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    monkeypatch.setenv("DEEPSEEK_BASE_URL", f"http://127.0.0.1:{server.server_port}/v1")
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "loopback-fixture-only")
-    monkeypatch.setenv("DEEPSEEK_MODEL", "fixture-model")
-    monkeypatch.setenv("HARNESS_PROVIDER", route)
+    monkeypatch.setenv("HARNESS_PROVIDER", "proxy")
     monkeypatch.setenv("AI_PROXY_BASE_URL", f"http://127.0.0.1:{server.server_port}/v1")
     monkeypatch.setenv("AI_PROXY_API_KEY", "loopback-fixture-only")
     monkeypatch.setenv("AI_PROXY_MODEL", "fixture-model")
@@ -170,7 +127,7 @@ def test_official_harness_boots_calls_only_business_tools_and_returns_draft(
     # Current official SDK emits v4; retention must preserve that original format.
     logs = list((tmp_path / "traces/sessions").glob("*/*/session.v4.jsonl"))
     assert len(logs) == 1 and logs[0].stat().st_size > 0
-    if route == "proxy" and mesh_analysis:
+    if mesh_analysis:
         # Original Web consumes genuine SDK history without rewriting its events.
         import asyncio
         import socket
@@ -199,17 +156,14 @@ def test_official_harness_boots_calls_only_business_tools_and_returns_draft(
         asyncio.run(read_original_history())
     assert len(requests) == 2
     for path, body in requests:
-        assert path == ("/v1/messages" if route == "deepseek" else "/v1/chat/completions")
-        assert {(tool["name"] if route == "deepseek" else tool["function"]["name"])
+        assert path == "/v1/chat/completions"
+        assert {tool["function"]["name"]
                 for tool in body["tools"]} == {
             "get_asset_analysis", "get_repair_methods"}
         # Session logs and plugin inventory are not attached to model requests.
         assert "session_logs" not in body
     messages = requests[-1][1]["messages"]
-    outputs = ([block for message in messages for block in message["content"]
-                if isinstance(block, dict) and block.get("type") == "tool_result"]
-               if route == "deepseek" else [
-                   message for message in messages if message["role"] == "tool"])
+    outputs = [message for message in messages if message["role"] == "tool"]
     assert len(outputs) == 2
     decoded = []
     for output in outputs:
@@ -253,10 +207,7 @@ def test_official_harness_boots_calls_only_business_tools_and_returns_draft(
 
 
 def test_real_child_is_stopped_at_deadline(monkeypatch):
-    monkeypatch.setenv("HARNESS_PROVIDER", "deepseek")
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "loopback-fixture-only")
-    monkeypatch.setenv("DEEPSEEK_MODEL", "fixture-model")
-    monkeypatch.setenv("DEEPSEEK_BASE_URL", "http://127.0.0.1:1/v1")
+    monkeypatch.setenv("HARNESS_PROVIDER", "proxy")
     with pytest.raises(TimeoutError):
         execute_bounded({
             "projectId": "test-project", "assetVersionId": "scan-v2",

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.exhibit.mapper.ExhibitStageMapper">
+<select id="lockGate" resultType="int">SELECT id FROM exhibit_generation_gate WHERE id=1 FOR UPDATE</select>
+<select id="lock" resultType="com.reform.platform.modules.exhibit.entity.ExhibitStage">SELECT * FROM exhibit_generation_stages WHERE id=#{id} FOR UPDATE</select>
+<select id="existing" resultType="com.reform.platform.modules.exhibit.entity.ExhibitStage">SELECT * FROM exhibit_generation_stages WHERE version_id=#{versionId} AND request_key=#{key}</select>
+<select id="history" resultType="com.reform.platform.modules.exhibit.entity.ExhibitStage">SELECT * FROM exhibit_generation_stages WHERE version_id=#{versionId} ORDER BY created_at DESC,id DESC</select>
+<select id="active" resultType="int">SELECT COUNT(*) FROM exhibit_generation_stages WHERE version_id=#{versionId} AND status NOT IN ('SUCCEEDED','FAILED','CANCELLED')</select>
+<select id="occupied" resultType="int">SELECT COUNT(*) FROM exhibit_generation_stages WHERE status IN ('PREPARING','SUBMITTING','POLLING','TRANSFERRING','UNKNOWN')</select>
+<update id="failUnsubmittedWhenDisabled">UPDATE exhibit_generation_stages SET status='FAILED',quota_released=TRUE,error_code='GENERATION_SERVICE_DISABLED',lease_token=NULL,updated_at=#{now}
+ WHERE status IN ('QUEUED','CHECKING','PREPARING') AND provider_id IS NULL AND receipt IS NULL</update>
+<select id="admittedSince" resultType="int">SELECT COUNT(*) FROM exhibit_generation_stages WHERE created_at&gt;=#{from} AND quota_released=FALSE <if test="actor != null">AND actor=#{actor}</if></select>
+<select id="next" resultType="com.reform.platform.modules.exhibit.entity.ExhibitStage">
+ SELECT * FROM exhibit_generation_stages WHERE due_at&lt;=#{now} AND
+ <choose><when test="merge">status IN ('CHECKING','MERGING')</when><otherwise>(status IN ('SUBMITTING','PREPARING','POLLING','TRANSFERRING') <if test="admit">OR status='QUEUED'</if>)</otherwise></choose>
+ ORDER BY due_at,created_at,id LIMIT 1 FOR UPDATE
+</select>
+<update id="persist">UPDATE exhibit_generation_stages SET status=#{status},quota_released=#{quotaReleased},provider_id=#{providerId},receipt=#{receipt},scene_json=#{sceneJson},source_sha256=#{sourceSha256},reference_sha256=#{referenceSha256},motion_object_key=#{motionObjectKey},motion_sha256=#{motionSha256},motion_byte_size=#{motionByteSize},result_file_id=#{resultFileId},lease_token=#{leaseToken},due_at=#{dueAt},attempts=#{attempts},error_code=#{errorCode},updated_at=#{updatedAt} WHERE id=#{id}</update>
+</mapper>

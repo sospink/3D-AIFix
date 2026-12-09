@@ -362,6 +362,25 @@ body:has(.live-app, .live-login),
 .live-app .live-agent-tabs button.selected { background: var(--kin-fill-2); color: var(--kin-ink); }
 
 /* Real forms, native dialogs and custom select portals share the same material. */
+.live-app .studio-prompt-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--kin-rule);
+  border-radius: var(--kin-radius-control);
+  background: var(--kin-fill-1);
+  color: var(--kin-ink);
+  font: inherit;
+  line-height: 1.5;
+  outline: none;
+}
+.live-app textarea.studio-prompt-input { resize: vertical; }
+.live-app .studio-prompt-input::placeholder { color: var(--kin-muted); }
+.live-app .studio-prompt-input:focus-visible {
+  border-color: var(--kin-yellow);
+  box-shadow: 0 0 0 2px #e2e62618;
+}
 .live-app .live-field :where(input, textarea),
 .live-login .live-field :where(input, textarea),
 .live-app .live-search input,
@@ -421,44 +440,97 @@ body:has(.live-app, .live-login),
 .live-app .live-dialog > header,
 .live-app dialog > header { border-color: var(--kin-rule-quiet); }
 
-:root:has(.live-app, .live-login) .studio-select-trigger {
-  background: var(--kin-fill-1);
-  border-color: var(--kin-rule);
-  border-radius: var(--kin-radius-control);
-  color: var(--kin-ink);
-  font-family: var(--font-body);
+/* The tab track, search fields and listboxes share a neutral surface. */
+:root:has(.live-app, .live-login) {
+  --kin-track-radius: 12px;
+  --kin-item-radius: 9px;
+  --kin-track: var(--kin-fill-1);
+  --kin-item: var(--kin-fill-2);
+  --kin-item-glint: inset 0 1px 0 rgba(252, 252, 252, .035);
+  --kin-filter-height: 38px;
 }
-:root:has(.live-app, .live-login) .studio-select-trigger:hover:not(:disabled) { background: var(--kin-fill-2); border-color: rgba(252, 252, 252, .24); }
-:root:has(.live-app, .live-login) .studio-select-trigger:is([data-state="open"], :focus-visible) { border-color: rgba(124, 248, 250, .6); box-shadow: 0 0 0 3px rgba(124, 248, 250, .06); }
+.live-app .kin-filter-toolbar { column-gap: 8px; row-gap: 8px; }
+.live-app .kin-filter-toolbar :is(.kin-toolbar-search, .studio-select-trigger, .studio-tabs) {
+  box-sizing: border-box;
+  height: var(--kin-filter-height);
+  font-size: 13px;
+}
+.live-app .kin-filter-toolbar .studio-select { display: flex; }
+.live-app .kin-toolbar-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-inline: 12px;
+  border: 1px solid transparent;
+  max-width: 100%;
+}
+.live-app .kin-toolbar-search > svg { flex: none; color: var(--kin-muted); }
+.live-app .kin-toolbar-search > input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+:root:has(.live-app, .live-login) :is(.kin-search-surface, .live-search input, .studio-select-trigger, .studio-select-search) {
+  border-color: transparent;
+  border-radius: var(--kin-track-radius);
+  background: var(--kin-track);
+  box-shadow: none;
+  color: var(--kin-ink);
+  transition: background-color 200ms var(--kin-ease), box-shadow 200ms var(--kin-ease);
+}
+:root:has(.live-app, .live-login) .studio-select-trigger { font-family: var(--font-body); }
+@media (hover: hover) {
+  :root:has(.live-app, .live-login) :is(.kin-search-surface, .live-search input, .studio-select-trigger):hover:not(:disabled) {
+    background: var(--kin-item);
+    border-color: transparent;
+  }
+}
+:root:has(.live-app, .live-login) :is(.kin-search-surface:focus-within, .live-search input:focus, .studio-select-search:focus-within, .studio-select-trigger[data-state="open"]) {
+  background: var(--kin-item);
+  border-color: transparent;
+  box-shadow: var(--kin-item-glint);
+}
+/* Draw one focus indicator on the surface even when the input is nested. */
+.live-app .kin-search-surface > input:focus-visible { outline: none; }
+:root:has(.live-app, .live-login) :is(.kin-search-surface:has(> input:focus-visible), .kin-search-surface:focus-visible, .live-search input:focus-visible, .studio-select-search:focus-within, .studio-select-trigger:focus-visible) {
+  outline: 2px solid var(--kin-secondary) !important;
+  outline-offset: 2px;
+}
 :root:has(.live-app, .live-login) .studio-select-trigger[aria-invalid="true"] { border-color: var(--color-error); }
-:root:has(.live-app, .live-login) .studio-select-value.is-placeholder,
-:root:has(.live-app, .live-login) .studio-select-chevron { color: var(--kin-muted); }
-:root:has(.live-app, .live-login) .studio-select-trigger[data-state="open"] .studio-select-chevron { color: var(--kin-cyan); }
+:root:has(.live-app, .live-login) :is(.kin-search-surface, .kin-search-surface input, .live-search input)::placeholder,
+:root:has(.live-app, .live-login) :is(.studio-select-value.is-placeholder, .studio-select-chevron) { color: var(--kin-muted); }
+:root:has(.live-app, .live-login) .studio-select-trigger[data-state="open"] .studio-select-chevron { color: var(--kin-ink); }
 :root:has(.live-app, .live-login) .studio-select-panel {
-  background: rgba(36, 36, 40, .94);
-  border-color: var(--kin-rule);
-  border-radius: 14px;
-  padding: 6px;
-  -webkit-backdrop-filter: blur(24px) saturate(1.4);
-  backdrop-filter: blur(24px) saturate(1.4);
-  box-shadow: var(--kin-lift), 0 14px 40px rgba(0, 0, 0, .36);
+  background: rgb(39 40 41 / 97%);
+  border-color: transparent;
+  border-radius: 15px;
+  padding: 5px;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow: var(--kin-item-glint), 0 10px 32px rgb(0 0 0 / 32%);
   color: var(--kin-ink);
 }
-:root:has(.live-app, .live-login) .studio-select-option { border-radius: 8px; }
-:root:has(.live-app, .live-login) .studio-select-option.is-active { background: var(--kin-fill-2); }
-:root:has(.live-app, .live-login) .studio-select-option.is-selected { color: var(--kin-yellow); background: rgba(226, 230, 38, .08); }
-:root:has(.live-app, .live-login) .studio-select-option.is-selected.is-active { background: rgba(226, 230, 38, .14); }
-:root:has(.live-app, .live-login) .studio-select-option[aria-disabled="true"] { color: #727278; background: transparent; }
+:root:has(.live-app, .live-login) .studio-select-option { border-radius: var(--kin-item-radius); }
+:root:has(.live-app, .live-login) .studio-select-option.is-active { background: var(--kin-track); }
+:root:has(.live-app, .live-login) .studio-select-option.is-selected { color: var(--kin-ink); background: var(--kin-item); box-shadow: var(--kin-item-glint); }
+:root:has(.live-app, .live-login) .studio-select-option.is-selected.is-active { background: var(--kin-fill-3); }
+:root:has(.live-app, .live-login) .studio-select-option[aria-disabled="true"] { color: #8d8d93; background: transparent; }
 :root:has(.live-app, .live-login) .studio-select-check { color: var(--kin-yellow); }
-:root:has(.live-app, .live-login) .studio-select-search { border-color: var(--kin-rule); color: var(--kin-muted); }
+:root:has(.live-app, .live-login) .studio-select-search { color: var(--kin-muted); margin: 2px 2px 5px; padding: 5px 9px; }
 :root:has(.live-app, .live-login) .studio-select-empty { color: var(--kin-muted); }
-
-/* Segmented controls use Kin's compact inset rectangle, retaining the spring. */
-.live-app .studio-tabs { border-radius: 12px; background: var(--kin-fill-1); border-color: transparent; box-shadow: none; }
-.live-app .studio-tabs > [role="tab"] { border-radius: 9px; }
-.live-app .studio-tab-indicator { border-radius: 9px; background: var(--kin-fill-2); border-color: transparent; box-shadow: inset 0 1px 0 rgba(252, 252, 252, .035); }
-.live-app .studio-tab-hover { border-radius: 9px; background: var(--kin-fill-1); }
+.live-app .studio-tabs { border-radius: var(--kin-track-radius); background: var(--kin-track); border-color: transparent; box-shadow: none; }
+.live-app .studio-tabs > [role="tab"] { border-radius: var(--kin-item-radius); }
+.live-app .studio-tab-indicator { border-radius: var(--kin-item-radius); background: var(--kin-item); border-color: transparent; box-shadow: var(--kin-item-glint); }
+.live-app .studio-tab-hover { border-radius: var(--kin-item-radius); background: var(--kin-track); }
 .live-app .studio-tab-dot { background: var(--kin-yellow); }
+@media (prefers-reduced-motion: reduce) {
+  :root:has(.live-app, .live-login) :is(.kin-search-surface, .live-search input, .studio-select-trigger, .studio-select-search, .studio-select-option) { transition: none; }
+}
 
 /* Never recolour scene geometry keys when migrating action accents. */
 .live-app .kin-geometry-key :where([class~="text-[#EDB263]"]) { color: #edb263; }
@@ -468,7 +540,6 @@ body:has(.live-app, .live-login),
   .live-app :where(.kin-asset-card, .floating-panel-craft, .live-dialog, .live-toast, .live-menu, .dock-surface-craft),
   .live-app [role="dialog"] > [class~="bg-[#1E2225]"],
   .live-app dialog,
-  :root:has(.live-app, .live-login) :where(.studio-select-panel, .studio-select-trigger),
   .live-app :where(.btn-primary-craft, .kin-button-secondary, .live-btn),
   .live-login .live-btn { corner-shape: squircle; }
 

@@ -46,7 +46,7 @@ export function LiveJobsPage({ project, session, onAsset, onLibrary, notify }: {
       connection={{
         tasks: jobs.data?.items.map(workspaceTaskEntry) ?? [], onRefresh: jobs.reload,
         feedback: jobs.error ? <ErrorState error={jobs.error} retry={jobs.reload} /> : jobs.loading && !jobs.data ? <Pending /> : undefined,
-        toolbar: <div className="flex flex-wrap gap-sm items-center"><label className="relative"><AppIcon name="search" size={15} className="absolute left-[11px] top-1/2 -translate-y-1/2 text-text-muted" /><input className="h-[36px] w-[260px] pl-[34px] pr-sm bg-[#1A1D20] border border-[#33393E] rounded-[6px] font-body text-[13px] text-text-primary" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索任务或资产…" aria-label="搜索任务" /></label><StudioSelect aria-label="任务状态筛选" className="h-[36px] px-md bg-[#1A1D20] border border-[#33393E] rounded-[6px] text-text-primary font-label text-[13px]" value={status} onValueChange={value => { setStatus(value); setPage(1); }} options={[{ value: '', label: '全部状态' }, ...['QUEUED', 'RUNNING', 'CANCEL_REQUESTED', 'COMPLETED', 'FAILED', 'CANCELLED'].map(value => ({ value, label: label(value) }))]} /></div>,
+        toolbar: <div className="flex flex-wrap gap-sm items-center"><label className="relative"><AppIcon name="search" size={15} className="absolute left-[11px] top-1/2 -translate-y-1/2 text-text-muted" /><input className="kin-search-surface h-[36px] w-[260px] pl-[34px] pr-sm bg-[#1A1D20] border border-[#33393E] rounded-[6px] font-body text-[13px] text-text-primary" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索任务或资产…" aria-label="搜索任务" /></label><StudioSelect aria-label="任务状态筛选" className="h-[36px] px-md bg-[#1A1D20] border border-[#33393E] rounded-[6px] text-text-primary font-label text-[13px]" value={status} onValueChange={value => { setStatus(value); setPage(1); }} options={[{ value: '', label: '全部状态' }, ...['QUEUED', 'RUNNING', 'CANCEL_REQUESTED', 'COMPLETED', 'FAILED', 'CANCELLED'].map(value => ({ value, label: label(value) }))]} /></div>,
         renderTaskActions: row => {
           const job = records.get(row.id)!;
           return <div className="inline-flex flex-wrap items-center gap-sm"><button className="h-[30px] px-sm rounded-[6px] bg-[#24282B] hover:bg-[#2C3135] border border-[#33393E] font-label text-[12px] text-text-primary" onClick={() => setDetail(job.id)}>执行详情</button>{job.assetId && <button className="font-caption text-[12px] text-primary hover:underline" onClick={() => onAsset(job.assetId!)}>工作台</button>}{canEdit && activeJob(job.status) && <button className="font-caption text-[12px] text-error disabled:opacity-50" disabled={job.status === 'CANCEL_REQUESTED'} onClick={() => setCancel(job)}>{job.status === 'CANCEL_REQUESTED' ? '取消中' : '取消'}</button>}</div>;
@@ -80,11 +80,17 @@ export function ConnectedRunDetail({ jobId, canCancel, onClose, onAsset, onChang
   const { job, asset } = data, result = decodedResult(job);
   const artifacts = (result?.artifacts ?? {}) as Record<string, string>;
   const versions = asset?.versions ?? [];
-  const output = versions.find(version => version.files.some(file => file.id === artifacts.candidate || file.id === artifacts.preview));
+  const output = versions.find(version => version.kind === 'CANDIDATE' && version.taskId === job.id) ??
+    versions.find(version => version.files.some(file => file.id === artifacts.candidate || file.id === artifacts.preview));
+  const laterCandidate = job.status === 'FAILED' && job.inputVersionId ? versions
+    .filter(version => version.kind === 'CANDIDATE' && version.sourceVersionId === job.inputVersionId &&
+      !!version.taskId && !!version.createdAt && version.createdAt > (job.updatedAt ?? job.createdAt ?? '') &&
+      asset?.tasks?.some(task => task.id === version.taskId && task.status === 'COMPLETED'))
+    .sort((first, second) => (second.createdAt ?? '').localeCompare(first.createdAt ?? ''))[0] : undefined;
   const input = versions.find(version => version.id === job.inputVersionId);
   const hasCandidate = job.status === 'COMPLETED' &&
     (job.type ?? job.taskType ?? job.task_type) === 'REPAIR_MODEL' &&
-    output?.kind === 'CANDIDATE' && !!artifacts.candidate;
+    output?.kind === 'CANDIDATE';
   const preview = output?.files.find(file => file.role === 'preview') ?? input?.files.find(file => ['canonical', 'source'].includes(file.role)) ?? null;
   const created = new Date(job.createdAt ?? job.created_at ?? '').getTime(), updated = new Date(job.updatedAt ?? job.createdAt ?? '').getTime();
   const elapsed = Number.isFinite(created) ? Math.max(0, Math.floor(((activeJob(job.status) ? Date.now() : updated) - created) / 1000)) : 0;
@@ -115,7 +121,8 @@ export function ConnectedRunDetail({ jobId, canCancel, onClose, onAsset, onChang
         sourceVersionLabel: input ? `${label(input.kind)} ${input.id.slice(0, 8)}` : '无模型输入',
         resultTitle: job.status === 'COMPLETED' ? `${label(job.type ?? job.task_type)}结果已保存` : `输入版本 ${job.inputVersionId?.slice(0, 8) ?? '—'} · ${label(job.status)}`,
         viewport: ({ resetSignal, onQuaternionChange }) => preview ? <ModelViewport file={preview} category={modelDownloadCategory(output?.files.some(file => file.id === preview.id) ? output : input ?? { kind: 'CANONICAL' }, preview)} viewportId={`job-${job.id}`} resetSignal={resetSignal} onQuaternion={onQuaternionChange} upAxis={input?.kind === 'SOURCE' ? input.sourceUpAxis ?? asset?.upAxis : 'Y'} coordinateScale={input?.kind === 'SOURCE' && preview.format.toLowerCase() !== 'glb' ? ({ mm: 1, cm: 10, m: 1000 }[input.sourceUnits ?? asset?.units ?? 'mm']) : 1} /> : <div className="h-full flex items-center justify-center text-text-muted font-body text-[13px]">当前任务没有可读取的三维文件产物。</div>,
-        result: <>{(job.errorCode || job.error_code) && <TaskFailureNotice code={job.errorCode || job.error_code}
+        result: <>{laterCandidate && <p className="live-muted">同一输入在此后已生成候选 {laterCandidate.id.slice(0, 8)}。<button type="button" className="live-text-button" onClick={() => asset && onAsset(asset.id, 's10')}>查看最新候选</button></p>}
+          {(job.errorCode || job.error_code) && <TaskFailureNotice code={job.errorCode || job.error_code}
           onRecover={asset ? () => {
             const recovery = describeTaskFailure(job.errorCode || job.error_code).recovery;
             onAsset(asset.id, recovery === 'ANALYSIS' ? 's07' : 's08'); onClose();

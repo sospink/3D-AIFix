@@ -85,7 +85,7 @@ export function TopNavBar({
             onKeyDown={projectKeyboard.menuKey} className="kin-project-menu absolute top-[calc(100%+8px)] left-0 w-[280px] p-1.5 shadow-xl">
             <div className="px-2 py-2 text-[12px] text-text-muted">切换当前项目</div>
             {projects.length > 7 && <input aria-label="搜索可切换项目" placeholder="搜索项目…" value={query} onChange={event => setQuery(event.target.value)}
-              className="kin-project-search" onKeyDown={event => { if (event.key !== 'Escape' && event.key !== 'Tab') event.stopPropagation(); }} />}
+              className="kin-project-search kin-search-surface" onKeyDown={event => { if (event.key !== 'Escape' && event.key !== 'Tab') event.stopPropagation(); }} />}
             <div className="kin-project-menu__list">
               {visibleProjects.map(project => <button key={project.id} type="button" role="menuitem"
                 className="kin-project-option" aria-current={project.id === currentProjectId ? 'true' : undefined}

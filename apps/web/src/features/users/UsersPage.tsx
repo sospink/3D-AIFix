@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { displayName } from '../../domain/displayName';
 import { Plus, Search, ShieldCheck, UserPlus, UserRound } from 'lucide-react';
 import { StudioSelect } from '../../components/StudioSelect';
@@ -17,11 +17,12 @@ interface Props {
   session: Session; projects: Project[]; initialProjectId?: string;
   notify: (message: string) => void;
   registerLeaveGuard?: (guard: () => boolean) => () => void;
+  guardProjectChange: (change: () => void) => void;
 }
 interface Confirmation { title: string; description: string; action: string; danger: boolean; run: () => Promise<void>; }
 
 /** One personnel surface for account administration and scoped project membership. */
-export function UsersPage({ session, projects, initialProjectId, notify, registerLeaveGuard }: Props) {
+export function UsersPage({ session, projects, initialProjectId, notify, registerLeaveGuard, guardProjectChange }: Props) {
   const admin = session.role === 'ADMIN';
   const [projectId, setProjectId] = useState(initialProjectId || (admin ? '' : projects[0]?.id || ''));
   const [q, setQ] = useState(''), [search, setSearch] = useState('');
@@ -33,12 +34,6 @@ export function UsersPage({ session, projects, initialProjectId, notify, registe
   const manage = admin || !!project && canManageProject(project, session);
   const identity = `${session.username}|${session.role}|${project?.currentRole || ''}`;
   const users = usePersonnel(identity, { q: search, projectId, role, enabled, page });
-  const policyGuard = useRef<(() => boolean) | null>(null);
-  const registerPolicyGuard = useCallback((guard: () => boolean) => {
-    policyGuard.current = guard;
-    const release = registerLeaveGuard?.(guard);
-    return () => { if (policyGuard.current === guard) policyGuard.current = null; release?.(); };
-  }, [registerLeaveGuard]);
   useEffect(() => {
     const timer = window.setTimeout(() => { setSearch(q.trim()); setPage(1); }, 250);
     return () => window.clearTimeout(timer);
@@ -63,7 +58,7 @@ export function UsersPage({ session, projects, initialProjectId, notify, registe
     </header>
     <div className="live-toolbar">
       <label className="live-search"><Search size={16} /><input aria-label="搜索用户名或姓名" placeholder="搜索账号或姓名" value={q} onChange={event => setQ(event.target.value)} /></label>
-      <StudioSelect aria-label="按项目筛选人员" value={projectId} onValueChange={id => { if (policyGuard.current && !policyGuard.current()) return; setProjectId(id); setPage(1); }}
+      <StudioSelect aria-label="按项目筛选人员" value={projectId} onValueChange={id => guardProjectChange(() => { setProjectId(id); setPage(1); })}
         options={[...(admin ? [{ value: '', label: '全部人员 · 所有项目' }] : []), ...projects.map(item => ({ value: item.id, label: `${displayName(item.name)}${item.status === 'ARCHIVED' ? ' · 已归档' : ''}` }))]} />
       <StudioSelect aria-label="按角色筛选人员" value={role} onValueChange={value => { setRole(value); setPage(1); }}
         options={[{ value: '', label: '全部角色' }, ...(admin ? [{ value: 'ADMIN', label: '平台管理员' }] : []), { value: 'OWNER', label: '项目所有者' }, { value: 'EDITOR', label: '操作员' }, { value: 'REVIEWER', label: '评审员' }, { value: 'VIEWER', label: '访客' }]} />
@@ -107,7 +102,7 @@ export function UsersPage({ session, projects, initialProjectId, notify, registe
         <Pagination page={page} size={20} total={users.data.total} change={setPage} />
       </>}
     {project && <DownloadPolicyProvider key={`${project.id}|${identity}`} projectId={project.id} username={session.username} globalRole={session.role} projectRole={project.currentRole}>
-      <DownloadPolicyPanel project={project} session={session} notify={notify} registerLeaveGuard={registerPolicyGuard} />
+      <DownloadPolicyPanel project={project} session={session} notify={notify} registerLeaveGuard={registerLeaveGuard} />
     </DownloadPolicyProvider>}
     {editor && admin && <PersonnelEditor value={editor} projects={projects} session={session} onClose={() => setEditor(null)} onSaved={() => saved(editor === 'new' ? '用户及项目授权已创建' : '用户资料已保存')} />}
     {grants && manage && <ProjectGrantsEditor person={grants} projects={admin ? projects : project ? [project] : []} scope={admin ? undefined : project?.id} onClose={() => setGrants(null)} onSaved={() => saved('项目授权已保存')} />}

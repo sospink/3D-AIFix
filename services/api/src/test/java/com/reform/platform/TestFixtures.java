@@ -9,6 +9,10 @@ final class TestFixtures {
         db.update("DELETE FROM archive_blockchain_evidence");
         for (String table :
                 new String[] {
+                    "exhibit_generation_stages",
+                    "exhibit_heads",
+                    "exhibit_versions",
+                    "exhibit_files",
                     "repair_suggestions",
                     "repair_feedback_actions",
                     "asset_working_actions",

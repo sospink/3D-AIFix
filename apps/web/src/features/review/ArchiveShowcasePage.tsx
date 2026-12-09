@@ -18,6 +18,7 @@ interface Props {
   canPreview: boolean;
   previewReason: string;
   onBack: () => void;
+  backLabel?: string;
   onAsset: () => void;
   onReload: () => void;
 }
@@ -26,7 +27,7 @@ const FINISHES: { id: ExhibitFinish; name: string }[] = [
   { id: 'pearl', name: '银白' }, { id: 'violet', name: '紫晶' },
 ];
 
-export function ArchiveShowcasePage({ archive, file, canPreview, previewReason, onBack, onAsset, onReload }: Props) {
+export function ArchiveShowcasePage({ archive, file, canPreview, previewReason, backLabel = '归档记录', onBack, onAsset, onReload }: Props) {
   const reduced = useReducedMotion();
   const [finish, setFinish] = useState<ExhibitFinish>('original');
   const [spinning, setSpinning] = useState(!reduced);
@@ -37,7 +38,7 @@ export function ArchiveShowcasePage({ archive, file, canPreview, previewReason, 
   return <div className="archive-exhibit">
     <section className="archive-exhibit__hero" aria-label={`${name} · 归档展厅`}>
       <header className="archive-exhibit__top">
-        <button type="button" onClick={onBack}><ArrowLeft size={15} />归档记录</button>
+        <button type="button" onClick={onBack}><ArrowLeft size={15} />{backLabel}</button>
         <span>RE:FORM / ARCHIVE COLLECTION</span>
         <button type="button" onClick={() => setExporting(true)}>导出资产<ArrowUpRight size={16} /></button>
       </header>

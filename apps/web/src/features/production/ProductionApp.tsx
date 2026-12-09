@@ -24,7 +24,7 @@ import { TopNavBar } from '../../components/NavShell';
 import { CommandPaletteModal, HelpModal } from '../../components/StudioModals';
 import type { ScreenId } from '../../types';
 import './production.css';
-import { allowLeaving, registerLeaveGuard } from './leaveGuard';
+import { afterLeaveApproval, registerLeaveGuard } from './leaveGuard';
 import { canEditProjectContent, canManageProject, PROJECT_ARCHIVED_REASON, projectArchived } from '../../domain/projectAccess';
 import { RepairTemplatesPage } from '../templates/RepairTemplatesPage';
 import { APPLICATION_NAVIGATION, type ApplicationNavigation } from '../../app/navigationHistory';
@@ -41,6 +41,23 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
   const [route, setRoute] = useState<Route>(() => readLiveRoute(initialSearch ?? window.location.search));
   const [searchOpen, setSearchOpen] = useState(false);
   const leaveGuard = navigation.guard;
+  const pendingLeave = useRef<(() => void) | null>(null);
+  const [leaveDialog, setLeaveDialog] = useState(false);
+  useEffect(() => {
+    leaveGuard.ask = (resume) => {
+      if (pendingLeave.current) return;
+      pendingLeave.current = resume;
+      setLeaveDialog(true);
+    };
+    return () => { delete leaveGuard.ask; pendingLeave.current = null; };
+  }, [leaveGuard]);
+  const finishLeave = (discard: boolean) => {
+    const resume = pendingLeave.current;
+    pendingLeave.current = null;
+    setLeaveDialog(false);
+    if (discard) resume?.();
+  };
+  const guardNavigation = (go: () => void) => afterLeaveApproval(leaveGuard, go);
   const registerStudioLeaveGuard = useCallback((guard: () => boolean) => registerLeaveGuard(leaveGuard, guard), [leaveGuard]);
   const [workspaceAssets, setWorkspaceAssets] = useState<Record<string, string>>(() => route.projectId && route.assetId ? { [route.projectId]: route.assetId } : {});
   const [notice, setNotice] = useState(''), [busy, setBusy] = useState(false);
@@ -57,7 +74,7 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
   };
   useEffect(() => { void refreshSession(); }, []);
   useEffect(() => {
-    const expired = () => { setSession({ authenticated: false, username: '', displayName: '', role: 'MEMBER' }); setNotice('登录已失效，请重新登录。'); };
+    const expired = () => { pendingLeave.current = null; setLeaveDialog(false); setSession({ authenticated: false, username: '', displayName: '', role: 'MEMBER' }); setNotice('登录已失效，请重新登录。'); };
     const restored = () => setRoute(readLiveRoute(window.location.search));
     const keydown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { if (!session?.authenticated) return; event.preventDefault(); setSearchOpen(value => !value); }
@@ -74,32 +91,42 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
   const navigate = (page: PageName, projectId = currentProject?.id ?? '', assetId = '', studioView?: 'compare', archiveId?: string, taskId?: string, consoleMode?: Route['consoleMode']) => {
     const next = { page, projectId, assetId, ...(consoleMode ? { consoleMode } : {}), ...(studioView ? { studioView } : {}), ...(archiveId ? { archiveId } : {}), ...(taskId ? { taskId } : {}) };
     if (liveRouteUrl(next) === liveRouteUrl(route)) { setSearchOpen(false); return; }
-    if (!allowLeaving(leaveGuard)) return;
-    if ((page === 'studio' || page === 'analysis') && assetId) setWorkspaceAssets(previous => ({ ...previous, [projectId]: assetId }));
-    let agentReturnAsset = '';
-    if (page === 'harness' && currentProject?.id === projectId) {
-      if (route.page === 'studio' || route.page === 'analysis') agentReturnAsset = route.assetId;
-      else if (route.page === 'harness') agentReturnAsset = window.history.state?.agentReturnAsset ?? '';
-    }
-    navigation.push(liveRouteUrl(next), agentReturnAsset ? { agentReturnAsset } : {}); setRoute(next); setSearchOpen(false);
+    guardNavigation(() => {
+      if ((page === 'studio' || page === 'analysis') && assetId) setWorkspaceAssets(previous => ({ ...previous, [projectId]: assetId }));
+      let agentReturnAsset = '';
+      if (page === 'harness' && currentProject?.id === projectId) {
+        if (route.page === 'studio' || route.page === 'analysis') agentReturnAsset = route.assetId;
+        else if (route.page === 'harness') agentReturnAsset = window.history.state?.agentReturnAsset ?? '';
+      }
+      navigation.push(liveRouteUrl(next), agentReturnAsset ? { agentReturnAsset } : {});
+      setRoute(next);
+      setSearchOpen(false);
+    });
+  };
+  const openExhibit = (id: string, editing: boolean) => {
+    if (!currentProject) return;
+    const studio = (route.page === 'studio' || route.page === 'analysis') && !!route.assetId;
+    const next: Route = {
+      page: studio ? 'studio' : 'archives', projectId: currentProject.id,
+      assetId: studio ? route.assetId : '', archiveId: id, ...(editing ? { exhibitEdit: true } : {}),
+    };
+    if (liveRouteUrl(next) === liveRouteUrl(route)) return;
+    guardNavigation(() => { navigation.push(liveRouteUrl(next)); setRoute(next); });
   };
   const selectProject = (project: Project) => { navigate('assets', project.id); };
   const openAdminPanel = (adminPanel?: AdminPanel) => {
     const next: Route = { page: 'workspace', projectId: '', assetId: '', ...(adminPanel ? { adminPanel } : {}) };
     if (liveRouteUrl(next) === liveRouteUrl(route)) return;
-    if (!allowLeaving(leaveGuard)) return;
-    navigation.push(liveRouteUrl(next)); setRoute(next); setSearchOpen(false);
+    guardNavigation(() => { navigation.push(liveRouteUrl(next)); setRoute(next); setSearchOpen(false); });
   };
   const onAsset = (id: string, screen?: ScreenId) => navigate(screen === 's07' ? 'analysis' : 'studio', currentProject?.id, id, screen === 's10' ? 'compare' : undefined);
-  const logout = async () => {
-    if (busy || !allowLeaving(leaveGuard)) return; setBusy(true);
+  const logout = () => guardNavigation(async () => {
+    if (busy) return;
+    setBusy(true);
     try { await liveApi.logout(); setSession({ authenticated: false, username: '', displayName: '', role: 'MEMBER' }); }
     catch (error) { setNotice(apiMessage(error)); } finally { setBusy(false); }
-  };
-  const goHome = () => {
-    if (!allowLeaving(leaveGuard)) return;
-    navigation.push('/');
-  };
+  });
+  const goHome = () => guardNavigation(() => navigation.push('/'));
   const notify = (text: string) => setNotice(text);
   if (!session && !onDismissLogin) return <div className="live-app"><main className="grid min-h-dvh place-items-center">
     {sessionError ? <ErrorState error={sessionError} retry={() => { setSessionError(null); void refreshSession(); }} /> : <Pending label="正在恢复工作区会话" />}
@@ -134,7 +161,7 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
   const overview = () => navigate('workspace', session.role === 'ADMIN' ? '' : currentProject?.id);
   const agentReturnAsset = typeof window.history.state?.agentReturnAsset === 'string' ? window.history.state.agentReturnAsset : '';
   const overviewPages: PageName[] = ['projects', 'assets', 'members', 'users', 'account', 'resources', 'sources', 'templates', 'audit'];
-  const pageBack = (route.projectId && ['sources','templates','members','audit'].includes(route.page)) || (route.page==='archives' && !route.archiveId) || route.page === 'studio' || (route.page === 'import' && !canImport)
+  const pageBack = (route.projectId && ['sources','templates','members','audit'].includes(route.page)) || (route.page==='archives' && !route.archiveId) || (route.page === 'studio' && !route.archiveId) || (route.page === 'import' && !canImport)
     ? { label: '返回资产库', go: () => navigate('assets') }
     : overviewPages.includes(route.page) || (route.page === 'archives' && !route.archiveId)
       ? { label: '返回工作概览', go: overview } : undefined;
@@ -163,7 +190,7 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
       <motion.div key={`${route.page}|${currentProject?.id ?? ''}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: .18 }} className="flex flex-1 min-h-0 flex-col overflow-hidden">
       {session.role === 'ADMIN' && route.page === 'workspace' ? <LiveAdminOverviewPage key={session.username} username={session.username} panel={route.adminPanel} openPanel={openAdminPanel} onUsers={() => navigate('users', '')} /> :
         projects.error && (!projects.data || !isServiceUnavailable(projects.error)) ? <ErrorState error={projects.error} retry={projects.reload} /> : projects.loading && !projects.data ? <Pending label="正在读取授权项目" /> : route.page === 'projects' ? <ProjectsPage projects={projects.data ?? []} session={session} onSelect={selectProject} reload={projects.reload} notify={notify} /> :
-        (route.page === 'users' || route.page === 'members') ? <UsersPage key={`${session.username}|${route.page}|${route.projectId}`} session={session} projects={projects.data ?? []} initialProjectId={route.page === 'members' || session.role !== 'ADMIN' ? currentProject?.id : undefined} notify={notify} registerLeaveGuard={registerStudioLeaveGuard} /> :
+        (route.page === 'users' || route.page === 'members') ? <UsersPage key={`${session.username}|${route.page}|${route.projectId}`} session={session} projects={projects.data ?? []} initialProjectId={route.page === 'members' || session.role !== 'ADMIN' ? currentProject?.id : undefined} notify={notify} registerLeaveGuard={registerStudioLeaveGuard} guardProjectChange={guardNavigation} /> :
         route.page === 'account' ? <AccountPage session={session} onPasswordChanged={() => { setSession({ authenticated: false, username: '', displayName: '', role: 'MEMBER' }); notify('密码已更新，请使用新密码登录'); }} /> :
         route.page === 'resources' ? <LiveResourcesPage /> :
         route.page === 'sources' ? <LiveSourcesPage onImport={openImport} canImport={canImport} project={currentProject} username={session.username} /> :
@@ -175,15 +202,20 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
           mode={route.consoleMode ?? 'shared'} assetId={route.assetId} onScope={(mode, asset) => navigate('harness', currentProject.id, asset, undefined, undefined, undefined, mode)} backLabel={agentReturnAsset ? '返回模型工作台' : '返回资产库'} onBack={() => agentReturnAsset ? navigate('studio', currentProject.id, agentReturnAsset) : navigate('assets',currentProject.id)} /> :
         route.page === 'assets' ? <LiveAssetsPage key={currentProject.id} project={currentProject} session={session} projectLinks={projectLinks} onProjectRoute={navigateFromMenu} onOpen={onAsset} onImport={openImport} /> :
         route.page === 'import' ? (canImport ? <LiveImportPage key={currentProject.id} project={currentProject} username={session.username} canUpload={canImport} onCreated={onAsset} onBack={() => navigate('assets')} /> : <Empty title={projectArchived(currentProject) ? '项目已归档，不能导入' : '当前角色没有导入权限'}>{projectArchived(currentProject) ? PROJECT_ARCHIVED_REASON : '请联系项目所有者添加操作员权限。'}</Empty>) :
+        (route.page === 'archives' || route.page === 'studio') && route.archiveId ? <LiveArchiveShowcasePage
+          key={`${currentProject.id}|${route.archiveId}`} project={currentProject} archiveId={route.archiveId}
+          studioAssetId={route.page === 'studio' ? route.assetId : undefined} editing={!!route.exhibitEdit}
+          canEdit={canImport} admin={session.role === 'ADMIN'} registerLeaveGuard={registerStudioLeaveGuard}
+          onEdit={value => openExhibit(route.archiveId!, value)} onAsset={onAsset}
+          onBack={() => route.page === 'studio' ? navigate('studio', currentProject.id, route.assetId) : navigate('archives')} /> :
         (route.page === 'studio' || route.page === 'analysis') && route.assetId ? <LiveStudioPage key={route.assetId}
           assetId={route.assetId} project={currentProject} session={session} notify={notify}
           registerLeaveGuard={registerStudioLeaveGuard} onBack={() => navigate('assets')} onArchives={() => navigate('archives')}
-          onSelectAsset={onAsset} onImport={openImport} onOpenConsole={(taskId?: string) => navigate('harness', currentProject.id, '', undefined, undefined, taskId)}
+          onMakeExhibit={id=>openExhibit(id,true)} onSelectAsset={onAsset} onImport={openImport} onOpenConsole={(taskId?: string) => navigate('harness', currentProject.id, '', undefined, undefined, taskId)}
           initialAnalysisOpen={route.page === 'analysis'} initialCompareOpen={route.studioView === 'compare'}
           onExitAnalysis={() => navigate('studio', currentProject.id, route.assetId)} /> :
         route.page === 'tasks' ? <LiveJobsPage key={currentProject.id} project={currentProject} session={session} onAsset={onAsset} onLibrary={()=>navigate('assets',currentProject.id)} notify={notify} /> :
-        route.page === 'archives' && route.archiveId ? <LiveArchiveShowcasePage key={`${currentProject.id}|${route.archiveId}`} project={currentProject} archiveId={route.archiveId} onBack={() => navigate('archives')} onAsset={onAsset} /> :
-        route.page === 'archives' ? <LiveArchivesPage key={currentProject.id} project={currentProject} onAsset={onAsset} onShowcase={id => navigate('archives', currentProject.id, '', undefined, id)} /> :
+        route.page === 'archives' ? <LiveArchivesPage key={currentProject.id} project={currentProject} onMake={canImport ? id=>openExhibit(id,true) : undefined} onAsset={onAsset} onShowcase={id => navigate('archives', currentProject.id, '', undefined, id)} /> :
         <LiveOverviewPage key={currentProject.id} project={currentProject} session={session} onAsset={onAsset} onImport={openImport} onPage={navigate} />}
       </motion.div>
       </ProjectServiceBoundary>
@@ -191,6 +223,13 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
     {searchOpen && <SearchDialog project={currentProject} projects={projects.data ?? []} groups={navGroups} onClose={() => setSearchOpen(false)} onProject={selectProject} onAsset={onAsset} onRoute={navigateFromMenu} />}
     {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
     <AnimatePresence>{notice && <motion.div className="live-toast" role="status" initial={{ opacity: 0, y: 8, x: '-50%' }} animate={{ opacity: 1, y: 0, x: '-50%' }} exit={{ opacity: 0, y: 8, x: '-50%' }}>{notice}<button className="live-icon" style={{ width: 22, height: 22 }} aria-label="关闭通知" onClick={() => setNotice('')}><X size={14} /></button></motion.div>}</AnimatePresence>
+    {leaveDialog && <Modal title="离开当前编辑？" onClose={() => finishLeave(false)}>
+      <p className="live-muted">当前页面还有未保存的更改。</p>
+      <footer className="live-form-actions">
+        <button type="button" className="live-btn secondary" autoFocus onClick={() => finishLeave(false)}>继续编辑</button>
+        <button type="button" className="live-btn danger" onClick={() => finishLeave(true)}>放弃并离开</button>
+      </footer>
+    </Modal>}
   </div></DownloadPolicyProvider></MotionConfig>;
 }
 function ArrowIcon() { return <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3 10h13m-5-5 5 5-5 5" /></svg>; }

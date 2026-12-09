@@ -1,0 +1,176 @@
+[
+  {
+    "inputSha256": "ab67c0062cc7256fd5b6eb361131be901f6150cd6cab814c128c94107b79e873",
+    "candidateSha256": "59968b8b431e83ba31bb218dae0c2611dbfe3b0c9824d5c6ac9dc847d092a519",
+    "patchSha256": "b62dfa005a9244a78b6e02dcedbca8954089415d1c06932cbb13e24e3255bead",
+    "independentGeometry": {
+      "methodVersion": "frozen-surface-v1",
+      "selfIntersection": {
+        "status": "PASS",
+        "scope": "ALL_CANDIDATE_FACE_PAIRS_WITHOUT_SHARED_VERTEX",
+        "faceCount": 8040,
+        "testedPairCount": 1622,
+        "intersectionCount": 0,
+        "allEligiblePairsChecked": true,
+        "pairBudget": 160000,
+        "broadphaseBudget": 3000000,
+        "exampleFacePairs": [],
+        "intersectionToleranceMm": 9.7000000998378e-09
+      },
+      "wallThickness": {
+        "status": "EVALUATED",
+        "scope": "AREA_STRATIFIED_FACE_CENTRES_FIRST_NORMAL_EXIT",
+        "sampleCount": 96,
+        "validCount": 96,
+        "distanceMm": {
+          "min": 31.92548440300382,
+          "p05": 32.069940717439934,
+          "median": 41.95530273139838,
+          "p95": 42.288022819172184,
+          "max": 43.38404728477461,
+          "mean": 39.76455538032326
+        },
+        "units": "mm",
+        "minimumRequiredMm": null,
+        "minimumFacingCosine": 0.5,
+        "isGuaranteedMinimum": false,
+        "seed": 6109,
+        "assessment": "NO_SPECIFIED_THRESHOLD",
+        "rayToleranceMm": 9.700000099837801e-08,
+        "sampledFaceFraction": 0.011940298507462687,
+        "validFraction": 1.0,
+        "requestedSampleCount": 96
+      },
+      "shapeAccuracy": {
+        "status": "EVALUATED",
+        "scope": "PAIRED_SYNTHETIC_WITHHELD_REGION",
+        "units": "mm",
+        "seed": 4108,
+        "samplesPerDirection": 1024,
+        "patchToTruthMm": {
+          "min": 0.004836550671766116,
+          "p05": 0.005292283358794087,
+          "median": 0.01022290416782182,
+          "p95": 0.01863579146692846,
+          "max": 0.02613278491395341,
+          "mean": 0.010809355012144353
+        },
+        "truthToPatchMm": {
+          "min": 0.004890172210145605,
+          "p05": 0.005259462236357819,
+          "median": 0.010282411007846414,
+          "p95": 0.01786709417902683,
+          "max": 0.023060900497256644,
+          "mean": 0.010624417830746065
+        },
+        "referenceSha256": "a9bf9643d830ec0a24199b26d9c9c39b57c61df6a1a06f0c1672f32aaa416d5c",
+        "inputSha256": "ab67c0062cc7256fd5b6eb361131be901f6150cd6cab814c128c94107b79e873",
+        "worstP95Mm": 0.01863579146692846
+      }
+    },
+    "checks": [
+      {
+        "id": "global_self_intersection",
+        "status": "PASS",
+        "message": "检验 1622 对候选非邻接面，未发现交叉。"
+      },
+      {
+        "id": "sampled_wall_thickness",
+        "status": "EVALUATED",
+        "message": "法线对壁采样命中 96/96，采样最小厚度 31.925 mm。未指定最低壁厚要求。"
+      },
+      {
+        "id": "shape_accuracy",
+        "status": "EVALUATED",
+        "message": "与独立保留的缺失区域双向比对，每向 1024 个采样点，较差方向 P95 0.0186 mm。"
+      }
+    ]
+  },
+  {
+    "inputSha256": "ab67c0062cc7256fd5b6eb361131be901f6150cd6cab814c128c94107b79e873",
+    "candidateSha256": "84ea71afc28619c1c8945c67813fabc53b0b87a7855ce0a75ba5f80d733b9cd2",
+    "patchSha256": "8daa324a1d94e9785147c077312efa7fc907875e49741b3ae0b9259059bffbc7",
+    "independentGeometry": {
+      "methodVersion": "frozen-surface-v1",
+      "selfIntersection": {
+        "status": "PASS",
+        "scope": "ALL_CANDIDATE_FACE_PAIRS_WITHOUT_SHARED_VERTEX",
+        "faceCount": 11722,
+        "testedPairCount": 46125,
+        "intersectionCount": 0,
+        "allEligiblePairsChecked": true,
+        "pairBudget": 160000,
+        "broadphaseBudget": 3000000,
+        "exampleFacePairs": [],
+        "intersectionToleranceMm": 9.7000000998378e-09
+      },
+      "wallThickness": {
+        "status": "EVALUATED",
+        "scope": "AREA_STRATIFIED_FACE_CENTRES_FIRST_NORMAL_EXIT",
+        "sampleCount": 96,
+        "validCount": 96,
+        "distanceMm": {
+          "min": 24.277940305047103,
+          "p05": 31.686553324929257,
+          "median": 41.95300324149593,
+          "p95": 41.96197307395751,
+          "max": 42.733593459228814,
+          "mean": 38.61252502777244
+        },
+        "units": "mm",
+        "minimumRequiredMm": null,
+        "minimumFacingCosine": 0.5,
+        "isGuaranteedMinimum": false,
+        "seed": 6109,
+        "assessment": "NO_SPECIFIED_THRESHOLD",
+        "rayToleranceMm": 9.700000099837801e-08,
+        "sampledFaceFraction": 0.008189728715236308,
+        "validFraction": 1.0,
+        "requestedSampleCount": 96
+      },
+      "shapeAccuracy": {
+        "status": "EVALUATED",
+        "scope": "PAIRED_SYNTHETIC_WITHHELD_REGION",
+        "units": "mm",
+        "seed": 4108,
+        "samplesPerDirection": 1024,
+        "patchToTruthMm": {
+          "min": 0.0017397067553395777,
+          "p05": 0.43838933013553677,
+          "median": 4.2293313794496505,
+          "p95": 11.08255845615259,
+          "max": 12.920519011093427,
+          "mean": 4.850433330961882
+        },
+        "truthToPatchMm": {
+          "min": 0.028296727887992645,
+          "p05": 0.763802731794398,
+          "median": 6.267106023121654,
+          "p95": 13.06616349245108,
+          "max": 13.89664685862609,
+          "mean": 6.591989556061519
+        },
+        "referenceSha256": "a9bf9643d830ec0a24199b26d9c9c39b57c61df6a1a06f0c1672f32aaa416d5c",
+        "inputSha256": "ab67c0062cc7256fd5b6eb361131be901f6150cd6cab814c128c94107b79e873",
+        "worstP95Mm": 13.06616349245108
+      }
+    },
+    "checks": [
+      {
+        "id": "global_self_intersection",
+        "status": "PASS",
+        "message": "检验 46125 对候选非邻接面，未发现交叉。"
+      },
+      {
+        "id": "sampled_wall_thickness",
+        "status": "EVALUATED",
+        "message": "法线对壁采样命中 96/96，采样最小厚度 24.278 mm。未指定最低壁厚要求。"
+      },
+      {
+        "id": "shape_accuracy",
+        "status": "EVALUATED",
+        "message": "与独立保留的缺失区域双向比对，每向 1024 个采样点，较差方向 P95 13.0662 mm。"
+      }
+    ]
+  }
+]

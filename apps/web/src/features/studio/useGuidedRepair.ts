@@ -4,6 +4,7 @@ import { useRefresh, useRemote } from '../production/ui';
 import type { Job, RepairPlan } from '../production/types';
 import { createSuggestedPlan, guidedParameters, recognize, reviseSuggestion, selectionSummary, suggestedSelections, type RepairSuggestion } from './guidedRepair';
 import type { ContextSelection } from './contextTypes';
+import { isServiceUnavailable } from '../../shared/api/client';
 
 interface Options {
   jobs: Job[];
@@ -20,6 +21,7 @@ export function useGuidedRepair({ asset, username, version, canWrite, revision, 
   const [readError, setReadError] = useState('');
   const [actionError, setActionError] = useState('');
   const [request, setRequest] = useState('');
+  const [needsReceipt, setNeedsReceipt] = useState(false);
   const lock = useRef(false);
   const currentScope = useRef(scope); currentScope.current = scope;
   const [edits, setEdits] = useState<Record<string, ContextSelection['role']>>({});
@@ -38,7 +40,7 @@ export function useGuidedRepair({ asset, username, version, canWrite, revision, 
     setRecord(undefined); setReadError(''); setActionError(''); setEdits({}); setGoal(null); setIssued(null);
     if (version) recognize(asset, version, canWrite && intent, controller.signal)
       .then(value => { if (!controller.signal.aborted) {
-        setRecord({ scope, value }); if (value && intent) {
+        setRecord({ scope, value }); setNeedsReceipt(false); if (value && intent) {
           try { sessionStorage.removeItem(intentKey); } catch { /* optional tab recovery */ }
           setIntent(false);
         }
@@ -51,13 +53,20 @@ export function useGuidedRepair({ asset, username, version, canWrite, revision, 
   const customized = selections.some((selection, index) => selection.role !== suggestion?.items[index]?.role);
   const rangeSummary = customized ? selectionSummary(selections) : suggestion?.summary ?? '';
   const goal = goalEdit ?? linkedPlan?.goal ?? (customized ? `${rangeSummary}保留已扫描到的有效表面和指定开口，完成后检查新增补片。` : suggestion?.goal ?? '');
-  const occupied = blocked || !!request || planning;
+  const occupied = blocked || !!request || planning || needsReceipt;
   const stale = linkedPlan && revision !== undefined && linkedPlan.contextRevision !== undefined && linkedPlan.contextRevision !== revision;
   const edited = goalEdit !== null || Object.keys(edits).length > 0;
   async function act(kind: string, fn: () => Promise<void>) {
     if (!canWrite || occupied || lock.current) return;
     lock.current = true; setRequest(kind); setActionError('');
-    try { await fn(); } catch (error) { if (currentScope.current === scope) setActionError(apiMessage(error)); }
+    try { await fn(); } catch (error) {
+      if (currentScope.current === scope) {
+        if (isServiceUnavailable(error)) {
+          setNeedsReceipt(true);
+          setActionError('连接中断，提交结果待核对。请重新读取识别结果，查看已保存的方案或任务。');
+        } else setActionError(apiMessage(error));
+      }
+    }
     finally { lock.current = false; setRequest(''); }
   }
   return {
@@ -69,7 +78,7 @@ export function useGuidedRepair({ asset, username, version, canWrite, revision, 
       try { sessionStorage.setItem(intentKey,'waiting'); } catch { /* optional tab recovery */ }
       setIntent(true); if (intent) recheck(n=>n+1);
     },
-    retry: () => recheck(n => n + 1),
+    retry: () => { plan.reload(); recheck(n => n + 1); },
     revise: () => act('revise', async () => {
       if (!version || !planId) return;
       const updated = await reviseSuggestion(asset, version, planId);

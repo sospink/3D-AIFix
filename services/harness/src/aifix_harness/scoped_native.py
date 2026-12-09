@@ -189,7 +189,6 @@ class ProjectNative(NativeConsole):
         await self.refresh_history(self.identity)
         home = self.root / "home"
         env = native_environment(home, self.secret) | child_environment(str(home))
-        route = env["HARNESS_PROVIDER"]
         env["AIFIX_CONSOLE_MODE"] = self.mode
         env["AIFIX_CONSOLE_AUDIT"] = str(self.root / "admissions.jsonl")
         env["AIFIX_CONSOLE_CATALOG"] = str(self.root / "catalog.revision")
@@ -203,10 +202,8 @@ class ProjectNative(NativeConsole):
                 ensure_ascii=False,
             )
         env["AIFIX_CONSOLE_PROMPT"] = prompt
-        env["AIFIX_MODEL"] = (
-            env.get("AI_PROXY_MODEL" if route == "proxy" else "DEEPSEEK_MODEL") or "deepseek-flash"
-        )
-        env["AIFIX_PROVIDER"] = "reform-proxy" if route == "proxy" else "deepseek-official"
+        env["AIFIX_MODEL"] = env.get("AI_PROXY_MODEL") or "unconfigured"
+        env["AIFIX_PROVIDER"] = "reform-proxy"
         disabled = (
             {
                 "authentication-token",
@@ -218,6 +215,7 @@ class ProjectNative(NativeConsole):
             if self.mode == "admin"
             else MEMBER_DISABLED
         )
+        disabled = disabled | {"llm-deepseek", "deepseek-auth", "deepseek-llm-api-extensions"}
         patch = "".join(f"- id: {name}\n  disabled: true\n" for name in sorted(disabled))
         if self.mode != "admin":
             patch += """- id: preset-standard
@@ -233,10 +231,8 @@ class ProjectNative(NativeConsole):
           complete: true
           includeRuntimeContext: false
 """
-        if route == "proxy":
-            # web already mounts llm-pi-ai. Configure its existing row; sdk-minimal
-            # instead needs to insert one using the SDK-only proxy.patch.yml.
-            patch += """- id: llm-pi-ai
+        # The web profile already declares llm-pi-ai.
+        patch += """- id: llm-pi-ai
   disabled: false
   config:
     providers:

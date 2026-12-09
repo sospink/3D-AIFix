@@ -212,6 +212,24 @@ def table_state(connection):
 
 
 RELATIONS = {
+    "exhibit_source": ("exhibit_versions", "archives",
+        "SELECT COUNT(*) FROM exhibit_versions v LEFT JOIN archives a ON a.id=v.archive_id "
+        "WHERE a.id IS NULL OR a.project_id<>v.project_id OR a.version_id<>v.source_version_id"),
+    "exhibit_published_head": ("exhibit_heads", "exhibit_versions",
+        "SELECT COUNT(*) FROM exhibit_heads h LEFT JOIN exhibit_versions v ON v.id=h.current_id "
+        "WHERE h.current_id IS NOT NULL AND (v.id IS NULL OR v.archive_id<>h.archive_id OR v.status<>'PUBLISHED')"),
+    "exhibit_file_origin": ("exhibit_files", "exhibit_versions",
+        "SELECT COUNT(*) FROM exhibit_files f LEFT JOIN exhibit_versions v ON f.original_exhibit_id=v.id "
+        "WHERE v.id IS NULL OR f.archive_id<>v.archive_id"),
+    "exhibit_selected_files": ("exhibit_versions", "exhibit_files",
+        "SELECT COUNT(*) FROM exhibit_versions v LEFT JOIN exhibit_files m ON m.id=v.model_file_id "
+        "LEFT JOIN exhibit_files c ON c.id=v.cover_file_id LEFT JOIN exhibit_files r ON r.id=v.reference_file_id "
+        "WHERE (v.model_file_id IS NOT NULL AND (m.id IS NULL OR m.archive_id<>v.archive_id OR m.kind<>'MODEL')) "
+        "OR (v.cover_file_id IS NOT NULL AND (c.id IS NULL OR c.archive_id<>v.archive_id OR c.kind<>'COVER')) "
+        "OR (v.reference_file_id IS NOT NULL AND (r.id IS NULL OR r.archive_id<>v.archive_id OR r.kind<>'REFERENCE'))"),
+    "exhibit_generation_scope": ("exhibit_generation_stages", "exhibit_versions",
+        "SELECT COUNT(*) FROM exhibit_generation_stages s LEFT JOIN exhibit_versions v ON v.id=s.version_id "
+        "WHERE v.id IS NULL OR v.project_id<>s.project_id OR v.created_by<>s.actor"),
     "assets_project": ("assets", "projects",
         "SELECT COUNT(*) FROM assets a LEFT JOIN projects p ON p.id=a.project_id WHERE p.id IS NULL"),
     "versions_asset": ("asset_versions", "assets",
@@ -308,11 +326,32 @@ def assert_idle(connection):
         )
         if cursor.fetchone()[0]:
             raise RecoveryError("Active tasks remain. Wait for completion or cancel them first.")
+        cursor.execute(
+            "SELECT COUNT(*) FROM information_schema.TABLES "
+            "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='exhibit_generation_stages'"
+        )
+        if cursor.fetchone()[0]:
+            cursor.execute(
+                "SELECT COUNT(*) FROM exhibit_generation_stages WHERE status IN "
+                "('QUEUED','CHECKING','PREPARING','SUBMITTING','POLLING','TRANSFERRING','MERGING')"
+            )
+            if cursor.fetchone()[0]:
+                raise RecoveryError("Active exhibition stages remain. Wait for completion or cancel them first.")
 
 
 def object_references(connection, state):
     rows = []
     with connection.cursor() as cursor:
+        if (isinstance(state, dict) and
+                "motion_object_key" in state.get("exhibit_generation_stages", {}).get("columns", [])):
+            cursor.execute(
+                "SELECT motion_object_key,motion_byte_size,motion_sha256 FROM exhibit_generation_stages "
+                "WHERE motion_object_key IS NOT NULL"
+            )
+            rows.extend(cursor.fetchall())
+        if "exhibit_files" in state:
+            cursor.execute("SELECT object_key,byte_size,sha256 FROM exhibit_files")
+            rows.extend(cursor.fetchall())
         if "asset_files" in state:
             cursor.execute("SELECT object_key,byte_size,sha256 FROM asset_files WHERE published=true")
             rows.extend(cursor.fetchall())

@@ -28,7 +28,7 @@ export function DownloadPolicyPanel({ project, session, notify, registerLeaveGua
     if (!current || draft) return;
     setDraft({ baseRevision: current.revision, rules: cloneDownloadRules(current.rules), baseRules: cloneDownloadRules(current.rules) });
   }, [current?.revision, current?.projectId]);
-  useEffect(() => registerLeaveGuard?.(() => !dirtyRef.current || window.confirm('文件访问策略尚未保存。草稿保留在当前标签页，是否离开？')), [registerLeaveGuard]);
+  useEffect(() => registerLeaveGuard?.(() => !dirtyRef.current), [registerLeaveGuard]);
   useEffect(() => {
     if (!dirty) return;
     const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };

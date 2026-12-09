@@ -14,7 +14,7 @@ export function RepairTemplatesPage({ project, session, notify, registerLeaveGua
   const [search, setSearch] = useState(''), [q, setQ] = useState(''), [enabled, setEnabled] = useState(''), [page, setPage] = useState(1);
   const [edit, setEdit] = useState<RepairTemplate | 'new' | null>(null), [detail, setDetail] = useState<RepairTemplate | null>(null), [remove, setRemove] = useState<RepairTemplate | null>(null), [toggle, setToggle] = useState<RepairTemplate | null>(null);
   const [dirty, setDirty] = useState(false); const dirtyRef = useRef(dirty); dirtyRef.current = dirty;
-  useEffect(() => registerLeaveGuard?.(() => !dirtyRef.current || window.confirm('模板编辑尚未保存。草稿暂存在当前标签页，是否离开？')), [registerLeaveGuard]);
+  useEffect(() => registerLeaveGuard?.(() => !dirtyRef.current), [registerLeaveGuard]);
   useEffect(() => { if (!dirty) return; const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; }; window.addEventListener('beforeunload', beforeUnload); return () => window.removeEventListener('beforeunload', beforeUnload); }, [dirty]);
   useEffect(() => { if (search.trim() === q) return; const timer = window.setTimeout(() => { setQ(search.trim()); setPage(1); }, 250); return () => window.clearTimeout(timer); }, [search, q]);
   const templates = useRemote(`${project.id}|${q}|${enabled}|${page}`, () => liveApi.repairTemplates(project.id, q, enabled, page, 12));

@@ -66,12 +66,23 @@ export function Modal({ title, children, onClose, wide = false }: { title: strin
     <div className="live-dialog-content">{children}</div>
   </dialog>;
 }
-export function Confirm({ title, description, action, danger = false, disabled = false, disabledReason, onClose, onConfirm }: { title: string; description: string; action: string; danger?: boolean; disabled?: boolean; disabledReason?: string; onClose: () => void; onConfirm: () => Promise<unknown> }) {
+export function Confirm({ title, description, action, children, danger = false, disabled = false, disabledReason, onClose, onConfirm }: { title: string; description: string; action: string; children?: ReactNode; danger?: boolean; disabled?: boolean; disabledReason?: string; onClose: () => void; onConfirm: () => Promise<unknown> }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
-  return <Modal title={title} onClose={() => { if (!busy) onClose(); }}>
+  const processing = useRef(false);
+  const close = () => { if (!processing.current) onClose(); };
+  const submit = async () => {
+    if (disabled || processing.current) return;
+    processing.current = true;
+    setBusy(true); setError('');
+    try { await onConfirm(); onClose(); }
+    catch (e) { setError(apiMessage(e)); }
+    finally { processing.current = false; setBusy(false); }
+  };
+  return <Modal title={title} onClose={close}>
     <p className="live-muted">{description}</p>{disabled && disabledReason && <Notice tone="info">{disabledReason}</Notice>}{error && <Notice>{error}</Notice>}
-    <footer className="live-form-actions"><button className="live-btn secondary" disabled={busy} onClick={onClose}>返回</button>
-      <button className={`live-btn ${danger ? 'danger' : ''}`} disabled={busy || disabled} onClick={async () => { if (disabled) return; setBusy(true); setError(''); try { await onConfirm(); onClose(); } catch (e) { setError(apiMessage(e)); } finally { setBusy(false); } }}>{busy ? <LoaderCircle size={15} className="live-spin" /> : <Check size={15} />}{busy ? '正在处理' : action}</button></footer>
+    {children && <fieldset disabled={busy}>{children}</fieldset>}
+    <footer className="live-form-actions"><button type="button" className="live-btn secondary" disabled={busy} onClick={close}>返回</button>
+      <button type="button" className={`live-btn ${danger ? 'danger' : ''}`} disabled={busy || disabled} onClick={submit}>{busy ? <LoaderCircle size={15} className="live-spin" /> : <Check size={15} />}{busy ? '正在处理' : action}</button></footer>
   </Modal>;
 }
 export function Pagination({ page, size, total, change }: { page: number; size: number; total: number; change: (page: number) => void }) {

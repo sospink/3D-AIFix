@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { CanvasLoading } from './CanvasLoading';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -107,6 +108,7 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
   const homeCameraRef = useRef(homeCameraPose);
   homeCameraRef.current = homeCameraPose;
   const [webglError, setWebglError] = useState(false);
+  const [firstFrame, setFirstFrame] = useState(false);
 
   // Store latest props & callbacks in refs so scene never tears down on UI updates
   const callbacksRef = useRef({
@@ -311,6 +313,8 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
     let renderBusy = false;
     let renderDirty = false;
     let isDisposed = false;
+    let presented = false;
+    setFirstFrame(false);
     let isResettingCamera = false;
     let lastEmitTs = 0;
     let previewedAsset = '';
@@ -420,6 +424,10 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
         }
 
         renderer.render(scene, camera);
+        if (!presented) {
+          presented = true;
+          setFirstFrame(true);
+        }
         if (callbacksRef.current.onPreviewImage && previewedAsset !== stateRef.current.assetId) {
           const current = sceneHandleRef.current;
           if (current) {
@@ -776,14 +784,14 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
   }
 
   return (
-    <div
+    <><div
       ref={mountRef}
       data-testid={testId}
       data-asset-id={assetId}
       data-selected-region={selectedRegion ?? 'none'}
       data-wireframe={wireframe ? 'on' : 'off'}
       data-patch-only={patchOnly ? 'on' : 'off'}
-      className="absolute inset-0 w-full h-full overflow-hidden touch-none select-none"
-    />
+      className={`absolute inset-0 w-full h-full overflow-hidden touch-none select-none ${firstFrame ? 'canvas-first-frame' : ''}`}
+    />{!firstFrame && <CanvasLoading label="正在渲染首帧" />}</>
   );
 };

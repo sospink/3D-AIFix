@@ -12,7 +12,7 @@ export function ConsoleAssetPicker({ projectId, choose, close }: {
   const assets = useRemote(`${projectId}/${page}/${query}`, () => liveApi.assets(projectId, query.trim(), page, size));
   return <Modal title="选择要咨询的资产" onClose={close}>
     <label className="live-field">搜索资产
-      <input autoFocus value={query} placeholder="名称或编号" onChange={event => { setQuery(event.target.value); setPage(1); }} />
+      <input className="kin-search-surface" autoFocus value={query} placeholder="名称或编号" onChange={event => { setQuery(event.target.value); setPage(1); }} />
     </label>
     {assets.error ? <ErrorState error={assets.error} retry={assets.reload}/> : assets.loading && !assets.data ? <Pending label="正在读取项目资产"/> : <>
       {!assets.data?.items.length && <p className="live-muted">{query ? '没有匹配的资产。' : '当前项目还没有资产。'}</p>}

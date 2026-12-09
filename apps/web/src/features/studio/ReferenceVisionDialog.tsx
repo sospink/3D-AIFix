@@ -20,6 +20,8 @@ export function ReferenceVisionDialog({ binding: b, initialReferenceId = '', onC
   const [storageNotice, setStorageNotice] = useState('');
   const [manual, setManual] = useState<VisionNoteDraft | null>(null), [confirmAction, setConfirmAction] = useState<'APPLY' | 'CANCEL' | null>(null);
   const [pending, setPending] = useState<PendingVisionSubmission | null>(null);
+  type PendingSwitch = { type: 'close' } | { type: 'record' | 'image'; id: string };
+  const [pendingSwitch, setPendingSwitch] = useState<PendingSwitch | null>(null);
   const requestLock = useRef(false), postAbort = useRef<AbortController | null>(null), mounted = useRef(true);
   const callbacks = useRef(b); callbacks.current = b;
   const source = b.references.find(item => item.id === referenceId && item.kind === 'IMAGE' && item.file);
@@ -75,11 +77,21 @@ export function ReferenceVisionDialog({ binding: b, initialReferenceId = '', onC
     if (request && !activeJob(request.status)) { callbacks.current.onTaskChange(); history.reload(); }
   }, [request?.id, request?.status]);
   useEffect(() => { if (!permitted) { postAbort.current?.abort(); setConsent(false); setConfirmed(false); } }, [permitted, access.cacheKey]);
-  const close = () => { if (!manualDirty || window.confirm('人工引用说明尚未保存，草稿会保留在当前标签页，是否关闭？')) onClose(); };
-  const switchRequest = (id: string) => {
-    if (manualDirty && !window.confirm('切换记录会收起当前人工说明，草稿保留在本标签页，是否继续？')) return;
-    setRequestId(id); setError(''); setConfirmed(false);
+  const applySwitch = (next: PendingSwitch) => {
+    if (next.type === 'close') { onClose(); return; }
+    if (next.type === 'record') {
+      setRequestId(next.id);
+    } else {
+      setReferenceId(next.id); setRequestId(''); setConsent(false);
+    }
+    setConfirmed(false); setError('');
   };
+  const requestSwitch = (next: PendingSwitch) => {
+    if (manualDirty) setPendingSwitch(next);
+    else applySwitch(next);
+  };
+  const close = () => requestSwitch({ type: 'close' });
+  const switchRequest = (id: string) => { if (id !== requestId) requestSwitch({ type: 'record', id }); };
   const start = async () => {
     if (requestLock.current || !available || !source?.file || !consent || !permitted || !b.canRequest || running) return;
     const attempt = pending ?? { referenceId, sourceSha256: source.file.sha256, revision: b.revision, idempotencyKey: randomUuid(), expectedProvider: capability!.provider, expectedModel: capability!.model };
@@ -117,8 +129,7 @@ export function ReferenceVisionDialog({ binding: b, initialReferenceId = '', onC
         !available || !capability ? <Notice tone="info">{capability?.reason || '当前未启用参考图理解，或当前提供商不支持此图像路径。'}可以查看已有记录，不能提交新图像。</Notice> :
           <section className="live-section"><h3 className="text-[14px] mb-2">本次图像与数据去向</h3>
             <StudioSelect aria-label="本次理解的参考图" value={referenceId} onValueChange={value => {
-              if (manualDirty && !window.confirm('人工引用草稿将保留，是否切换本次参考图？')) return;
-              setReferenceId(value); setRequestId(''); setConsent(false); setError('');
+              if (value !== referenceId) requestSwitch({ type: 'image', id: value });
             }} disabled={busy || running} placeholder="选择一张当前参考图" options={images.map(image => ({ value: image.id, label: image.title }))} />
             {source?.file && <div className="my-3 text-[12px] text-text-secondary space-y-1"><p>{source.title} · {source.file.width} × {source.file.height}px · {bytesLabel(source.file.byteSize)}</p><p className="break-all font-technical text-[11px]">原图 SHA-256：{source.file.sha256}</p></div>}
             <p className="live-muted break-words">本次提供商：{pending?.expectedProvider ?? capability.provider} · 本次模型：{pending?.expectedModel ?? capability.model}。本机代理可能继续转发至上游AI服务，不等同离线处理。</p>
@@ -177,5 +188,10 @@ export function ReferenceVisionDialog({ binding: b, initialReferenceId = '', onC
           } catch (cause) { setError(apiMessage(cause)); throw cause; }
         }
       }} />}
+    {pendingSwitch && <Confirm
+      title={pendingSwitch.type === 'close' ? '关闭人工引用说明？' : pendingSwitch.type === 'record' ? '切换理解记录？' : '切换参考图？'}
+      description="当前人工引用说明尚未保存，草稿会保留在本标签页。"
+      action={pendingSwitch.type === 'close' ? '保留草稿并关闭' : '保留草稿并切换'}
+      onClose={() => setPendingSwitch(null)} onConfirm={async () => applySwitch(pendingSwitch)} />}
   </Modal>;
 }

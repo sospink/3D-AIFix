@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./components/StudioSelect.css";
+@import "./components/CanvasLoading.css";
 @import "./kin-theme.css";
 
 @theme {

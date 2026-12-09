@@ -5,6 +5,7 @@ import httpx
 from .client import WorkerApi
 from .config import Settings
 from .runner import run_once
+from .exhibit_stage import merge_once
 
 
 def main():
@@ -18,7 +19,7 @@ def main():
     try:
         while True:
             try:
-                worked = run_once(api)
+                worked = run_once(api) or merge_once(api)
                 if args.once:
                     print("task_processed" if worked else "no_tasks")
                     return

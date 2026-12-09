@@ -7,7 +7,7 @@ import type { BoundaryLoop } from '../production/types';
 import type { ContextSelection, ReferenceInput, RepairContextBundle, RepairContextDraft, RepairReference, ReferenceDimension } from './contextTypes';
 import { referenceContentPath, validateReference, validateSelections } from './contextValidation';
 import { useDownloadAccess } from '../projects/DownloadPolicyProvider';
-import { useRemote } from '../production/ui';
+import { Confirm, useRemote } from '../production/ui';
 import { liveApi } from '../production/api';
 import type { ReferenceVisionBinding } from './referenceVisionTypes';
 import { referenceVisionEnabled } from './referenceVision';
@@ -73,9 +73,15 @@ export function RepairContextPanel({ binding: b }: { binding: RepairContextBindi
     try { validateSelections(selections, b.boundaries.map(item => item.id)); await b.onSave(b.draft?.baseRevision ?? bundle.revision, selections, protection); setSaved('上下文已保存，旧草案需重新生成。'); }
     catch (cause) { setError(message(cause)); }
   };
-  const reload = () => { if (!dirty || window.confirm('重新读取将丢弃尚未保存的上下文编辑，是否继续？')) b.onReload(); };
+  const [confirmReload, setConfirmReload] = useState(false);
+  const reload = () => {
+    if (dirty) setConfirmReload(true);
+    else b.onReload();
+  };
   const opened = bundle?.references.find(item => item.id === expanded);
   return <div className="flex flex-col gap-3">
+    {confirmReload && <Confirm title="重新读取上下文？" description="尚未保存的选区和保护说明将被服务器上已保存的内容替换。"
+      action="放弃编辑并重新读取" danger disabled={b.busy} onClose={() => setConfirmReload(false)} onConfirm={async () => b.onReload()} />}
     <section className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-xs"><span className="text-[12px] text-[#929CA5]">选区上下文 · {bundle?.assetVersionId.slice(0, 8) ?? '待分析'}</span>
         <div className="flex gap-1">{([{ value: 'REPAIR', label: 'R · 修复' }, { value: 'OPENING', label: 'O · 开口' }, { value: 'OBSERVED', label: 'F · 保留' }] as const).map(tab => <button type="button" key={tab.value} onClick={() => b.onFocus(tab.value, selections.find(item => item.role === (tab.value === 'OPENING' ? 'OPENING' : 'REPAIR'))?.boundaryLoopId)} aria-pressed={b.focused === tab.value} className={`px-2 py-[3px] rounded-full text-[10.5px] border transition-colors ${b.focused === tab.value ? 'bg-[#342B20] text-[#EDB263] border-[#EDB263]/40' : 'bg-[#141617] text-[#929CA5] border-[#2B3136] hover:text-[#F0EEE9]'}`}>{tab.label}</button>)}</div>

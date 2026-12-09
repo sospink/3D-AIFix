@@ -96,13 +96,8 @@ def main():
     os.environ["AIFIX_REPAIR_METHODS"] = json.dumps(METHODS, ensure_ascii=False)
     os.environ["DSH_SYSTEM_PROMPT"] = SYSTEM_PROMPT
     profile = Path(__file__).parent / "profile/planner.patch.yml"
-    route = os.environ.get("HARNESS_PROVIDER", "deepseek")
-    if route not in ("deepseek", "proxy"):
-        raise ValueError("UNSUPPORTED_HARNESS_PROVIDER")
-    model = os.environ["AI_PROXY_MODEL" if route == "proxy" else "DEEPSEEK_MODEL"]
-    patches = [str(profile.resolve())]
-    if route == "proxy":
-        patches.append(str((profile.parent / "proxy.patch.yml").resolve()))
+    model = os.environ["AI_PROXY_MODEL"]
+    patches = [str(profile.resolve()), str((profile.parent / "proxy.patch.yml").resolve())]
     home = Path(os.environ["AIFIX_TASK_HOME"]).resolve()
     home.mkdir(parents=True, exist_ok=True, mode=0o700)
     workspace = Path(os.environ.get("AIFIX_TRACE_WORKSPACE", str(home))).resolve()
@@ -120,7 +115,7 @@ def main():
 
     with DeepSeekHarness(
         profile="sdk-minimal", patches=tuple(patches),
-        provider="reform-proxy" if route == "proxy" else "deepseek-official", model=model,
+        provider="reform-proxy", model=model,
         max_tokens=4096, cwd=str(workspace), dsh_home=str(home / "home"),
         initialize_timeout_seconds=30, request_timeout_seconds=30,
     ) as harness:

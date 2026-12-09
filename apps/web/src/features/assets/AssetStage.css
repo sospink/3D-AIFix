@@ -35,8 +35,8 @@
 .stage-item-copy small[data-stage=archived]::before { background:#9ed379; }
 .stage-index footer { margin-top:clamp(10px,2vh,20px); }
 .stage-index .live-pagination { margin:0; padding:8px 0 0; }
-.asset-library-shell input[type=search]{width:clamp(210px,23vw,410px)}
-@media(max-width:760px){.asset-stage{height:auto;grid-template-columns:1fr}.stage-show{height:clamp(330px,60vh,480px)}.stage-index{height:390px}.stage-show .archive-exhibit__model{inset:0 0 9%}.stage-height{right:10%}.stage-width{bottom:23%}.stage-caption{bottom:4%}.asset-library-shell{gap:12px}.asset-library-shell input[type=search]{width:min(90vw,310px)}}
+.asset-library-shell .asset-toolbar-search{width:clamp(210px,23vw,410px)}
+@media(max-width:760px){.asset-stage{height:auto;grid-template-columns:1fr}.stage-show{height:clamp(330px,60vh,480px)}.stage-index{height:390px}.stage-show .archive-exhibit__model{inset:0 0 9%}.stage-height{right:10%}.stage-width{bottom:23%}.stage-caption{bottom:4%}.asset-library-shell{gap:12px}.asset-library-shell .asset-toolbar-search{width:min(90vw,310px)}}
 
 @media (min-width: 761px) {
   .asset-library-shell:has(> .asset-stage) {

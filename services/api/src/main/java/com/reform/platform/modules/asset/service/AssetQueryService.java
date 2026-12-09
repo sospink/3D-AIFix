@@ -68,6 +68,7 @@ public class AssetQueryService {
         var result = asset(assetId, user);
         var versions =
                 assetVersionMapper.findAssetVersions(assetId).stream().map(this::version).toList();
+        FrozenQualityEvaluation.attach(versions);
         result.put("versions", versions);
         var current =
                 versions.stream()

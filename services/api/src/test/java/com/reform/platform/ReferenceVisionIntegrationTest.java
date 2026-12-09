@@ -45,6 +45,7 @@ import org.springframework.web.server.ResponseStatusException;
             "app.vision.enabled=true",
             "app.vision.proxy-supported=true",
             "HARNESS_PROVIDER=proxy",
+            "AI_PROXY_BASE_URL=http://127.0.0.1:8317/v1",
             "AI_PROXY_MODEL=gpt-6.1-sol",
             "AI_PROXY_API_KEY=unit-test-only-not-a-real-key"
         })
