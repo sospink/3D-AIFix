@@ -7,7 +7,9 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface StudioHistoryMapper {
-    List<Map<String,Object>> fileVersions(@Param("asset") String asset,@Param("limit") int limit,@Param("offset") long offset);
+    List<Map<String, Object>> fileVersions(
+            @Param("asset") String asset, @Param("limit") int limit, @Param("offset") long offset);
+
     long versionCount(@Param("asset") String asset, @Param("candidates") boolean candidates);
 
     List<Map<String, Object>> versions(

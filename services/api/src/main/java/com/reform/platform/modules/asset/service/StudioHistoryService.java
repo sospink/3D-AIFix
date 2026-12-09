@@ -61,8 +61,11 @@ public class StudioHistoryService {
                     page,
                     size);
         if (kind.equals("files")) {
-            var rows=history.fileVersions(asset,size,offset).stream().map(assets::version).toList();
-            return Values.page(rows,history.versionCount(asset,false),page,size);
+            var rows =
+                    history.fileVersions(asset, size, offset).stream()
+                            .map(assets::version)
+                            .toList();
+            return Values.page(rows, history.versionCount(asset, false), page, size);
         }
         if (!Set.of("versions", "candidates").contains(kind)) throw Values.bad("未知历史记录类型");
         boolean candidates = kind.equals("candidates");
