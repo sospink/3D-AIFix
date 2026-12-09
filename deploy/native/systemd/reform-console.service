@@ -8,6 +8,7 @@ User=reform-aifix
 Group=reform-aifix
 WorkingDirectory=/opt/reform-aifix/current/source
 EnvironmentFile=/opt/reform-aifix/shared/.env.local
+Environment=AIFIX_SETTINGS_DIR=/opt/reform-aifix/shared/settings
 Environment=PYTHONPATH=/opt/reform-aifix/current/source/services/harness/src
 ExecStart=/opt/reform-aifix/runtime/python/bin/python -m aifix_harness.console
 Restart=on-failure
