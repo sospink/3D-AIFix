@@ -1,7 +1,7 @@
 import type { RepairContextSnapshot } from '../studio/contextTypes';
 export type GlobalRole = 'ADMIN' | 'MEMBER';
 export type ProjectRole = 'OWNER' | 'EDITOR' | 'REVIEWER' | 'VIEWER';
-export type PageName = 'workspace' | 'assets' | 'tasks' | 'archives' | 'projects' | 'members' | 'users' | 'account' | 'audit' | 'resources' | 'sources' | 'import' | 'studio' | 'analysis' | 'harness' | 'templates';
+export type PageName = 'workspace' | 'assets' | 'tasks' | 'archives' | 'evidence' | 'projects' | 'members' | 'users' | 'account' | 'audit' | 'resources' | 'sources' | 'import' | 'studio' | 'analysis' | 'harness' | 'templates';
 export interface AgentConsoleEntry { entryUrl: string; readOnly: true; scope: 'GLOBAL_ADMIN_DIAGNOSTICS'; }
 export interface AgentConsoleStatus extends AgentConsoleEntry { enabled: boolean; available: boolean; requiresRole: 'ADMIN'; reason?: string; }
 export interface Session { authenticated: boolean; username: string; displayName: string; role: GlobalRole; }

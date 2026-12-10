@@ -1,5 +1,7 @@
 # API 入口与运行约定
 
+存证中心使用 `GET /api/v1/evidence-center/overview` 读取当前账号可查看的归档统计、最近记录和 WeBASE-Front 区块高度。`GET /api/v1/evidence-center/transactions/{hash}` 接收完整交易哈希，返回可读归档和已验证的回执字段。文件与链上记录分别核验，沿用 `POST /api/v1/archives/{id}/evidence/verify`。
+
 业务列表从第 1 页起查询。`GET /projects/page` 接受 `q`、`status`、`page`、`size`，返回当前账号可见的 `items` 和 `total`。`GET /assets/{id}/studio/history/{kind}` 分页读取 `versions`、`candidates` 或 `tasks`，工作台当前选择由 `GET /assets/{id}/studio` 单独读取。归档展示目录支持 `page` 和 `size`，同时返回当前发布指针及个人草稿。管理员概览通过 `nodePage`、`attentionPage`、`size` 分别指定节点和关注事项明细，两个指标均为完整范围内的数量。
 
 展示版本沿用 `/api/v1`、用户会话、CSRF 和项目文件策略。`GET /projects/{id}/exhibits/lookup` 根据采用版本定位归档。`GET` 和 `POST /archives/{id}/exhibits` 分别读取目录和创建或恢复当前用户的草稿。`PUT /exhibits/{id}` 保存，子路径 `/files` 上传，`/publish` 发布，`/restore` 恢复旧版。文件下载使用 `/exhibits/{id}/files/{file}/content` 并重新鉴权。

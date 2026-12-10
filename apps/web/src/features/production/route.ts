@@ -3,7 +3,7 @@ import type { AdminPanel } from '../admin/adminTypes';
 
 const ADMIN_PANELS = new Set<AdminPanel>(['resources', 'models', 'system', 'monitoring', 'attention', 'audit']);
 
-const PAGES = new Set<PageName>(['workspace', 'assets', 'tasks', 'archives', 'projects', 'members', 'users', 'account', 'audit', 'resources', 'sources', 'import', 'studio', 'analysis', 'harness', 'templates']);
+const PAGES = new Set<PageName>(['workspace', 'assets', 'tasks', 'archives', 'evidence', 'projects', 'members', 'users', 'account', 'audit', 'resources', 'sources', 'import', 'studio', 'analysis', 'harness', 'templates']);
 /** A successful explicit sign-in starts at the role's overview, without prior asset scope. */
 export function signInLandingRoute(): Route {
   return { page: 'workspace', projectId: '', assetId: '' };

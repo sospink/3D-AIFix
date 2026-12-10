@@ -109,6 +109,10 @@ public class WeBaseClient {
                 get(row, "/" + row.get("group_id") + "/web3/transactionReceipt/" + hash));
     }
 
+    public long blockHeight(Map<String, Object> target) {
+        return number(get(target, "/" + target.get("group_id") + "/web3/blockNumber"));
+    }
+
     public Map<String, Object> recoverReceipt(Map<String, Object> row, long block) {
         return recoverReceipt(row, block, () -> {});
     }

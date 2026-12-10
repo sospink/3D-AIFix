@@ -9,16 +9,16 @@ import { useState } from 'react';
 import { ArchiveDetail } from './LiveArchivesPage';
 import { ArchiveExportDialog } from './ArchiveExportDialog';
 
-export function LiveArchiveShowcasePage({ project, archiveId, studioAssetId, onBack, onAsset, editing, canEdit, admin, registerLeaveGuard, onEdit }: {
+export function LiveArchiveShowcasePage({ project, archiveId, studioAssetId, backLabelOverride, onBack, onAsset, editing, canEdit, admin, registerLeaveGuard, onEdit }: {
   editing:boolean; canEdit:boolean; admin:boolean; registerLeaveGuard:(fn:()=>boolean)=>()=>void; onEdit:(v:boolean)=>void;
-  project: Project; archiveId: string; studioAssetId?: string; onBack: () => void; onAsset: (id: string) => void;
+  project: Project; archiveId: string; studioAssetId?: string; backLabelOverride?: string; onBack: () => void; onAsset: (id: string) => void;
 }) {
   const access = useDownloadAccess();
   const [dialog, setDialog] = useState<'details' | 'export' | null>(null);
   const allowed = access.ready && access.projectId === project.id && access.allowed('ARCHIVE');
   const archive = useRemote(`${project.id}|${archiveId}|${access.cacheKey}|${allowed}`, () =>
     allowed && archiveId ? liveApi.archive(archiveId) : Promise.resolve(null));
-  const backLabel = studioAssetId ? '返回修复工作台' : '返回归档中心';
+  const backLabel = backLabelOverride ?? (studioAssetId ? '返回修复工作台' : '返回归档中心');
   const backAction = <button className="live-btn" onClick={onBack}>{backLabel}</button>;
   if (!archiveId) return <Empty title="未选择归档" action={backAction} />;
   if (!allowed) return <Notice tone="info">{access.reason('ARCHIVE')}</Notice>;

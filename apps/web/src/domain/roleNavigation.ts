@@ -29,6 +29,9 @@ export function roleNavigation(context: Context): NavigationGroup[] {
   const scope = projectId || context.firstProjectId || '';
   const records: NavigationGroup[] = [];
   if (scope) records.push({ id: 'archives', label: '归档中心', items: [item('archives', '归档中心', '浏览项目归档成果', 'archives', { projectId: scope })] });
+  records.push({ id: 'evidence', label: '存证中心', items: [
+    item('evidence', '存证中心', '按交易哈希查询修复记录与链上回执', 'evidence', { projectId: '' }),
+  ] });
   const auditProject = admin ? projectId : scope;
   if (scope || admin) records.push({ id: 'audit', label: '审计记录', items: [item('audit', '审计记录', auditProject ? '查看项目操作记录' : '查看平台操作记录', 'audit', { projectId: auditProject })] });
   if (admin) {

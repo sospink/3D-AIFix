@@ -29,9 +29,12 @@ test('home and business destinations stay distinct; retired demo links return ho
 });
 test('project copy preserves original home structure, animation data and CTA destinations', () => {
   const adapted = readFileSync(join(shipped, 'index.html'), 'utf8');
+  const evidenceEntry = '<a href="/?page=evidence" target="_top">存证中心</a>';
+  assert.ok(adapted.match(/<nav class="hd__nav"[^>]*>[\s\S]*?<\/nav>/)?.[0].includes(evidenceEntry));
   // Undo only the specifically authorized brand slots before checking the
   // original structure. Links, animation data and every other node remain frozen.
   const originalBrandSlots = adapted
+    .replace(evidenceEntry, '')
     .replace(`  <link rel="icon" href="/favicon.ico?v=reform-cube-1" sizes="16x16 32x32 48x48">
   <link rel="icon" href="/brand/favicon.svg?v=reform-cube-1" type="image/svg+xml" sizes="any">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=reform-cube-1" sizes="180x180">

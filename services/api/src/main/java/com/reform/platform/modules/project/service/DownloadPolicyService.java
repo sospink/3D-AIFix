@@ -97,6 +97,20 @@ public class DownloadPolicyService {
         requireCategories(project, Set.of(category), user);
     }
 
+    public List<String> readableProjects(String user, FileAccessCategory category) {
+        var result = new java.util.ArrayList<String>();
+        for (var row : mapper.visiblePoliciesForUser(user)) {
+            var role = row.get("policy_role").toString();
+            var rules =
+                    row.get("rules_json") == null
+                            ? defaults()
+                            : validateRules(Values.object(row.get("rules_json")));
+            if (Boolean.TRUE.equals(rules.getOrDefault(role, Map.of()).get(category.name())))
+                result.add(row.get("id").toString());
+        }
+        return result;
+    }
+
     public void requireCategories(String project, Set<String> categories, String user) {
         var snapshot = get(project, user);
         var effective = Values.object(snapshot.get("effective"));

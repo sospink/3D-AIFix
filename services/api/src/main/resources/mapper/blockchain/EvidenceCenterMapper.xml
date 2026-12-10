@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reform.platform.modules.blockchain.mapper.EvidenceCenterMapper">
+ <sql id="sources">FROM archive_blockchain_evidence e
+ JOIN archives a ON a.id=e.archive_id AND a.asset_id=e.asset_id AND a.project_id=e.project_id
+ JOIN assets s ON s.id=a.asset_id AND s.project_id=a.project_id AND s.deleted=false
+ JOIN projects p ON p.id=a.project_id AND p.deleted=false</sql>
+ <sql id="scope">p.id IN <foreach collection="projects" item="id" open="(" close=")" separator=",">#{id}</foreach></sql>
+ <select id="stats" resultType="com.reform.platform.modules.blockchain.mapper.EvidenceCenterMapper$Stats">
+ SELECT COUNT(*) AS total, COUNT(CASE WHEN e.status='CONFIRMED' THEN 1 END) AS confirmed,
+ COUNT(CASE WHEN e.status IN ('PENDING','PROCESSING') THEN 1 END) AS pending,
+ COUNT(CASE WHEN e.status='FAILED' THEN 1 END) AS failed,
+ COUNT(CASE WHEN e.status='CONFIRMED' AND e.recorded_at&gt;=#{start} AND e.recorded_at&lt;#{end} THEN 1 END) AS todayConfirmed
+ <include refid="sources"/> WHERE <include refid="scope"/>
+ </select>
+ <sql id="columns">e.archive_id,e.project_id,e.asset_id,a.version_id,s.name AS asset_name,p.name AS project_name,e.transaction_hash,e.block_number,e.recorded_at,e.status,a.created_at</sql>
+ <select id="recent" resultType="map">SELECT <include refid="columns"/> <include refid="sources"/>
+ WHERE <include refid="scope"/> AND e.transaction_hash IS NOT NULL AND e.status='CONFIRMED' ORDER BY e.recorded_at DESC,e.archive_id LIMIT 6</select>
+ <select id="transaction" resultType="map">SELECT <include refid="columns"/>,e.archive_key,e.asset_key,e.evidence_hash,e.result_hash,e.source_hash,e.front_url,e.group_id,e.chain_id,e.contract_address,e.signer_address,
+ (SELECT f.id FROM asset_files f WHERE f.asset_id=a.asset_id AND f.version_id=a.version_id AND f.published=true AND f.file_role='preview' AND f.format_name='glb' ORDER BY f.id LIMIT 1) AS preview_id,
+ v.id AS exhibit_id, v.cover_file_id
+ <include refid="sources"/> LEFT JOIN exhibit_heads h ON h.archive_id=a.id LEFT JOIN exhibit_versions v ON v.id=h.current_id AND v.archive_id=a.id AND v.status='PUBLISHED'
+ WHERE <include refid="scope"/> AND e.transaction_hash=#{hash} LIMIT 2</select>
+</mapper>

@@ -13,6 +13,8 @@ public interface DownloadPolicyMapper extends BaseMapper<DownloadPolicyEntity> {
     List<Map<String, Object>> currentPolicy(
             @Param("user") String user, @Param("project") String project);
 
+    List<Map<String, Object>> visiblePoliciesForUser(@Param("user") String user);
+
     List<Map<String, Object>> lockRevision(@Param("project") String project);
 
     int replacePolicy(

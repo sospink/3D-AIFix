@@ -8,6 +8,12 @@ import { AssetStageSkeleton, OverviewSkeleton, TableSkeleton } from '../../compo
 import { CommandPaletteModal } from '../../components/StudioModals';
 import { OrientationGizmo } from '../../components/OrientationGizmo';
 import { ViewportDock } from '../../components/ViewportDock';
+import {
+  chainStatusPresentation,
+  formatEvidenceTime,
+  normalizeTxHashInput,
+  readInitialEvidenceTx,
+} from '../evidence/evidenceCenterHelpers';
 
 test('CopyIdButton renders accessible button for non-empty values and omits empty values', () => {
   assert.equal(renderToStaticMarkup(<CopyIdButton value="" />), '');
@@ -91,4 +97,28 @@ test('AssetStage caption uses a namespaced key so it never collides with model(a
 
   const exhibitSource = readFileSync(new URL('../review/ArchiveExhibitModel.tsx', import.meta.url), 'utf8');
   assert.match(exhibitSource, /host\.current\.replaceChildren\(\)/);
+});
+
+test('EvidenceCenter helpers normalize tx hashes, restore deep-linked or history tx, and format chain status', () => {
+  const valid = '0X' + 'A1'.repeat(32);
+  assert.equal(normalizeTxHashInput(`  ${valid} \n`), '0x' + 'A1'.repeat(32));
+  assert.equal(readInitialEvidenceTx(`?page=evidence&tx=${valid}`, null), '0x' + 'a1'.repeat(32));
+  assert.equal(readInitialEvidenceTx('?page=evidence&tx=0x123', { evidenceTx: valid }), '0x' + 'a1'.repeat(32));
+  assert.equal(readInitialEvidenceTx('?page=evidence', { evidenceTx: 'invalid' }), '');
+
+  assert.deepEqual(chainStatusPresentation({ chainId: 1, groupId: 1, height: 29, status: 'ONLINE' }), {
+    tone: 'is-online',
+    label: '节点在线 · Chain 1 / Group 1',
+  });
+  assert.equal(chainStatusPresentation({ chainId: 1, groupId: 1, height: null, status: 'DISABLED' }).tone, 'is-muted');
+  assert.equal(chainStatusPresentation({ chainId: 1, groupId: 1, height: null, status: 'UNAVAILABLE' }).tone, 'is-warn');
+
+  const time = formatEvidenceTime('2026-12-07T14:25:18Z');
+  assert.equal(time.short, '2026-12-07 22:25');
+  assert.equal(time.full, '2026-12-07 22:25:18');
+
+  const css = readFileSync(new URL('../evidence/EvidenceCenter.css', import.meta.url), 'utf8');
+  assert.match(css, /var\(--kin-focus-ring/);
+  assert.match(css, /prefers-reduced-motion:\s*reduce/);
+  assert.doesNotMatch(css, /outline:\s*2px solid var\(--kin-yellow/);
 });

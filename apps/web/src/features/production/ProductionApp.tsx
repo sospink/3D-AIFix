@@ -13,6 +13,7 @@ import { LiveImportPage } from '../import/LiveImportPage';
 import { LiveStudioPage } from '../studio/LiveStudioPage';
 import { LiveJobsPage } from '../jobs/LiveJobsPage';
 import { LiveArchivesPage } from '../review/LiveArchivesPage';
+import { EvidenceCenterPage } from '../evidence/EvidenceCenterPage';
 import { LiveArchiveShowcasePage } from '../review/LiveArchiveShowcasePage';
 import { LiveOverviewPage, LiveResourcesPage, LiveSourcesPage } from '../workspace/LiveOverviewPage';
 import { AccountPage, AuditPage, LiveConnection } from './SettingsPages';
@@ -106,7 +107,13 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
         if (route.page === 'studio' || route.page === 'analysis') agentReturnAsset = route.assetId;
         else if (route.page === 'harness') agentReturnAsset = window.history.state?.agentReturnAsset ?? '';
       }
-      navigation.push(liveRouteUrl(next), agentReturnAsset ? { agentReturnAsset } : {});
+      const nextState: Record<string, string> = {};
+      if (agentReturnAsset) nextState.agentReturnAsset = agentReturnAsset;
+      if (page === 'evidence') {
+        const originProject = route.projectId || currentProject?.id || (typeof window.history.state?.evidenceReturnProject === 'string' ? window.history.state.evidenceReturnProject : '');
+        if (originProject) nextState.evidenceReturnProject = originProject;
+      }
+      navigation.push(liveRouteUrl(next), nextState);
       setRoute(next);
       setSearchOpen(false);
     });
@@ -165,10 +172,13 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
     if (target.adminPanel) openAdminPanel(target.adminPanel);
     else navigate(target.page, target.projectId, target.assetId, target.studioView, target.archiveId);
   };
-  const platformMode = session.role === 'ADMIN' && ['workspace', 'users', 'account'].includes(route.page);
-  const overview = () => navigate('workspace', session.role === 'ADMIN' ? '' : currentProject?.id);
+  const platformMode = route.page === 'evidence' || (session.role === 'ADMIN' && ['workspace', 'users', 'account'].includes(route.page));
+  const evidenceReturnProject = typeof window.history.state?.evidenceReturnProject === 'string' ? window.history.state.evidenceReturnProject : '';
+  const evidenceReturnTx = typeof window.history.state?.evidenceReturnTx === 'string' ? window.history.state.evidenceReturnTx : '';
+  const fromEvidence = route.page === 'archives' && !!route.archiveId && typeof window.history.state?.fromEvidence === 'string' && window.history.state.fromEvidence === '1';
+  const overview = () => navigate('workspace', session.role === 'ADMIN' ? '' : (currentProject?.id || evidenceReturnProject));
   const agentReturnAsset = typeof window.history.state?.agentReturnAsset === 'string' ? window.history.state.agentReturnAsset : '';
-  const overviewPages: PageName[] = ['projects', 'assets', 'members', 'users', 'account', 'resources', 'sources', 'templates', 'audit'];
+  const overviewPages: PageName[] = ['projects', 'assets', 'evidence', 'members', 'users', 'account', 'resources', 'sources', 'templates', 'audit'];
   const pageBack = (route.projectId && ['sources','templates','members','audit'].includes(route.page)) || (route.page==='archives' && !route.archiveId) || (route.page === 'studio' && !route.archiveId) || (route.page === 'import' && !canImport)
     ? { label: '返回资产库', go: () => navigate('assets') }
     : overviewPages.includes(route.page) || (route.page === 'archives' && !route.archiveId)
@@ -198,6 +208,17 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
       {!platformMode && currentProject && projectArchived(currentProject) && !['projects', 'users', 'account', 'resources'].includes(route.page) && <div role="status" className="shrink-0 px-4 py-2 border-b border-border-subtle bg-surface flex flex-wrap items-center justify-between gap-2"><span className="text-[12px] text-text-secondary">{PROJECT_ARCHIVED_REASON}</span>{canManageProject(currentProject, session) && <button type="button" className="text-[12px] text-primary hover:underline" onClick={() => navigate('projects')}>项目管理 / 恢复</button>}</div>}
       <motion.div key={`${route.page}|${currentProject?.id ?? ''}|${route.archiveId ?? ''}|${route.studioView ?? ''}`} initial={['studio', 'analysis', 'harness'].includes(route.page) || !!route.archiveId ? { opacity: 0 } : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .18, ease: [.23, 1, .32, 1] }} className="flex flex-1 min-h-0 flex-col overflow-hidden">
       {session.role === 'ADMIN' && route.page === 'workspace' ? <LiveAdminOverviewPage key={session.username} username={session.username} panel={route.adminPanel} openPanel={openAdminPanel} onUsers={() => navigate('users', '')} /> :
+        route.page === 'evidence' ? <EvidenceCenterPage key={`${session.username}|${session.role}`} onArchive={(project, archive, txHash) => {
+          const next: Route = { page: 'archives', projectId: project, assetId: '', archiveId: archive };
+          guardNavigation(() => {
+            navigation.push(liveRouteUrl(next), {
+              fromEvidence: '1',
+              ...(txHash ? { evidenceReturnTx: txHash } : {}),
+              ...(evidenceReturnProject ? { evidenceReturnProject } : {}),
+            });
+            setRoute(next);
+          });
+        }} /> :
         projectContext.error && (!projectContext.data || !isServiceUnavailable(projectContext.error)) ? <ErrorState error={projectContext.error} retry={projectContext.reload} /> : !projectContext.data ? <Pending label="正在读取授权项目" /> : route.page === 'projects' ? <ProjectsPage session={session} onSelect={selectProject} reload={projectContext.reload} notify={notify} /> :
         (route.page === 'users' || route.page === 'members') ? <UsersPage key={`${session.username}|${route.page}|${route.projectId}`} session={session} initialProject={route.page === 'members' || session.role !== 'ADMIN' ? projectContext.data.project : undefined} notify={notify} registerLeaveGuard={registerStudioLeaveGuard} guardProjectChange={guardNavigation} /> :
         route.page === 'account' ? <AccountPage session={session} onPasswordChanged={() => { setSession({ authenticated: false, username: '', displayName: '', role: 'MEMBER' }); notify('密码已更新，请使用新密码登录'); }} /> :
@@ -215,8 +236,23 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
           key={`${currentProject.id}|${route.archiveId}`} project={currentProject} archiveId={route.archiveId}
           studioAssetId={route.page === 'studio' ? route.assetId : undefined} editing={!!route.exhibitEdit}
           canEdit={canImport} admin={session.role === 'ADMIN'} registerLeaveGuard={registerStudioLeaveGuard}
+          backLabelOverride={fromEvidence ? '返回存证中心' : undefined}
           onEdit={value => openExhibit(route.archiveId!, value)} onAsset={onAsset}
-          onBack={() => route.page === 'studio' ? navigate('studio', currentProject.id, route.assetId) : navigate('archives')} /> :
+          onBack={() => {
+            if (route.page === 'studio') { navigate('studio', currentProject.id, route.assetId); return; }
+            if (fromEvidence) {
+              const next: Route = { page: 'evidence', projectId: '', assetId: '' };
+              guardNavigation(() => {
+                navigation.push(liveRouteUrl(next), {
+                  ...(evidenceReturnTx ? { evidenceTx: evidenceReturnTx } : {}),
+                  ...(evidenceReturnProject ? { evidenceReturnProject } : {}),
+                });
+                setRoute(next);
+              });
+              return;
+            }
+            navigate('archives');
+          }} /> :
         (route.page === 'studio' || route.page === 'analysis') && route.assetId ? <LiveStudioPage key={route.assetId}
           assetId={route.assetId} project={currentProject} session={session} notify={notify}
           registerLeaveGuard={registerStudioLeaveGuard} onBack={() => navigate('assets')} onArchives={() => navigate('archives')}

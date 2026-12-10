@@ -177,6 +177,61 @@ class ArchiveEvidenceIntegrationTest {
     }
 
     @Test
+    void evidenceCenterRestrictsCountsSearchAndPreviewToCurrentFilePolicy() throws Exception {
+        String id = archive();
+        successfulChain(id);
+        assertTrue(evidence.processNext());
+        when(chain.blockHeight(anyMap())).thenReturn(73L);
+        var raw = new java.util.HashMap<>(receipt(row(id)));
+        raw.put("input", "private calldata");
+        raw.put("internalKey", "hidden");
+        when(chain.receipt(anyMap(), eq(TX))).thenReturn(raw);
+        String prefix = "/api/v1/evidence-center";
+        mvc.perform(get(prefix + "/overview").with(user("viewer")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.stats.confirmed").value(1))
+                .andExpect(jsonPath("$.data.chain.height").value(73))
+                .andExpect(jsonPath("$.data.recent[0].transactionHash").value(TX));
+        mvc.perform(get(prefix + "/transactions/" + TX).with(user("viewer")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.record.archiveId").value(id))
+                .andExpect(jsonPath("$.data.receipt.transactionHash").value(TX))
+                .andExpect(jsonPath("$.data.receipt.input").doesNotExist())
+                .andExpect(jsonPath("$.data.receipt.internalKey").doesNotExist());
+        mvc.perform(get(prefix + "/transactions/nope").with(user("viewer")))
+                .andExpect(status().isBadRequest());
+        policy("VIEWER", "CANDIDATE", false);
+        mvc.perform(get(prefix + "/transactions/" + TX).with(user("viewer")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.record.previewFileId").doesNotExist())
+                .andExpect(jsonPath("$.data.record.coverUrl").doesNotExist());
+        policy("VIEWER", "ARCHIVE", false);
+        mvc.perform(get(prefix + "/overview").with(user("viewer")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.stats.total").value(0));
+        mvc.perform(get(prefix + "/transactions/" + TX).with(user("viewer")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void evidenceCenterKeepsArchiveVisibleWhenChainOffline() throws Exception {
+        var id = archive();
+        successfulChain(id);
+        assertTrue(evidence.processNext());
+        when(chain.blockHeight(anyMap())).thenThrow(new WeBaseClient.ChainError("OFFLINE", false));
+        when(chain.receipt(anyMap(), eq(TX)))
+                .thenThrow(new WeBaseClient.ChainError("OFFLINE", false));
+        mvc.perform(get("/api/v1/evidence-center/overview").with(user("viewer")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.chain.status").value("UNAVAILABLE"))
+                .andExpect(jsonPath("$.data.chain.height").doesNotExist());
+        mvc.perform(get("/api/v1/evidence-center/transactions/" + TX).with(user("viewer")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.receiptStatus").value("UNAVAILABLE"))
+                .andExpect(jsonPath("$.data.record.archiveId").value(id));
+    }
+
+    @Test
     void onlyAdoptionCreatesOneEvidenceAndMaterialIsFrozen() {
         var rejected = candidate();
         workflow.decide(
