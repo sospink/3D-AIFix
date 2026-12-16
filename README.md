@@ -1,78 +1,113 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/brand/reform-logo.svg">
+    <img src="apps/web/public/brand/reform-logo-light.svg" width="280" alt="RE:FORM">
+  </picture>
+</p>
+
 # RE:FORM · 物品三维数字修复与资产管理平台
 
-RE:FORM 面向三维扫描后的物品修复与团队评审。团队将原厂软件导出的模型上传到项目，在浏览器中标记缺损，确认 AI 提出的修复方案，再由几何计算服务生成候选模型。平台保留原始文件、修复参数、质量报告和评审决定，支持成果归档、下载与存证核验。
+<p align="center">
+  <a href="#快速开始">快速开始</a> · <a href="#修复工作流">修复工作流</a> · <a href="#系统架构">系统架构</a> · <a href="docs/API.md">API 文档</a> · <a href="deploy/native/README.md">部署指南</a> · <a href="docs/IMPLEMENTATION_STATUS.md">验收记录</a>
+</p>
 
-项目目前用于团队内部试点。日用品样件已完成端到端流程验证，复杂雕像的局部补建以研究候选归档。几何检查反映网格质量，缺失部位的原貌精度需要通过独立参照评估。[实现状态与验收记录](docs/IMPLEMENTATION_STATUS.md)
+**RE:FORM** 帮助扫描、建模和评审团队在浏览器里协作修复残缺的三维模型。操作员标记缺口，结合参考资料确认 AI 提出的修复方案。几何计算节点生成候选模型，评审员在同一视角下比较修复前后的形状。每个被采用的结果都保留原始模型、修复参数、质量报告和评审意见，供后续交付与核验。
 
-## 业务流程
+项目处于团队内部试点阶段。已有团队账号可直接进入工作区，也可持交易哈希查询获授权的修复记录。[进入试点工作区](http://139.199.68.121/?page=workspace) · [打开存证中心](http://139.199.68.121/?page=evidence)
 
-1. **采集与建档**。通过原厂软件导出模型，手动上传或使用采集端同步目录。平台支持 OBJ、STL、带面的 PLY 和静态 GLB，静态 GLB 和二进制 STL 每份最多 256 MiB、500 万个输入三角面。OBJ、有面 PLY 与材质 ZIP 每份最多 200 MiB，导入时核对单位、朝向与尺寸。
-2. **分析与规划**。Worker 检查网格拓扑和开放边界。操作员指定待修复范围、需保留的开口和参考资料，Harness 根据实算摘要生成方案草案。
-3. **执行与评审**。操作员确认方案后，Worker 执行受控算法。评审人员在相同视角下比较输入与候选，结合补片、几何保留情况和检查报告决定采用或退回。
-4. **归档与溯源**。采用后冻结修复记录，生成带完整性清单的交付包。启用 FISCO BCOS 后，平台异步提交存证，并支持核对链上摘要与归档文件。
-5. **制作与观看展示版本**。在试点项目中，从归档详情或工作台「检查」打开制作台，选择外观、动作和场景。操作员预览后直接发布。访客进入同一归档展厅即可播放、旋转和对照修复原件。管理员的服务配置与异常恢复见[部署说明](deploy/native/README.md)。
+## 快速开始
 
-在高面数网格上，平台已验证保留有效面的退化面清理，以及在人员确认的 2–8 个简单缺口上生成补片。多孔修复使用可选 `infill` 依赖。安装和许可范围见 [Worker 说明](services/worker/README.md)，Dragon 样件的逐孔形状误差见[实现状态与验收记录](docs/IMPLEMENTATION_STATUS.md)。
+本节面向从源码启动本地开发环境的开发者。准备 Git、Node.js 22.12 或更高的 22.x 版本、pnpm 10.30.2、JDK 21、Python 3.12、uv，以及已启动的本机 MySQL 和 `mysql` 命令行客户端。模型上传与下载还需要 MinIO 或其他 S3 兼容对象存储。
 
-## 项目协作
-
-登录后进入对应角色的工作概览。从项目列表进入资产库，可浏览模型、打开修复工作台或使用项目工具。项目 Agent 提供共享修复会话和按资产版本绑定的个人咨询。
-
-| 角色 | 主要职责 | Agent 权限 |
-| --- | --- | --- |
-| 平台管理员 | 账号、服务配置、资源监控与审计 | 跨项目管理修复会话，配置原生插件 |
-| 项目所有者 | 维护项目资料、成员、文件访问策略与评审 | 阅读共享记录，发起个人资产咨询 |
-| 操作员 | 导入、分析、确认方案与执行修复 | 在活动项目中续写共享修复会话，发起个人咨询 |
-| 评审员 | 对比候选模型，记录采用或退回意见 | 阅读共享记录，发起个人资产咨询 |
-| 访客 | 浏览授权项目的资产与归档成果 | 阅读共享记录，发起个人资产咨询 |
-
-## 工程结构
-
-| 路径 | 技术与职责 |
-| --- | --- |
-| `apps/web/` | React、TypeScript、Vite、Three.js。项目导航、三维工作台、候选对比和归档展示 |
-| `services/api/` | Java 21、Spring Boot、MyBatis-Plus、Flyway。负责认证授权、业务状态、任务编排与数据持久化 |
-| `services/worker/` | Python 3.12、NumPy、Trimesh。负责网格分析、几何修复和导出检查 |
-| `services/harness/` | DeepSeek Harness 业务适配、规划执行器、会话授权网关和原生 Web 接入 |
-| `services/capture/` | 扫描文件接入工具，支持从原厂导出目录上传模型 |
-| `deepseek-harness/` | 固定版本的上游源码，版本和许可见[上游记录](docs/HARNESS_UPSTREAM.md) |
-| `contracts/fisco/` | Solidity 存证合约、编译产物与部署记录 |
-| `deploy/`、`scripts/`、`tests/` | 部署配置、开发与运维命令、集成测试和验证样件 |
-
-Java 服务通过 MySQL 保存业务记录，通过 S3 兼容存储保存模型和报告。Python Worker 与 Harness 通过内部 HTTP 接口领取任务。几何计算默认使用 CPU，规划模型可使用 DeepSeek 或已配置的 OpenAI 兼容服务。
-
-## 本地开发
-
-准备 Node.js 22、pnpm 10、Java 21、Python 3.12、uv 和 MySQL。以下命令在仓库根目录运行。Java 工程提供 Maven Wrapper。
+**1. 获取源码并安装依赖。**
 
 ```sh
+git clone https://github.com/sospink/3D-AIFix.git
+cd 3D-AIFix
 pnpm install --frozen-lockfile
 uv sync --project services/worker --python 3.12 --extra dev --extra radial --locked
 uv sync --project services/harness --python 3.12 --extra dev --locked
+```
+
+**2. 初始化数据库与本地配置。**
+
+```sh
+python3 scripts/configure_local.py
+```
+
+按提示输入本机 MySQL 的 root 密码。脚本为 `reform_aifix` 建库并创建专用数据库账号，将初始管理员密码和内部服务令牌写入私有 `.env.local`。已有 `.env.local` 时，脚本会保留当前配置。使用已有数据库时，可按 [环境配置示例](.env.example) 填写连接参数。
+
+**3. 启动工作区。** 在仓库根目录打开三个终端，各运行一条命令。
+
+```sh
+pnpm dev:api       # 业务 API，默认 127.0.0.1:8080
+pnpm dev:worker    # CPU 几何计算节点
+pnpm dev           # Web 工作区，默认 localhost:3000
+```
+
+打开 [本地工作区](http://localhost:3000/?page=workspace)，用 `.env.local` 中的 `APP_ADMIN_USERNAME` 和 `APP_ADMIN_PASSWORD` 登录。在管理员工作概览点击 **系统配置 → 查看配置**，连接对象存储和规划模型。按配置要求重启 API，在独立终端运行 `pnpm dev:harness` 启动 AI 规划执行器。需要项目 Agent 的共享会话和资产咨询时，按说明启用网关并运行 `pnpm dev:harness-web`。[Harness 配置说明](services/harness/README.md)
+
+## 修复工作流
+
+| 环节 | 操作 | 产物 |
+| --- | --- | --- |
+| 采集与建档 | 用扫描仪原厂软件导出网格，再手动上传或从采集目录同步。导入时核对尺寸、单位与上方向。 | 只读源文件和有来源记录的模型版本 |
+| 分析与规划 | 在三维工作台指定待修复断口和需要保留的器口，附上照片或尺寸说明。Harness 读取几何分析摘要并提出方案。 | 绑定输入版本、选区和先验条件的方案草案 |
+| 计算与评审 | 操作员确认方案，Worker 生成候选。评审员同步旋转输入与候选，叠加补片，检查接缝并记录采用或退回意见。 | 候选模型、独立补片、质量报告和评审决定 |
+| 归档与存证 | 采用后冻结交付材料。启用 FISCO BCOS 时，平台异步上链，可在存证中心输入交易哈希，分别核对链上回执和归档文件。 | 归档包、文件摘要和存证回执 |
+| 展厅发布 | 在已启用展示制作的项目中，操作员从归档制作并发布展示版本。访客可旋转模型、播放动作，或切回修复原件。 | 引用同一修复归档的展示版本 |
+
+**模型接入。** 支持 OBJ、STL、有面的 PLY、静态 GLB 和带材质资源的 OBJ ZIP。静态 GLB 和二进制 STL 的上传上限为 256 MiB、500 万个输入三角面，其他格式的文件上限为 200 MiB。扫描仪通过原厂导出文件接入。目录同步工具支持文件稳定性检查、分块上传和断点续传。[采集端说明](services/capture/README.md)
+
+**修复与精度。** 已验证的案例包括规则器物补面、高面数网格退化面清理，以及经人工确认的多缺口补片。对于缺失手臂的雕像，操作员可以指定完好一侧作为参照，生成研究性补建候选。质量报告分别记录拓扑、观测区域保留情况和导出复查结果。评估缺失部分与实物原貌的误差，需要独立参照。[算法与可选依赖](services/worker/README.md) · [样件与实测结果](docs/IMPLEMENTATION_STATUS.md)
+
+## 系统架构
+
+```mermaid
+flowchart LR
+    Browser[浏览器工作区] --> API[Java 业务 API]
+    Capture[扫描文件采集端] --> API
+    Worker[Python 几何 Worker] <-->|领取任务与回传结果| API
+    Harness[DeepSeek Harness] <-->|领取规划任务与回传草案| API
+    Harness --> Model[兼容接口的模型服务]
+    API --> DB[(MySQL)]
+    API --> Store[(S3 兼容对象存储)]
+    API -->|可选存证| Front[WeBASE-Front] --> Chain[FISCO BCOS]
+```
+
+| 模块 | 职责 |
+| --- | --- |
+| [Web 工作区](apps/web/) | React、TypeScript、Three.js。管理项目、操作三维视口、评审候选和查看归档。 |
+| [业务 API](services/api/) | Java 21、Spring Boot、MyBatis-Plus、Flyway。校验权限，维护版本和业务状态，通过 MySQL 任务租约调度计算。 |
+| [几何 Worker](services/worker/) | Python、NumPy、Trimesh。执行网格分析、受控修复和导出复查，默认使用 CPU。 |
+| [AI 规划服务](services/harness/) | 适配 DeepSeek Harness，管理规划工具、模型请求和项目会话。原生运行时使用[固定上游版本](docs/HARNESS_UPSTREAM.md)。 |
+| [存证合约](contracts/fisco/) | Solidity 0.6.10。将归档标识与文件摘要写入 FISCO BCOS，供后续比对。 |
+
+## 权限与数据
+
+管理员管理平台账号、服务配置和运行状态。项目所有者分配成员和文件权限。操作员导入模型、确认修复方案并制作展示版本。评审员决定候选是否采用。访客查看获授权的资产、展厅和存证信息。Java API 在读取文件、修改版本和执行核验时检查当前权限。
+
+原始模型、参考图和修复产物保存在对象存储中，MySQL 保存业务记录与版本关系。文本规划使用几何摘要和人员提供的参考说明。参考图片的视觉分析需单独启用并由用户确认。链上保存归档键、资产键、原件摘要、结果摘要和存证材料摘要。[权限与数据契约](docs/CONTRACTS.md) · [合约与核验说明](contracts/fisco/README.md)
+
+## 开发与验证
+
+运行完整工程检查前，在仓库根目录补齐采集端及运维测试环境。
+
+```sh
 uv sync --project services/capture --python 3.12 --extra dev --locked
 UV_PROJECT_ENVIRONMENT="$PWD/.local/ops-venv" uv sync --project scripts/ops --python 3.12 --group dev --locked
+pnpm check
 ```
 
-首次使用本机 MySQL 时，运行 `python3 scripts/configure_local.py` 创建项目数据库账号、初始管理员密码和内部服务令牌。脚本将配置写入私有 `.env.local`，已有配置会保留。也可按 `.env.example` 配置现有服务。管理员首次登录所需账号和密码分别由 `APP_ADMIN_USERNAME` 和 `APP_ADMIN_PASSWORD` 指定。
+| 命令 | 使用场景 |
+| --- | --- |
+| `pnpm check` | 检查前端类型、测试和构建，运行 Java、Worker、Harness、采集端及运维测试。 |
+| `pnpm smoke` | 在已启动的开发服务上验证数据库持久化、对象存储读写和 Worker 任务领取与回传。 |
+| `pnpm acceptance` | 使用已配置的模型服务验证修复流程。运行会创建业务记录并可能产生模型调用费用。 |
 
-在独立终端启动所需进程：
+## 文档
 
-```sh
-pnpm dev:api          # 业务 API，默认 127.0.0.1:8080
-pnpm dev:worker       # 几何计算节点
-pnpm dev              # Web，默认 http://localhost:3000
-pnpm dev:harness      # 已配置模型时，启动规划执行器
-pnpm dev:harness-web  # 启用原生 Agent Web 时，启动会话网关
-```
-
-管理员可先登录平台，再从 **工作概览 → 系统配置 → 查看配置** 设置对象存储、规划模型和区块链。对象存储用于模型上传与下载，模型服务用于生成新方案和回答咨询。保存设置后重启 API，模型配置变更时同时重启相关 Harness 进程。原生 Web 的启用参数和运行目录见 [Harness 服务说明](services/harness/README.md)。
-
-## 验证与部署
-
-```sh
-pnpm check       # 前端类型检查、测试与构建，以及 Java、Worker、采集、运维和 Harness 测试
-pnpm smoke       # 已启动服务的数据库持久化、对象存储读写与 Worker 任务验证
-pnpm acceptance  # 使用已配置模型验证完整业务流程，会产生业务记录和模型调用费用
-```
-
-[接口说明](docs/API.md)与[跨服务契约](docs/CONTRACTS.md)记录了权限、输入输出和任务状态。[直接部署说明](deploy/native/README.md)覆盖 Linux、Nginx 和 systemd 发布，容器部署与备份恢复见[部署文档](deploy/README.md)。部署前应分别备份 MySQL、对象存储、私有配置和 Harness 会话目录。
+- [API 说明](docs/API.md) · [跨服务契约](docs/CONTRACTS.md)
+- [Linux 原生部署与回滚](deploy/native/README.md) · [容器部署与备份恢复](deploy/README.md)
+- [开发约定](AGENTS.md) · [建设计划](docs/PLAN.md) · [任务台账](docs/TODO.md)
+- [实现状态与验收记录](docs/IMPLEMENTATION_STATUS.md) · [上游源码及许可记录](docs/HARNESS_UPSTREAM.md)
