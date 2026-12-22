@@ -24,6 +24,12 @@
 
 本机Worker新增可选CPU环向内外壳方法`radial_shell_patch_v1`，仍经现有规划/批准/任务/候选接口执行。两条实际边界必须均已保存为REPAIR、实测方法适用并明确确认成对范围；依赖缺失时不列为支持方法。GPT生成新程序仅在隔离实验中验证，未新增公开代码执行接口；三个开源参考模型也未标为已启用后端。参数与质量字段见合同的CPU修复部分。
 
+## 比赛模式
+
+`GET /api/v1/system/status` 新增 `presetMode`。启用后 `/system/resources` 以 `preset` 标明规划来源。模型和展示云配置只读，提交修改返回 409。Harness 领取任务时在 capabilities 中加入 `PRESET_V1`，与 API 的模式不符时不分配任务。
+
+`GET /api/v1/assets/{assetId}/versions/{versionId}/preset-assembly` 返回 `{applicable, builtinReference, fragments: [{assetId, name}]}`。命中登记主体且 `builtinReference=true` 时，`POST` 同路径只提交 `{requestId}`（操作 UUID）使用内置参考。兼容旧客户端传入 `fragmentAssetId`，此时仍须是同项目已完成分析且源文件匹配的前臂。返回 `{id, taskId, status}`。查询 `/jobs/{taskId}` 完成后重新读取当前工作版本，再走原识别、规划、执行和采用接口。工作台快照及历史版本摘要中的 `presetStage` 区分 `STAGING`（暂存）与 `JOINED`（试拼），`presetSourceVersionId` 绑定该次原始扫描。原件仍按文件策略授权，不使用最新上传文件替代。
+
 ## Web
 
 同源根路径 `/api/v1`，Java使用HttpOnly会话Cookie。写请求先GET `/auth/csrf`，再发送返回的headerName/token。登录采用表单username/password；其他业务通常为JSON，模型上传采用multipart。成功返回 `{data:...}`，错误返回 `{error:{code,message,requestId}}`，204无响应体。

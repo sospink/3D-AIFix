@@ -203,18 +203,32 @@ public class ExhibitService {
 
     public ExhibitVersionView attachGenerated(
             String id, String actor, int revision, String kind, byte[] bytes) {
-        return attachFile(id, actor, revision, kind, bytes, false);
+        return attachFile(id, actor, revision, kind, bytes, MotionSource.NONE);
     }
 
     public ExhibitVersionView attachMotion(String id, String actor, int revision, byte[] bytes) {
-        return attachFile(id, actor, revision, "MODEL", bytes, true);
+        return attachFile(id, actor, revision, "MODEL", bytes, MotionSource.WORKER);
+    }
+
+    ExhibitVersionView attachPresetMotion(String id, String actor, int revision, byte[] bytes) {
+        return attachFile(id, actor, revision, "MODEL", bytes, MotionSource.PRESET);
+    }
+
+    private enum MotionSource {
+        NONE,
+        WORKER,
+        PRESET
     }
 
     private ExhibitVersionView attachFile(
-            String id, String actor, int revision, String kind, byte[] bytes, boolean playMotion) {
+            String id, String actor, int revision, String kind, byte[] bytes, MotionSource motion) {
         var row = lockedDraft(id, actor, revision);
         if ("REFERENCE".equals(kind)) policies.require(row.projectId, "REFERENCE", actor);
-        var inspected = ExhibitPayload.inspect(kind, bytes);
+        boolean playMotion = motion != MotionSource.NONE;
+        var inspected =
+                motion == MotionSource.PRESET
+                        ? ExhibitPayload.inspectTurntable(bytes)
+                        : ExhibitPayload.inspect(kind, bytes);
         if (playMotion && !inspected.animated()) throw Values.bad("合并产物缺少可播放的骨骼动作");
         var file = new ExhibitFile();
         file.id = UUID.randomUUID().toString();

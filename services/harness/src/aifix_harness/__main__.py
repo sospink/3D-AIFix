@@ -3,7 +3,7 @@ import os
 import time
 from dotenv import load_dotenv
 import httpx
-from .managed_settings import MODEL_FIELDS, load_model_settings
+from .managed_settings import MODEL_FIELDS, load_model_settings, preset_mode
 
 from .runner import HarnessApi, run_once
 
@@ -17,7 +17,7 @@ def main():
     if os.environ.get("HARNESS_ENABLED", "true").lower() == "false":
         return
 
-    required = ("HARNESS_TOKEN", *MODEL_FIELDS)
+    required = ("HARNESS_TOKEN",) if preset_mode() else ("HARNESS_TOKEN", *MODEL_FIELDS)
     if any(not os.environ.get(name) for name in required):
         raise SystemExit("Configure the selected Harness provider and HARNESS_TOKEN privately")
     if len(os.environ["HARNESS_TOKEN"]) < 32:

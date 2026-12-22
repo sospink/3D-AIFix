@@ -3,7 +3,10 @@ import { appendFileSync, statSync } from 'node:fs';
 
 export const inject = ['connection', 'connection.authentication', 'remoteAccess', 'workspaceRegistry', 'sessionPersistence', 'tools'];
 const read = ['session/list','session/search','session/page','session/events','session/observeEvent','session/observeProjections','session/state','session/observeState','session/wait','session/follow','session/projections','session/control','workspace/follow','settings/describe','sessionStatus/follow','session/modelCatalog'];
-const write = [...read, 'session/create','session/prompt','session/cancel','session/rename'];
+// The preset console does not sync owner-only read receipts to project members.
+const allowed = process.env.AIFIX_PROVIDER === 'reform-preset'
+  ? read.filter(action => action !== 'sessionStatus/follow') : read;
+const write = [...allowed, 'session/create','session/prompt','session/cancel','session/rename'];
 export async function apply(ctx) {
   const token = Buffer.from(process.env.AIFIX_NATIVE_INTERNAL_SECRET);
   const adminProcess = process.env.AIFIX_CONSOLE_MODE === 'admin';
@@ -52,7 +55,7 @@ export async function apply(ctx) {
   });
   ctx.remoteAccess.registerPolicy('reform-project', {
     bindings(principal){
-      const actions=principal.access==='write'?write:read;
+      const actions=principal.access==='write'?write:allowed;
       const condition=({action,args})=>{
         const req=args?.request ?? args;
         if (req && action==='session/create' && ((req.cwd && req.cwd!==workdir) || (req.workspaceId && req.workspaceId!==workspace.id) || req.agentPreset)) return {kind:'deny',reason:'SCOPED_WORKSPACE_REQUIRED'};

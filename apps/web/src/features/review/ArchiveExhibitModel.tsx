@@ -31,7 +31,7 @@ export function ArchiveExhibitModel({ file, finish, spinning, reset, gallery=fal
         const blob = await apiModelFile(file.id, controller.signal);
         if (controller.signal.aborted) return;
         setState('正在准备模型');
-        const metadata = await parseModelFile(new File([blob], file.name));
+        const metadata = await parseModelFile(new File([blob], file.name), 'authorized');
         parsedId = metadata.id;
         if (controller.signal.aborted) { releaseServerModel('', [parsedId]); return; }
         const model = buildLocalModel(parsedId);

@@ -8,6 +8,7 @@ import com.reform.platform.modules.worker.dto.WorkerProtocol.Hello;
 import com.reform.platform.modules.worker.dto.WorkerProtocol.Lease;
 import com.reform.platform.modules.worker.dto.WorkerProtocol.Result;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -24,14 +25,23 @@ import org.springframework.web.bind.annotation.RestController;
 public class HarnessController {
     private final TaskService tasks;
     private final ReferenceVisionService vision;
+    private final boolean preset;
 
-    public HarnessController(TaskService tasks, ReferenceVisionService vision) {
+    public HarnessController(
+            TaskService tasks,
+            ReferenceVisionService vision,
+            @Value("${aifix.preset-mode:false}") boolean preset) {
         this.tasks = tasks;
         this.vision = vision;
+        this.preset = preset;
     }
 
     @PostMapping("/tasks/claim")
     public ResponseEntity<?> claim(@Valid @RequestBody Hello input) {
+        // A runner left over from the other mode must not receive project inputs.
+        if (input.capabilities().contains("PRESET_V1") != preset) {
+            return ResponseEntity.noContent().build();
+        }
         var capabilities =
                 input.capabilities().stream()
                         .filter(

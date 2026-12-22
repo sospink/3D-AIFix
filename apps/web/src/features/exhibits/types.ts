@@ -56,6 +56,7 @@ export interface ExhibitCatalogue {
 export type StageKind = 'REFERENCE' | 'TEXTURE' | 'MOTION' | 'SCENE';
 export interface ExhibitStage {
   id: string;
+  preset?: boolean;
   versionId: string;
   revision: number;
   kind: StageKind;

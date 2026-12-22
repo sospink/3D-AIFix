@@ -157,7 +157,10 @@ export function createExhibitPlayer(host: HTMLElement) {
   function setMotion(value: ExhibitMotion) {
     mode = value;
     envelope.rotation.y = 0;
-    if (item) envelope.position.z = -item.center.z * item.scale + (mode === 'ANIMATION' ? 1.4 : 0);
+    if (item) {
+      const walking = mode === 'ANIMATION' && item.clip?.name !== 'REFORM_PRESET_TURNTABLE';
+      envelope.position.z = -item.center.z * item.scale + (walking ? 1.4 : 0);
+    }
     if (action) {
       action.stop();
       if (mode === 'ANIMATION') action.reset().play();
@@ -224,6 +227,7 @@ export function createExhibitPlayer(host: HTMLElement) {
     if (savedCamera || !hasFrame) applyFrame(savedCamera);
     renderer.render(scene, camera);
     redraw = false;
+    return next.clip?.name === 'REFORM_PRESET_TURNTABLE';
   }
   function dispose() {
     cancelAnimationFrame(frame);

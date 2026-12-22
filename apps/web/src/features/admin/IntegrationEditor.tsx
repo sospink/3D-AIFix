@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiRequest } from '../../shared/api/client';
 import { SlidingTabs } from '../../components/SlidingTabs';
+import { usePlatformStatus } from '../platform/PlatformStatusProvider';
 
 const groups = { storage: '云存储', model: 'AI 大模型', chain: '区块链存证', exhibit: '展示生成' } as const;
 type Group = keyof typeof groups;
@@ -17,8 +18,20 @@ const exhibitLabels: Record<string, string> = {
 };
 const enabledKey = { storage:'S3_ENABLED', model:'HARNESS_ENABLED', chain:'BLOCKCHAIN_ENABLED', exhibit:'EXHIBIT_ENABLED' };
 export function IntegrationEditor({initial='storage'}:{initial?:Group}) {
- const [group,setGroup]=useState<Group>(initial);
- return <section><SlidingTabs ariaLabel="服务配置" value={group} onChange={v=>setGroup(v as Group)} items={Object.entries(groups).map(([id,label])=>({id,label}))}/><IntegrationForm key={group} group={group}/></section>;
+  const [group, setGroup] = useState<Group>(initial);
+  const { preset, ready, error } = usePlatformStatus();
+  const cloud = group === 'model' || group === 'exhibit';
+  return <section>
+    <SlidingTabs ariaLabel="服务配置" value={group} onChange={v => setGroup(v as Group)}
+      items={Object.entries(groups).map(([id, label]) => ({ id, label }))} />
+    {cloud && !ready ? <p className="pc-detail-note" role="status">{error ? '连接中断，正在重新核对服务模式。' : '正在核对服务模式…'}</p> :
+      cloud && preset ? <div className="pc-detail pc-integration-form">
+        <h3>预置演示</h3>
+        <p className="pc-detail-note">{group === 'model'
+          ? '修复方案由本地规则匹配，参考图和 Agent 会话使用预置说明。无需配置模型接口或密钥。'
+          : '展示制作使用本地材质、动作和场景，不调用 TokenHub 或腾讯云对象存储。'}</p>
+      </div> : <IntegrationForm key={group} group={group} />}
+  </section>;
 }
 function IntegrationForm({group}:{group:Group}) {
  const path='/system/admin/integrations/'+group;

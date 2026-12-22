@@ -12,6 +12,7 @@ import com.reform.platform.modules.repair.mapper.RepairSuggestionMapper;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,18 +24,21 @@ public class RepairSuggestionService {
     private final VersionContextService contexts;
     private final RepairPlanService plans;
     private final Access access;
+    private final boolean preset;
 
     public RepairSuggestionService(
             RepairSuggestionMapper records,
             AssetQueryService assets,
             VersionContextService contexts,
             RepairPlanService plans,
-            Access access) {
+            Access access,
+            @Value("${aifix.preset-mode:false}") boolean preset) {
         this.records = records;
         this.assets = assets;
         this.contexts = contexts;
         this.plans = plans;
         this.access = access;
+        this.preset = preset;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -72,7 +76,7 @@ public class RepairSuggestionService {
         var saved = Values.object(contexts.snapshot(version).get("selectionContext"));
         var result =
                 RepairRecognition.classify(
-                        analysis, VersionContextService.list(saved.get("selections")));
+                        analysis, VersionContextService.list(saved.get("selections")), preset);
         record = new RepairSuggestion();
         record.id = UUID.randomUUID().toString();
         record.assetId = asset;
@@ -126,7 +130,7 @@ public class RepairSuggestionService {
                         input.selections(),
                         VersionContextService.list(savedContext.get("selections")),
                         VersionContextService.list(initial.get("items")));
-        var result = RepairRecognition.classify(analysis, selections);
+        var result = RepairRecognition.classify(analysis, selections, preset);
         if ("manual_review".equals(result.get("strategy")))
             throw Values.conflict("当前选区缺少可执行的修复策略，请核对边界用途");
         var savedNote = Objects.toString(savedContext.get("protectionNote"), "");

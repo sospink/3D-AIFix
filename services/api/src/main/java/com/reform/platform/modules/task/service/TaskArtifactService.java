@@ -4,6 +4,7 @@ import com.reform.platform.common.Values;
 import com.reform.platform.infrastructure.storage.ObjectStorageService;
 import com.reform.platform.modules.asset.domain.FileRole;
 import com.reform.platform.modules.asset.domain.MultiBoundaryPatch;
+import com.reform.platform.modules.asset.domain.ScanPreset;
 import com.reform.platform.modules.asset.domain.TopologyCleanup;
 import com.reform.platform.modules.asset.domain.VersionKind;
 import com.reform.platform.modules.asset.mapper.AssetFileMapper;
@@ -204,6 +205,17 @@ public class TaskArtifactService {
             if (cleanupTask) TopologyCleanup.requireQuality(Values.object(report));
         }
         if (analysis instanceof Map<?, ?> rawAnalysis) {
+            var expectedPreset = Values.object(task.get("payload")).get("presetAssembly");
+            if (expectedPreset != null || rawAnalysis.containsKey("presetAssembly")) {
+                var canonical = assetFileMapper.selectById(artifacts.get("canonical").toString());
+                if (!ScanPreset.INPUTS.equals(expectedPreset)
+                        || !ScanPreset.INPUTS.equals(rawAnalysis.get("presetAssembly"))
+                        || !ScanPreset.TORSO.equals(
+                                Values.object(rawAnalysis.get("source")).get("sha256"))
+                        || canonical == null
+                        || !ScanPreset.ASSEMBLY.equals(canonical.getSha256()))
+                    throw Values.bad("预置配准结果与本次扫描件不一致");
+            }
             if (!"MESH_ANALYSIS".equals(rawAnalysis.get("kind"))
                     || !"mm".equals(rawAnalysis.get("units"))
                     || !"Y".equals(rawAnalysis.get("upAxis"))

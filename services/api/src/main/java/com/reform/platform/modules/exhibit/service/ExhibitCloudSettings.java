@@ -1,5 +1,6 @@
 package com.reform.platform.modules.exhibit.service;
 
+import com.reform.platform.config.IntegrationFiles;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -18,6 +19,7 @@ public class ExhibitCloudSettings {
     }
 
     String require(String key) {
+        requireCloud();
         var v = val(key);
         if (v.isEmpty())
             throw new ConfigurationConflict(
@@ -26,7 +28,15 @@ public class ExhibitCloudSettings {
     }
 
     boolean enabled() {
-        return Boolean.parseBoolean(val("EXHIBIT_ENABLED"));
+        return preset() || Boolean.parseBoolean(val("EXHIBIT_ENABLED"));
+    }
+
+    boolean preset() {
+        return IntegrationFiles.preset(env);
+    }
+
+    void requireCloud() {
+        if (preset()) throw new ConfigurationConflict("PRESET_ONLY", "预置模式已暂停云端任务");
     }
 
     static final class ConfigurationConflict extends ResponseStatusException {
@@ -43,6 +53,7 @@ public class ExhibitCloudSettings {
     }
 
     void available(String kind) {
+        if (preset()) return;
         if (!enabled())
             throw new ConfigurationConflict("GENERATION_SERVICE_DISABLED", "展示生成服务已关闭，请联系管理员开启后重试");
         if (kind.equals("SCENE")) {

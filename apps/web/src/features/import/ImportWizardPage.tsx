@@ -7,7 +7,7 @@ import { StudioSelect } from '../../components/StudioSelect';
 import { SlidingTabs } from '../../components/SlidingTabs';
 import { SpatialViewport3D } from '../../components/SpatialViewport3D';
 import { canCreateAsset, normalizedBounds } from '../../domain/workflow';
-import { bindLocalModel, parseModelFile, releaseServerModel } from '../../three/localModels';
+import { bindLocalModel, parseModelFile, parseUploadPreview, releaseServerModel } from '../../three/localModels';
 import type { ImportFileItem, ImportWizardState, ScreenId, SourceType } from '../../types';
 import type { UploadDraft, UploadProgress } from './uploadSession';
 import { EAGER_IMPORT_BYTES, validateMeshUpload } from '../../domain/modelInputLimits';
@@ -91,21 +91,20 @@ export function ImportWizardPage({ step, wizard, onUpdateWizard, onNavigate, onC
           unit: 'mm', upAxis: 'Y-Up', assetName: primary[0].name.replace(/\.[^.]+$/, '') });
         return;
       }
+      const file = primary[0];
+      const deferPreview = () => onUpdateWizard({ deferredModel: { fileName: file.name, sizeBytes: file.size },
+        files: [{ id: randomUuid(), file, fileName: file.name, role: '主模型', status: 'ready', meta: '服务端分析' }],
+        unit: /\.glb$/i.test(file.name) ? 'm' : 'mm', upAxis: 'Y-Up', assetName: file.name.replace(/\.[^.]+$/, '') });
       if (production) {
-        const file = primary[0];
         validateMeshUpload(file);
         // Binary STL stores three independent coordinates per face. Let the worker
         // count unique positions before enforcing its vertex budget.
         const deferStl = /\.stl$/i.test(file.name) && file.size > 84 + 50 * Math.floor(1_000_000 / 3);
-        if (file.size > EAGER_IMPORT_BYTES || deferStl) {
-          onUpdateWizard({ deferredModel: { fileName: file.name, sizeBytes: file.size },
-            files: [{ id: randomUuid(), file, fileName: file.name, role: '主模型', status: 'ready', meta: '服务端分析' }],
-            unit: /\.glb$/i.test(file.name) ? 'm' : 'mm', upAxis: 'Y-Up', assetName: file.name.replace(/\.[^.]+$/, '') });
-          return;
-        }
+        if (file.size > EAGER_IMPORT_BYTES || deferStl) return deferPreview();
       }
-      const parsed = await parseModelFile(primary[0]);
-      if (generation !== parseGeneration.current) { if (production) releaseServerModel('', [parsed.id]); return; }
+      const parsed = await (production ? parseUploadPreview(file) : parseModelFile(file));
+      if (generation !== parseGeneration.current) { if (production && parsed) releaseServerModel('', [parsed.id]); return; }
+      if (!parsed) return deferPreview();
       const faceLimit = parsed.format === 'glb' ? 1_000_000 : 500_000;
       if (production && (parsed.faceCount > faceLimit || parsed.vertexCount > 1_000_000)) {
         releaseServerModel('', [parsed.id]);

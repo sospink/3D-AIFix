@@ -1,8 +1,15 @@
 package com.reform.platform.modules.asset.service;
 
 import com.reform.platform.common.Values;
+import com.reform.platform.modules.asset.domain.ScanPreset;
 import com.reform.platform.modules.asset.mapper.StudioHistoryMapper;
-import java.util.*;
+import com.reform.platform.modules.project.service.DownloadPolicyService;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,16 +18,22 @@ import org.springframework.transaction.annotation.Transactional;
 public class StudioHistoryService {
     private final AssetQueryService assets;
     private final StudioHistoryMapper history;
+    private final DownloadPolicyService downloads;
 
-    public StudioHistoryService(AssetQueryService assets, StudioHistoryMapper history) {
+    public StudioHistoryService(
+            AssetQueryService assets,
+            StudioHistoryMapper history,
+            DownloadPolicyService downloads) {
         this.assets = assets;
         this.history = history;
+        this.downloads = downloads;
     }
 
     public Map<String, Object> snapshot(String asset, String selected, String task, String user) {
         var result = assets.asset(asset, user);
-        var versions =
-                history.anchors(asset, selected, task).stream().map(assets::version).toList();
+        var anchors = new ArrayList<>(history.anchors(asset, selected, task));
+        attachPresetSources(asset, result.get("projectId").toString(), user, anchors);
+        var versions = anchors.stream().map(assets::version).toList();
         FrozenQualityEvaluation.attach(versions);
         var ids = versions.stream().map(v -> v.get("id").toString()).toList();
         var tasks =
@@ -46,6 +59,37 @@ public class StudioHistoryService {
                 "decisions",
                 ids.isEmpty() ? List.of() : Values.camelList(history.decisions(asset, ids)));
         return result;
+    }
+
+    /** Resolve the original of the selected assembly, not the asset's newest unrelated upload. */
+    private void attachPresetSources(
+            String asset, String project, String user, List<Map<String, Object>> anchors) {
+        var requested =
+                anchors.stream()
+                        .map(v -> v.get("preset_source_version_id"))
+                        .filter(Objects::nonNull)
+                        .map(Object::toString)
+                        .distinct()
+                        .toList();
+        if (requested.isEmpty()) return;
+        var effective = Values.object(downloads.get(project, user).get("effective"));
+        var sources =
+                Boolean.TRUE.equals(effective.get("SOURCE"))
+                        ? history.presetSources(asset, requested, ScanPreset.TORSO)
+                        : List.<Map<String, Object>>of();
+        var ids = sources.stream().map(row -> row.get("id")).toList();
+        for (var row : anchors) {
+            if (!ids.contains(row.get("preset_source_version_id")))
+                row.remove("preset_source_version_id");
+        }
+        for (var source : sources) {
+            if (anchors.stream().noneMatch(v -> v.get("id").equals(source.get("id"))))
+                anchors.add(source);
+        }
+        anchors.sort(
+                Comparator.<Map<String, Object>, String>comparing(
+                                v -> v.get("created_at").toString())
+                        .thenComparing(v -> v.get("id").toString()));
     }
 
     public Map<String, Object> page(

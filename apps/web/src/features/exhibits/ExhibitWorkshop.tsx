@@ -8,7 +8,8 @@ import './WorkshopPanel.css';
 import { ExhibitModelFiles } from './ExhibitModelFiles';
 import { randomUuid } from '../../shared/runtime/browserCrypto';
 import { ApiClientError, isServiceUnavailable } from '../../shared/api/client';
-import { ExhibitGenerationControl, generationFailureMessage, generationLabels as labels, stageLabels as statuses, terminal, type GenerationSubmission } from './ExhibitGenerationControl';
+import { ExhibitGenerationControl, generationFailureMessage, generationLabel, stageLabel, stageLabels as statuses, terminal, type GenerationSubmission } from './ExhibitGenerationControl';
+import { usePlatformStatus } from '../platform/PlatformStatusProvider';
 import { apiMessage } from '../production/api';
 import { Confirm, Modal, Notice, Pagination, useRefresh, useRemote } from '../production/ui';
 import { exhibitApi } from './api';
@@ -24,6 +25,11 @@ const promptLabel: Record<StageKind, string> = {
   TEXTURE: '选中的参考图',
   MOTION: '动作描述',
   SCENE: '场景描述',
+};
+const presetOptions = {
+  REFERENCE: ['青铜', '陶土', '白玉'],
+  SCENE: ['雨后庭院', '晴日柱廊'],
+  MOTION: ['展陈旋转'],
 };
 export function ExhibitWorkshop({
   version: v,
@@ -56,14 +62,20 @@ export function ExhibitWorkshop({
   onStepChange?: (step: 'appearance' | 'motion' | 'scene') => void;
   onClose: () => void;
 }) {
+  const { preset, ready: modeKnown } = usePlatformStatus();
   const [submission, setSubmission] = useState<GenerationSubmission | undefined>(() => restoreGeneration(v.id));
+  const pendingModeChanged = modeKnown && !!submission?.uncertain && !!submission.preset !== preset;
+  const [selections, setSelections] = useState<Record<StageKind, string>>({
+    REFERENCE: presetOptions.REFERENCE[0], SCENE: presetOptions.SCENE[0], MOTION: presetOptions.MOTION[0],
+    TEXTURE: '', ...(submission?.preset ? { [submission.kind]: submission.prompt } : {}),
+  });
   const [step, setStep] = useState<(typeof choices)[number]['id']>(submission?.kind === 'MOTION' ? 'motion' : submission?.kind === 'SCENE' ? 'scene' : 'appearance'),
     [title, setTitle] = useState(v.title);
   const [prompt, setPrompt] = useState<Record<StageKind, string>>({
     REFERENCE: '',
     TEXTURE: '',
     MOTION: '',
-    SCENE: '', ...(submission ? {[submission.kind]:submission.prompt}:{}),
+    SCENE: '', ...(submission && !submission.preset ? {[submission.kind]:submission.prompt}:{}),
   });
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -185,16 +197,17 @@ export function ExhibitWorkshop({
     onSave(await exhibitApi.upload(v, kind, file));
   }
   async function generation(kind: StageKind) {
+    if (!modeKnown || pendingModeChanged) return;
     const attempt: GenerationSubmission = submission?.kind === kind && submission.uncertain
       ? { ...submission, uncertain: false }
-      : { kind, started: Date.now(), revision: v.revision, prompt: prompt[kind].trim(),
+      : { kind, preset, started: Date.now(), revision: v.revision, prompt: preset ? selections[kind] : prompt[kind].trim(),
           requestKey: randomUuid(), referenceFileId: v.referenceUrl?.match(/\/files\/([^/]+)\/content/)?.[1],
           uncertain: false };
     rememberGeneration(v.id, attempt);
     setSubmission(attempt);
     setRejection(undefined);
     try {
-      const receipt = await exhibitApi.generate({id: v.id, revision: attempt.revision}, kind, attempt.prompt, attempt.requestKey, attempt.referenceFileId);
+      const receipt = await exhibitApi.generate({id: v.id, revision: attempt.revision}, kind, attempt.prompt, attempt.requestKey, attempt.referenceFileId, attempt.preset);
       rememberReceipt(v.id, kind, receipt.id);
       setOwnStage(previous => ({ ...previous, [kind]: receipt.id }));
       rememberGeneration(v.id);
@@ -220,7 +233,15 @@ export function ExhibitWorkshop({
     e.currentTarget.value = '';
     if (file) run(() => upload('REFERENCE', file));
   };
-  function promptField(kind: StageKind) {
+  function promptField(kind: keyof typeof presetOptions) {
+    if (preset) {
+      const label = { REFERENCE: '参考图色调', MOTION: '展示动作', SCENE: '场景样式' }[kind];
+      return <label className="live-field">{label}
+        <StudioSelect aria-label={label} disabled={locked} value={selections[kind]}
+          options={presetOptions[kind].map(value => ({ value, label: value }))}
+          onValueChange={value => setSelections(prev => ({ ...prev, [kind]: value }))} />
+      </label>;
+    }
     return (
       <label className="live-field">
         {promptLabel[kind]}
@@ -248,15 +269,15 @@ export function ExhibitWorkshop({
       : stages.data?.find((item) => item.kind === kind);
     const retrying = submission?.kind === kind && submission.uncertain;
     return (
-      <ExhibitGenerationControl kind={kind} stage={stage} submission={submission?.kind === kind ? submission : undefined}
+      <ExhibitGenerationControl kind={kind} preset={preset} stage={stage} submission={submission?.kind === kind ? submission : undefined}
         rejection={rejection?.kind === kind ? rejection.message : undefined}
         disabled={
-          retrying ? busy || occupied || !stages.data || !!stages.error : locked ||
-          (kind !== 'TEXTURE' && !prompt[kind].trim()) ||
-          (['TEXTURE', 'REFERENCE'].includes(kind) && !v.referenceUrl)
+          !modeKnown || pendingModeChanged || (retrying ? busy || occupied || !stages.data || !!stages.error : locked ||
+            (!preset && kind !== 'TEXTURE' && !prompt[kind].trim()) ||
+            (['TEXTURE', 'REFERENCE'].includes(kind) && !v.referenceUrl))
         }
         onGenerate={() => run(() => generation(kind))}
-        onResume={stage?.resumable && stage.revision === v.revision && !locked ? () => run(async () => {
+        onResume={modeKnown && !preset && !stage?.preset && stage?.resumable && stage.revision === v.revision && !locked ? () => run(async () => {
           const receipt = await exhibitApi.resume(v, stage.id);
           stages.setData((list) => [receipt, ...(list ?? []).filter((s) => s.id !== receipt.id)]);
           stages.reload();
@@ -267,13 +288,13 @@ export function ExhibitWorkshop({
   const layouts = scenes.data?.items ?? [];
   const panelBody = useRef<HTMLDivElement>(null);
   const activeStage = stages.data?.find((stage) => !terminal.includes(stage.status));
-  const status = submission ? statuses[submission.uncertain ? 'UNCONFIRMED' : 'REQUESTING'] : activeStage ? statuses[activeStage.status] ?? activeStage.status
+  const status = submission ? statuses[submission.uncertain ? 'UNCONFIRMED' : 'REQUESTING'] : activeStage ? stageLabel(activeStage, preset)
     : busy ? '正在保存' : dirty ? '待保存' : '草稿';
   return (
     <StudioAgentPanel
       className="exhibit-workshop workshop-panel"
       label="展示版本制作台"
-      title="制作展示版本"
+      title={preset ? '制作展示版本 · 预置演示' : '制作展示版本'}
       status={status}
       closeLabel="结束编辑，查看作品"
       onClose={onClose}
@@ -291,6 +312,12 @@ export function ExhibitWorkshop({
     >
       <div className="exhibit-workshop__body" ref={panelBody}>
         <div className="workshop-source"><span>采用版本</span><code>{v.sourceVersionId.slice(0, 8)}</code></div>
+        {!modeKnown ? <p role="status">正在核对服务模式，暂不可提交生成任务。</p> :
+          preset && <p className="live-muted">使用本地预置，不调用外部 AI 或 TokenHub，不计费。</p>}
+        {modeKnown && activeStage && preset !== !!activeStage.preset && <Notice tone="info">
+          {stageLabel(activeStage, preset)}。请在制作记录中取消，或恢复原模式后继续处理。
+        </Notice>}
+        {pendingModeChanged && <Notice tone="info">服务模式已切换，仅查询原请求回执。请在原模式下核对，避免重复提交。</Notice>}
         <label className="live-field">
           展示名称
           <input value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} />
@@ -333,11 +360,12 @@ export function ExhibitWorkshop({
               </button>
             </div>
             <input type="file" hidden ref={picker} accept="image/jpeg,image/png" onChange={fileChanged} />
+            {preset && !v.referenceUrl && <p>请先从模型取景，或上传参考图。</p>}
             {promptField('REFERENCE')}
             {generateButton('REFERENCE')}
             <h3>全身材质</h3>
             <ExhibitModelFiles archiveId={v.archiveId} exhibitId={v.id} purpose="texture" />
-            <p>采用当前外观参考生成 2K PBR 贴图。</p>
+            <p>{preset ? '按当前参考图的主色为展示模型应用预置材质。' : '采用当前外观参考生成 2K PBR 贴图。'}</p>
             {generateButton('TEXTURE')}
           </section>
         )}
@@ -355,7 +383,8 @@ export function ExhibitWorkshop({
               ]}
               onValueChange={(m) => run(() => save({ motion: m as ExhibitMotion }))}
             />
-            {!v.animated && <p>当前模型可静态陈列或使用转台。角色动作生成时会检查可用的骨骼绑定。</p>}
+            {preset ? <p>将 360° 旋转写入展示模型。发布时选择「播放模型动作」即可观看。</p> :
+              !v.animated && <p>当前模型可静态陈列或使用转台。角色动作生成时会检查可用的骨骼绑定。</p>}
             {promptField('MOTION')}
             {generateButton('MOTION')}
           </section>
@@ -420,7 +449,7 @@ export function ExhibitWorkshop({
             {records.data.items.map((s) => (
               <div key={s.id}>
                 <strong>
-                  {labels[s.kind]} · {statuses[s.status] ?? s.status}
+                  {s.preset && '预置 · '}{generationLabel(s.kind, !!s.preset)} · {stageLabel(s, preset)}
                 </strong>
                 <small>
                   {new Date(s.updatedAt).toLocaleString('zh-CN')}
@@ -439,7 +468,7 @@ export function ExhibitWorkshop({
                     取消任务
                   </button>
                 )}
-                {s.resumable && s.revision === v.revision && stages.data?.find((item) => item.kind === s.kind)?.id !== s.id && (
+                {modeKnown && !preset && !s.preset && s.resumable && s.revision === v.revision && stages.data?.find((item) => item.kind === s.kind)?.id !== s.id && (
                   <button
                     disabled={locked}
                     onClick={() =>
@@ -452,7 +481,7 @@ export function ExhibitWorkshop({
                     从已有回执恢复
                   </button>
                 )}
-                {admin && s.status === 'UNKNOWN' && ['MOTION', 'TEXTURE'].includes(s.kind) && (
+                {admin && modeKnown && !preset && !s.preset && s.status === 'UNKNOWN' && ['MOTION', 'TEXTURE'].includes(s.kind) && (
                   <button
                     onClick={() => {
                       setReconcile(s.id);
@@ -563,7 +592,9 @@ export function ExhibitWorkshop({
       {cancel && (
         <Confirm
           title="取消生成任务"
-          description="将停止平台后续处理。云端已经接单的任务仍可能计费。"
+          description={records.data?.items.find(s => s.id === cancel)?.preset
+            ? '将停止处理本次预置任务，保留已保存的草稿。'
+            : '将停止平台后续处理。云端已经接单的任务仍可能计费。'}
           action="确认取消任务"
           onClose={() => setCancel(null)}
           onConfirm={async () => {
@@ -574,7 +605,7 @@ export function ExhibitWorkshop({
           }}
         />
       )}
-      {reconcile && (
+      {reconcile && modeKnown && !preset && (
         <Modal title="关联已核对的云任务" onClose={() => setReconcile('')}>
           <label className="live-field">
             供应商任务号

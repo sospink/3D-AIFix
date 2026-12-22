@@ -29,7 +29,7 @@ export function ExhibitModelFiles({ archiveId, exhibitId, purpose }: {
   const { delivery, textureSource, display } = inventory.data;
   const texture = purpose === 'texture';
   const rows = [
-    { file: texture ? textureSource : display, name: texture ? '材质生成用展示模型' : '展示模型', use: texture ? '生成贴图时使用此几何' : '展厅预览与演示' },
+    { file: texture ? textureSource : display, name: texture ? '材质生成用展示模型' : '展示模型', use: texture ? '应用材质时使用此几何' : '展厅预览与演示' },
     { file: delivery, name: '完整修复原件', use: '归档交付与几何复核' },
   ];
   return <div className="exhibit-model-files" aria-label="展示与交付模型">

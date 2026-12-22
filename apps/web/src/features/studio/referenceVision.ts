@@ -25,8 +25,8 @@ export function readVisualObservations(value: unknown): VisualObservations | nul
   return { observations: [...result.observations], uncertainties: [...result.uncertainties], limitations: [...result.limitations] };
 }
 /** Filling a local edit field is distinct from accepting or saving an AI suggestion. */
-export function visualObservationExcerpt(result: VisualObservations, maxCharacters: number): string {
-  const text = `AI可见观察（待人工核对）：\n${result.observations.map(item => `• ${item}`).join('\n')}\n\n仅为图像建议，不是尺寸实测或真实原貌结论。`;
+export function visualObservationExcerpt(result: VisualObservations, maxCharacters: number, preset = false): string {
+  const text = `${preset ? '预置演示说明' : 'AI可见观察'}（待人工核对）：\n${result.observations.map(item => `• ${item}`).join('\n')}\n\n仅为图像建议，不是尺寸实测或真实原貌结论。`;
   if (text.length > maxCharacters) throw new Error('观察建议超过人工说明长度上限，请手工摘录需要引用的部分；系统没有截断或保存这些建议。');
   return text;
 }

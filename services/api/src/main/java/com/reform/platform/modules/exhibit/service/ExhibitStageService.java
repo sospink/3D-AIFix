@@ -36,7 +36,7 @@ public class ExhibitStageService {
         this.storage = storage;
     }
 
-    private static View view(ExhibitStage r) {
+    private View view(ExhibitStage r) {
         return new View(
                 r.id,
                 r.versionId,
@@ -49,11 +49,13 @@ public class ExhibitStageService {
                 r.updatedAt,
                 r.resultFileId,
                 r.sceneJson == null ? null : Values.JSON.readValue(r.sceneJson, ExhibitScene.class),
-                resumable(r));
+                !settings.preset() && resumable(r),
+                r.preset);
     }
 
     private static boolean resumable(ExhibitStage r) {
-        return "FAILED".equals(r.status)
+        return !r.preset
+                && "FAILED".equals(r.status)
                 && !"TEXTURE_GEOMETRY_MISMATCH".equals(r.errorCode)
                 && !"TEXTURE_GEOMETRY_UNSUPPORTED".equals(r.errorCode)
                 && !"TEXTURE_SOURCE_CHANGED".equals(r.errorCode)
@@ -86,7 +88,7 @@ public class ExhibitStageService {
         Values.size(size);
         return new StagePage(
                 db.history(version, scenes, size, (page - 1) * size).stream()
-                        .map(ExhibitStageService::view)
+                        .map(this::view)
                         .toList(),
                 db.countHistory(version, scenes),
                 page,
@@ -108,7 +110,7 @@ public class ExhibitStageService {
         return List.copyOf(rows.values());
     }
 
-    private static void addActivity(Map<String, View> rows, ExhibitStage row) {
+    private void addActivity(Map<String, View> rows, ExhibitStage row) {
         if (row != null) rows.putIfAbsent(row.id, view(row));
     }
 
@@ -149,7 +151,7 @@ public class ExhibitStageService {
                 || !KINDS.contains(cmd.kind())
                 || cmd.idempotencyKey() == null
                 || !cmd.idempotencyKey().matches("[A-Za-z0-9_-]{12,80}"))
-            throw Values.bad("请确认外部调用并提交有效请求标识");
+            throw Values.bad("请确认制作要求并提交有效请求标识");
         String prompt = cmd.prompt() == null ? "" : cmd.prompt().strip();
         if (prompt.length() > 2000 || (!cmd.kind().equals("TEXTURE") && prompt.isBlank()))
             throw Values.bad("请填写 1–2000 字的生成要求");
@@ -164,6 +166,9 @@ public class ExhibitStageService {
             return view(old);
         }
         d = exhibits.authorizeDraft(version, actor, cmd.revision());
+        boolean preset = settings.preset();
+        if (cmd.preset() != null && cmd.preset() != preset)
+            throw Values.conflict("制作模式已切换，请刷新后重新确认");
         settings.available(cmd.kind());
         if (Set.of("TEXTURE", "REFERENCE").contains(cmd.kind()) && d.referenceUrl() == null)
             throw Values.bad("请先保存参考图或模型截图");
@@ -182,10 +187,12 @@ public class ExhibitStageService {
         r.requestKey = cmd.idempotencyKey();
         r.kind = cmd.kind();
         r.prompt = prompt;
-        r.status = r.kind.equals("MOTION") ? "CHECKING" : "QUEUED";
+        r.preset = preset;
+        r.quotaReleased = preset;
+        r.status = !preset && r.kind.equals("MOTION") ? "CHECKING" : "QUEUED";
         r.createdAt = r.updatedAt = r.dueAt = millisecondNow();
         db.insert(r);
-        access.audit(actor, "EXHIBIT_STAGE_SUBMIT", r.id);
+        access.audit(actor, preset ? "EXHIBIT_PRESET_SUBMIT" : "EXHIBIT_STAGE_SUBMIT", r.id);
         return view(r);
     }
 
@@ -204,6 +211,7 @@ public class ExhibitStageService {
     @Transactional
     public View resolve(String version, String id, String actor, Resolve cmd) {
         access.requireAdmin(actor);
+        settings.requireCloud();
         if (cmd == null
                 || cmd.providerId() == null
                 || !cmd.providerId().matches("[0-9]{8,32}")
@@ -212,7 +220,8 @@ public class ExhibitStageService {
         if (!r.versionId.equals(version)) throw Values.missing();
         exhibits.authorizeDraft(version, r.actor, cmd.revision());
         r = db.lock(id);
-        if (!Set.of("MOTION", "TEXTURE").contains(r.kind)
+        if (r.preset
+                || !Set.of("MOTION", "TEXTURE").contains(r.kind)
                 || !r.status.equals("UNKNOWN")
                 || r.revision != cmd.revision()) throw Values.conflict("该阶段不可关联供应商任务");
         r.providerId = cmd.providerId();
@@ -224,6 +233,8 @@ public class ExhibitStageService {
 
     @Transactional
     public ExhibitStage claim(boolean merge) {
+        boolean preset = settings.preset();
+        if (preset && merge) return null;
         if (!settings.enabled()) {
             // Only release work known not to have reached a supplier. Existing tickets resume when
             // enabled.
@@ -231,7 +242,7 @@ public class ExhibitStageService {
             return null;
         }
         db.lockGate();
-        var r = db.next(Instant.now(), merge, db.occupied() < settings.concurrency());
+        var r = db.next(Instant.now(), merge, preset, db.occupied(preset) < settings.concurrency());
         if (r == null) return null;
         if (r.status.equals("SUBMITTING")) {
             r.errorCode = "SUBMISSION_OUTCOME_UNKNOWN";
@@ -287,6 +298,7 @@ public class ExhibitStageService {
     public View resume(String version, String id, String actor, Revision cmd) {
         if (cmd == null || cmd.revision() == null) throw Values.bad("缺少草稿修订号");
         exhibits.authorizeDraft(version, actor, cmd.revision());
+        settings.requireCloud();
         var r = db.lock(id);
         if (r == null || !version.equals(r.versionId)) throw Values.missing();
         if (r.revision != cmd.revision() || !resumable(r) || db.active(version) > 0)
@@ -315,9 +327,10 @@ public class ExhibitStageService {
     @Transactional
     public void beforeSubmit(ExhibitStage stage) {
         exhibits.authorizeDraft(stage.versionId, stage.actor, stage.revision);
+        settings.requireCloud();
         settings.available(stage.kind);
         var r = lease(stage.id, stage.leaseToken);
-        if (!r.status.equals("PREPARING")) throw Values.conflict("阶段已经提交");
+        if (r.preset || !r.status.equals("PREPARING")) throw Values.conflict("阶段已经提交");
         r.status = "SUBMITTING";
         r.sourceSha256 = stage.sourceSha256;
         r.referenceSha256 = stage.referenceSha256;
@@ -384,9 +397,34 @@ public class ExhibitStageService {
         var r = lease(stage.id, stage.leaseToken);
         if (!Set.of("MERGING", "TRANSFERRING").contains(r.status))
             throw Values.conflict("当前阶段无法接收产物");
-        boolean reference = "REFERENCE".equals(r.kind);
         boolean motion = "MOTION".equals(r.kind);
         if (motion && !"MERGING".equals(r.status)) throw Values.conflict("动作尚未完成合并");
+        storeResult(r, data);
+    }
+
+    /** The dispatcher computes outside this transaction. Recheck ownership and lease at commit. */
+    @Transactional
+    public void completePreset(ExhibitStage stage, byte[] data, ExhibitScene scene) {
+        exhibits.authorizeDraft(stage.versionId, stage.actor, stage.revision);
+        var r = lease(stage.id, stage.leaseToken);
+        if (!settings.preset() || !r.preset || !"PREPARING".equals(r.status))
+            throw Values.conflict("预置任务已失效");
+        r.sourceSha256 = stage.sourceSha256;
+        r.referenceSha256 = stage.referenceSha256;
+        if ("SCENE".equals(r.kind)) {
+            if (scene == null) throw Values.bad("缺少场景布局");
+            r.sceneJson = Values.encode(ExhibitScene.validate(scene));
+            r.errorCode = null;
+            set(r, "SUCCEEDED", 0);
+        } else {
+            storeResult(r, data);
+        }
+        access.audit(r.actor, "EXHIBIT_PRESET_COMPLETE", r.id);
+    }
+
+    private void storeResult(ExhibitStage r, byte[] data) {
+        boolean reference = "REFERENCE".equals(r.kind);
+        boolean motion = "MOTION".equals(r.kind);
         if ("TEXTURE".equals(r.kind)) {
             byte[] source = input(r, "SOURCE");
             if (r.sourceSha256 == null || !r.sourceSha256.equals(digest(source)))
@@ -394,14 +432,16 @@ public class ExhibitStageService {
             TextureCoverage.verify(source, data);
         }
         var d =
-                motion
-                        ? exhibits.attachMotion(r.versionId, r.actor, r.revision, data)
-                        : exhibits.attachGenerated(
-                                r.versionId,
-                                r.actor,
-                                r.revision,
-                                reference ? "REFERENCE" : "MODEL",
-                                data);
+                motion && r.preset
+                        ? exhibits.attachPresetMotion(r.versionId, r.actor, r.revision, data)
+                        : motion
+                                ? exhibits.attachMotion(r.versionId, r.actor, r.revision, data)
+                                : exhibits.attachGenerated(
+                                        r.versionId,
+                                        r.actor,
+                                        r.revision,
+                                        reference ? "REFERENCE" : "MODEL",
+                                        data);
         String url = reference ? d.referenceUrl() : d.modelUrl();
         String[] segments = url.split("/");
         r.resultFileId = segments[segments.length - 2];

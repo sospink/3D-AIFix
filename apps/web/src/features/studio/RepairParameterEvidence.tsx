@@ -18,7 +18,7 @@ export function RepairParameterEvidence({ parameters, options, strategy, approve
     {rows.map(row => {
       const matched = optionsForMethod.find(opt => JSON.stringify(readPath(opt.parameters,row.path)) === JSON.stringify(row.value));
       const bound = (matched ?? optionsForMethod[0])?.parameterBounds?.[row.path];
-      const source = bound ? (approved ? '已批准 · Worker 实测范围' : '模型在实测范围内选取') : matched ? '实测候选 · 固定约束' : approved ? '已批准参数' : '草案记录值';
+      const source = bound ? (approved ? '已批准 · Worker 实测范围' : '在实测范围内选取') : matched ? '实测候选 · 固定约束' : approved ? '已批准参数' : '草案记录值';
       return <div key={row.path} className="border-t border-border-subtle pt-2">
         <div className="flex flex-wrap items-baseline justify-between gap-x-2"><span className="text-text-primary">{row.name}</span>
           <strong className="font-technical text-primary break-all">{format(row.value)} <small>{row.unit}</small></strong></div>

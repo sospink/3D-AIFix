@@ -4,13 +4,38 @@
 <sql id="versionFilter">asset_id=#{asset} <if test="candidates">AND kind='CANDIDATE'</if></sql>
 <select id="fileVersions" resultType="map">SELECT * FROM asset_versions WHERE asset_id=#{asset} ORDER BY created_at DESC,id DESC LIMIT #{limit} OFFSET #{offset}</select>
 <select id="versionCount" resultType="long">SELECT COUNT(*) FROM asset_versions WHERE <include refid="versionFilter"/></select>
-<select id="versions" resultType="map">SELECT id,kind,status,created_at,source_version_id FROM asset_versions WHERE <include refid="versionFilter"/> ORDER BY created_at DESC,id DESC LIMIT #{limit} OFFSET #{offset}</select>
+<!-- The action pins the original scan even if a different SOURCE was uploaded later. -->
+<sql id="presetFields">
+ CASE WHEN p.version_id=v.id THEN 'STAGING' WHEN p.task_id=v.task_id THEN 'JOINED' END AS preset_stage,
+ p.source_version_id AS preset_source_version_id
+</sql>
+<sql id="presetJoin">
+ LEFT JOIN asset_working_actions p ON p.asset_id=v.asset_id
+ AND p.operation='PRESET_ASSEMBLY' AND v.kind='CANONICAL'
+ AND ((p.version_id=v.id AND p.source_version_id=v.source_version_id)
+   OR (p.task_id=v.task_id AND p.version_id=v.source_version_id))
+</sql>
+<select id="versions" resultType="map">
+ SELECT v.id,v.kind,v.status,v.created_at,v.source_version_id,<include refid="presetFields"/>
+ FROM asset_versions v <include refid="presetJoin"/>
+ WHERE v.asset_id=#{asset} <if test="candidates">AND v.kind='CANDIDATE'</if>
+ ORDER BY v.created_at DESC,v.id DESC LIMIT #{limit} OFFSET #{offset}
+</select>
+<select id="presetSources" resultType="map">
+ SELECT v.* FROM asset_versions v
+ WHERE v.asset_id=#{asset} AND v.kind='SOURCE' AND v.status='READY'
+ AND v.id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+ AND EXISTS (SELECT 1 FROM asset_files f WHERE f.asset_id=v.asset_id AND f.version_id=v.id
+    AND f.published=true AND f.file_role='source' AND f.format_name='glb' AND f.sha256=#{digest})
+</select>
 <sql id="taskFields">id,task_type,status,attempt,error_code,input_version_id,plan_id,created_at,updated_at</sql>
 <sql id="taskFilter">asset_id=#{asset} <if test="exclude != null and exclude != ''">AND id != #{exclude}</if></sql>
 <select id="taskCount" resultType="long">SELECT COUNT(*) FROM task_runs WHERE <include refid="taskFilter"/></select>
 <select id="tasks" resultType="map">SELECT <include refid="taskFields"/> FROM task_runs WHERE <include refid="taskFilter"/> ORDER BY created_at DESC,id DESC LIMIT #{limit} OFFSET #{offset}</select>
 <select id="anchors" resultType="map">
- SELECT v.* FROM asset_versions v JOIN assets a ON a.id=v.asset_id WHERE a.id=#{asset} AND (
+ SELECT v.*,<include refid="presetFields"/>
+ FROM asset_versions v JOIN assets a ON a.id=v.asset_id <include refid="presetJoin"/>
+ WHERE a.id=#{asset} AND (
  v.id IN (a.current_version_id,a.adopted_version_id,#{selected}) OR v.task_id=#{task}
  OR v.id=(SELECT s.source_version_id FROM asset_versions s WHERE s.asset_id=a.id AND s.id=#{selected})
  OR v.id=(SELECT t.input_version_id FROM task_runs t WHERE t.asset_id=a.id AND t.id=#{task})

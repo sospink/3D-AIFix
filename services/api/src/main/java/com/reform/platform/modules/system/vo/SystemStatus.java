@@ -7,4 +7,5 @@ public record SystemStatus(
         String worker,
         String harness,
         String mode,
-        boolean repairAvailable) {}
+        boolean repairAvailable,
+        boolean presetMode) {}

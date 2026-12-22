@@ -3,7 +3,8 @@ import { apiRequest } from '../../shared/api/client';
 import { ErrorState, Pagination, Pending, useRemote } from '../production/ui';
 import type { AssetRecord, AssetVersion, Job, PageResult } from '../production/types';
 
-export type VersionSummary = Pick<AssetVersion, 'id' | 'kind' | 'status' | 'createdAt' | 'sourceVersionId'>;
+export type VersionSummary = Pick<AssetVersion, 'id' | 'kind' | 'status' | 'createdAt' | 'sourceVersionId' |
+  'presetStage' | 'presetSourceVersionId'>;
 const studio = (asset: string) => `/assets/${encodeURIComponent(asset)}/studio`;
 export const studioSnapshot = (asset: string, selected = '', task = '') =>
   apiRequest<AssetRecord>(`${studio(asset)}?${new URLSearchParams({ selected, task })}`);

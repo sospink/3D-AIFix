@@ -5,18 +5,28 @@ import struct
 import numpy as np
 
 
-def write_textured_glb(mesh, path, patch_face_start=None):
-    appearance = mesh.appearance
-    positions = (mesh.vertices[mesh.faces].reshape(-1, 3) * .001).astype("<f4")
+def _vertex_normals(mesh):
+    # Keep the original accumulation order, but bound the temporary triangle arrays.
     normals = np.zeros_like(mesh.vertices)
-    triangles = mesh.vertices[mesh.faces]
-    face_normals = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
+    face_normals = np.empty((len(mesh.faces), 3), dtype=mesh.vertices.dtype)
+    for start in range(0, len(mesh.faces), 65536):
+        block = slice(start, start + 65536)
+        triangles = mesh.vertices[mesh.faces[block]]
+        face_normals[block] = np.cross(
+            triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0]
+        )
     for corner in range(3):
         np.add.at(normals, mesh.faces[:, corner], face_normals)
     normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-30)
-    normals = normals[mesh.faces].reshape(-1, 3).astype("<f4")
+    return normals.astype("<f4", copy=False)
+
+
+def write_textured_glb(mesh, path, patch_face_start=None):
+    appearance = mesh.appearance
+    positions = (mesh.vertices * .001).astype("<f4")
+    normals = _vertex_normals(mesh)
     uv = appearance.face_uv.reshape(-1, 2).astype("<f4")
-    if len(uv) != len(positions) or not np.all(np.isfinite(uv)):
+    if len(uv) != mesh.faces.size or not np.all(np.isfinite(uv)):
         raise ValueError("INVALID_TEXTURED_EXPORT_UV")
     binary, views, accessors = bytearray(), [], []
 
@@ -57,15 +67,18 @@ def write_textured_glb(mesh, path, patch_face_start=None):
         keys = np.empty((end-start)*3, dtype=[("vertex", "<i8"), ("u", "<f4"), ("v", "<f4")])
         keys["vertex"] = mesh.faces[start:end].reshape(-1)
         keys["u"], keys["v"] = uv[selection].T
-        _, first, inverse = np.unique(keys, return_index=True, return_inverse=True)
-        attributes = {"POSITION": attribute(positions[selection][first], "VEC3", True),
-                      "NORMAL": attribute(normals[selection][first], "VEC3"),
+        unique, first, inverse = np.unique(keys, return_index=True, return_inverse=True)
+        del keys
+        vertex_ids = unique["vertex"]
+        attributes = {"POSITION": attribute(positions[vertex_ids], "VEC3", True),
+                      "NORMAL": attribute(normals[vertex_ids], "VEC3"),
                       "TEXCOORD_0": attribute(uv[selection][first], "VEC2")}
         index_view = add_bytes(inverse.astype("<u4").tobytes(), 34963)
         accessors.append({"bufferView": index_view, "componentType": 5125,
                           "count": len(inverse), "type": "SCALAR"})
         primitives.append({"attributes": attributes, "indices": len(accessors)-1,
                            "material": int(material_ids[start]), "mode": 4})
+        del unique, first, inverse, vertex_ids
     materials, images, textures, samplers = [], [], [], []
     image_lookup = {}
     for index, slot in enumerate(slots):

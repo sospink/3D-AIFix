@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, Cable, CheckCircle2, FileText, KeyRound, Search, ShieldCheck, UserRound, X } from 'lucide-react';
 import { displayName } from '../../domain/displayName';
 import { liveApi, validateNewPassword } from './api';
-import { getPlatformStatus } from '../../shared/api/platform';
+import { usePlatformStatus } from '../platform/PlatformStatusProvider';
 import type { Project, Session } from './types';
-import { bytesLabel, dateLabel, Empty, ErrorState, FormSubmit, Modal, Notice, Pagination, Pending, useRefresh, useRemote, useSubmit } from './ui';
+import { bytesLabel, dateLabel, Empty, ErrorState, FormSubmit, Modal, Notice, Pagination, Pending, useRemote, useSubmit } from './ui';
 
 export function AccountPage({ session, onPasswordChanged }: { session: Session; onPasswordChanged: () => void }) {
   const [currentPassword, setCurrentPassword] = useState(''), [newPassword, setNewPassword] = useState(''), [confirmation, setConfirmation] = useState('');
@@ -42,10 +42,20 @@ export function AuditPage({ project, initialSearch = '' }: { project?: Project; 
   </section>;
 }
 export function LiveConnection() {
-  const status = useRemote('platform', getPlatformStatus), [open, setOpen] = useState(false);
-  useRefresh(status.reload, true, 15000);
-  const data = status.data as (typeof status.data & { harness?: string });
+  const { data, error, preset } = usePlatformStatus();
+  const [open, setOpen] = useState(false);
   const names: [string, string | undefined][] = [['业务服务', data?.api], ['MySQL 数据库', data?.database], ['对象存储', data?.storage], ['几何 Worker', data?.worker], ['方案 Agent', data?.harness]];
-  const allReady = !status.error && names.every(([, state]) => state === 'UP');
-  return <><button className="platform-connection-trigger" aria-label="查看平台连接状态" title={allReady ? '服务已连接' : '查看服务连接情况'} onClick={() => setOpen(true)}><span aria-hidden="true" className={`platform-connection-dot${allReady ? ' is-ready' : ''}`} /></button>{open && <Modal title="平台连接状态" onClose={() => setOpen(false)}>{!!status.error && <Notice>无法读取服务状态，请检查 Java 服务与网络连接。</Notice>}{names.map(([name, state]) => <div className="live-resource-line" key={name}><span>{name}</span><span className={state === 'UP' ? 'live-check-pass' : 'live-muted'}>{state === 'UP' ? '已连接' : state === 'NOT_CONFIGURED' ? '未配置' : state === 'DOWN' ? '连接失败' : '未连接'}</span></div>)}<p className="live-muted" style={{ marginTop: 18 }}>连接状态独立于单次任务结果。文件分析、方案和修复状态以对应资产记录为准。</p></Modal>}</>;
+  const allReady = !error && names.every(([, state]) => state === 'UP');
+  return <>
+    <button className="platform-connection-trigger" aria-label="查看平台连接状态"
+      title={preset ? '预置演示 · 查看平台连接状态' : allReady ? '服务已连接' : '查看服务连接情况'} onClick={() => setOpen(true)}>
+      <span aria-hidden="true" className={`platform-connection-dot${allReady ? ' is-ready' : ''}`} />
+    </button>
+    {open && <Modal title="平台连接状态" onClose={() => setOpen(false)}>
+      {!!error && <Notice>无法读取服务状态，请检查 Java 服务与网络连接。</Notice>}
+      {preset && <Notice tone="info">预置演示 · 方案、参考图和展示制作使用本地预置，不调用外部 AI 或 TokenHub。</Notice>}
+      {names.map(([name, state]) => <div className="live-resource-line" key={name}><span>{name}</span><span className={state === 'UP' ? 'live-check-pass' : 'live-muted'}>{state === 'UP' ? '已连接' : state === 'NOT_CONFIGURED' ? '未配置' : state === 'DOWN' ? '连接失败' : '未连接'}</span></div>)}
+      <p className="live-muted" style={{ marginTop: 18 }}>连接状态独立于单次任务结果。文件分析、方案和修复状态以对应资产记录为准。</p>
+    </Modal>}
+  </>;
 }

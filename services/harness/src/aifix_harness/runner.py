@@ -13,7 +13,8 @@ import uuid
 import httpx
 from .contracts import PlanInput, enforce_context_constraints, parse_draft
 from .native import trace_root
-from .managed_settings import MODEL_FIELDS
+from .managed_settings import MODEL_FIELDS, preset_mode
+from .preset import preset_plan, preset_vision
 from .history_metadata import write_history_metadata
 from .vision_contracts import (
     MAX_IMAGE_BYTES, VisionImage, VisionTaskInput, image_from_response, vision_result,
@@ -21,9 +22,11 @@ from .vision_contracts import (
 
 
 def reference_vision_enabled():
-    return (os.environ.get("HARNESS_PROVIDER") == "proxy"
-            and os.environ.get("HARNESS_VISION_ENABLED", "").lower() == "true"
-            and os.environ.get("HARNESS_VISION_PROXY_SUPPORTED", "").lower() == "true")
+    return preset_mode() or (
+        os.environ.get("HARNESS_PROVIDER") == "proxy"
+        and os.environ.get("HARNESS_VISION_ENABLED", "").lower() == "true"
+        and os.environ.get("HARNESS_VISION_PROXY_SUPPORTED", "").lower() == "true"
+    )
 
 
 def child_environment(task_home: str) -> dict[str, str]:
@@ -31,7 +34,8 @@ def child_environment(task_home: str) -> dict[str, str]:
     result = {name: os.environ[name] for name in (
         "PATH", "LANG", "LC_ALL", "TMPDIR", "SYSTEMROOT",
     ) if name in os.environ}
-    result.update({key: os.environ[key] for key in MODEL_FIELDS if key in os.environ})
+    if not preset_mode():
+        result.update({key: os.environ[key] for key in MODEL_FIELDS if key in os.environ})
     result["HARNESS_PROVIDER"] = "proxy"
     result.update(HOME=task_home, AIFIX_TASK_HOME=task_home, NO_PROXY="*")
     return result
@@ -54,6 +58,8 @@ class HarnessApi:
         capabilities = ["AGENT_PLAN"]
         if reference_vision_enabled():
             capabilities.append("REFERENCE_VISION")
+        if preset_mode():
+            capabilities.append("PRESET_V1")
         return self.post("tasks/claim", {
             "workerId": self.runner_id, "capabilities": capabilities,
         })
@@ -104,6 +110,10 @@ def retain_native_history(home: str, traces: Path, session_id: str) -> None:
 def execute_bounded(payload: dict, cancelled: threading.Event, seconds: int,
                     *, task_id: str | None = None) -> dict:
     validated = PlanInput.model_validate(payload)
+    if preset_mode():
+        if cancelled.is_set() or seconds <= 0:
+            raise TimeoutError("HARNESS_CANCELLED_OR_TIMED_OUT")
+        return preset_plan(validated)
     traces = trace_root()
     # Task id is metadata only, never a filesystem path or model credential.
     safe_task = re.sub(r"[^A-Za-z0-9_-]", "", str(task_id or ""))[:64]
@@ -165,6 +175,8 @@ def execute_vision_bounded(payload: dict, image: dict, cancelled: threading.Even
         raise TimeoutError("HARNESS_VISION_CANCELLED_OR_TIMED_OUT")
     validated = VisionTaskInput.model_validate(payload)
     checked_image = VisionImage.model_validate(image)
+    if preset_mode():
+        return preset_vision(validated, checked_image)
     if os.environ.get("HARNESS_PROVIDER") != "proxy" or (
             validated.model != os.environ.get("AI_PROXY_MODEL")):
         raise ValueError("VISION_PROVIDER_OR_MODEL_MISMATCH")
@@ -230,17 +242,22 @@ def run_once(api: HarnessApi, timeout_seconds: int = 120, execute=execute_bounde
     thread.start()
     try:
         kind = task.get("type", "AGENT_PLAN")
+        # During a rolling restart, a job from the other mode must never be
+        # dispatched to the wrong provider (even before fetching a reference).
+        inputs = dict(task["payload"])
+        if inputs.pop("presetMode", False) is not preset_mode():
+            raise ValueError("HARNESS_MODE_MISMATCH")
         if kind == "REFERENCE_VISION":
             if not reference_vision_enabled():
                 raise ValueError("HARNESS_VISION_DISABLED")
-            payload = VisionTaskInput.model_validate(task["payload"])
+            payload = VisionTaskInput.model_validate(inputs)
             image = api.vision_image(task, payload, cancelled)
             result = vision_execute(payload.model_dump(), image.model_dump(), cancelled,
                                     timeout_seconds, task_id=task["id"])
         elif kind == "AGENT_PLAN":
-            result = (execute(task["payload"], cancelled, timeout_seconds, task_id=task["id"])
+            result = (execute(inputs, cancelled, timeout_seconds, task_id=task["id"])
                       if execute is execute_bounded else
-                      execute(task["payload"], cancelled, timeout_seconds))
+                      execute(inputs, cancelled, timeout_seconds))
         else:
             raise ValueError("UNSUPPORTED_HARNESS_TASK_TYPE")
         if not cancelled.is_set():

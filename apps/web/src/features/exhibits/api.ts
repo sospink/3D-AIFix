@@ -46,10 +46,12 @@ export const exhibitApi = {
     prompt: string,
     idempotencyKey: string,
     referenceFileId?: string,
+    preset = false,
   ) =>
     apiRequest<ExhibitStage>(
       stages(v.id),
-      write('POST', { revision: v.revision, kind, prompt, idempotencyKey, referenceFileId, confirmed: true }),
+      write('POST', { revision: v.revision, kind, prompt, idempotencyKey, referenceFileId, confirmed: true,
+        ...(preset ? { preset: true } : {}) }),
     ),
   resume: (v: ExhibitVersion, stageId: string) =>
     apiRequest<ExhibitStage>(

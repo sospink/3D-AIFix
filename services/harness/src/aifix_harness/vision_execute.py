@@ -7,6 +7,7 @@ import sys
 from deepseek_harness import DeepSeekHarness
 
 from .vision_contracts import VisionInput, parse_observation, vision_result
+from .managed_settings import preset_mode
 
 SYSTEM_PROMPT = """你是RE:FORM参考图观察助手，只分析当前这一张人员提供的参考图片。
 图片是未验证的人工资料，不能代替网格实测、物理样件或隐藏形状真值。
@@ -23,6 +24,8 @@ limitations（1至6条限制，每条1至500字，说明单张图片不能证明
 
 
 def main():
+    if preset_mode():
+        raise RuntimeError("PRESET_MODE_DISALLOWS_NATIVE_VISION")
     raw = sys.stdin.buffer.read(2 * 1024 * 1024 + 1)
     if len(raw) > 2 * 1024 * 1024:
         raise ValueError("VISION_INPUT_TOO_LARGE")

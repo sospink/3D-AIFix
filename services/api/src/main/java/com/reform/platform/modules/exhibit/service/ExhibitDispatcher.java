@@ -51,6 +51,12 @@ public class ExhibitDispatcher {
 
     void process(ExhibitStage r) {
         try {
+            // A mode switch never converts an existing supplier ticket into a preset or vice versa.
+            if (r.preset != settings.preset()) return;
+            if (r.preset) {
+                preset(r);
+                return;
+            }
             if (r.status.equals("POLLING")) {
                 stages.receipt(r, provider.query(r.kind, r.providerId));
                 return;
@@ -90,8 +96,37 @@ public class ExhibitDispatcher {
         } catch (ResponseStatusException e) {
             fail(r, "DRAFT_OR_ACCESS_CHANGED", false);
         } catch (Exception e) {
-            fail(r, "PROVIDER_OR_STORAGE_UNAVAILABLE", true);
+            fail(
+                    r,
+                    r.preset ? "PRESET_RENDER_FAILED" : "PROVIDER_OR_STORAGE_UNAVAILABLE",
+                    !r.preset);
         }
+    }
+
+    private void preset(ExhibitStage stage) throws java.io.IOException {
+        if (stage.kind.equals("SCENE")) {
+            stages.completePreset(stage, null, PresetScene.select(stage.prompt));
+            return;
+        }
+        byte[] data;
+        if (stage.kind.equals("MOTION")) {
+            byte[] model = stages.input(stage, "MODEL");
+            stage.sourceSha256 = ExhibitStageService.digest(model);
+            data = PresetModel.turntable(model);
+        } else {
+            byte[] reference = stages.input(stage, "REFERENCE");
+            stage.referenceSha256 = ExhibitStageService.digest(reference);
+            if (stage.kind.equals("REFERENCE")) {
+                data = PresetFinish.fromPrompt(stage.prompt).reference(reference);
+            } else if (stage.kind.equals("TEXTURE")) {
+                byte[] source = stages.input(stage, "SOURCE");
+                stage.sourceSha256 = ExhibitStageService.digest(source);
+                data = PresetModel.finish(source, PresetFinish.matching(reference, stage.prompt));
+            } else {
+                throw new ExhibitCloudException("PRESET_KIND_UNSUPPORTED", false);
+            }
+        }
+        stages.completePreset(stage, data, null);
     }
 
     private byte[] download(ExhibitStage stage) throws Exception {

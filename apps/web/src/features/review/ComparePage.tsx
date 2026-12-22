@@ -18,6 +18,7 @@ export interface CompareViewportContext {
   onQuaternion: (value: [number, number, number, number]) => void;
 }
 export interface CompareBackendBinding {
+  referenceComparison?: boolean;
   candidatePager?: React.ReactNode;
   executionParameters?: import('../production/types').RepairPlan | null;
   renderViewport: (context: CompareViewportContext) => React.ReactNode;
@@ -101,7 +102,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
               {asset.displayTitle}
             </h1>
             <span className="font-technical text-caption text-text-secondary whitespace-nowrap shrink-0">
-              · 输入 {asset.version} ↔ 候选 A ({asset.candidateVersion})
+              {backend?.referenceComparison ? '· 缺臂原件 ↔ 修复结果' : `· 输入 ${asset.version} ↔ 候选 A (${asset.candidateVersion})`}
             </span>
             <span
               className={`inline-flex items-center gap-xs font-caption text-caption whitespace-nowrap shrink-0 ${
@@ -247,8 +248,8 @@ export const ComparePage: React.FC<ComparePageProps> = ({
             </div>
 
             <div className="md:hidden flex gap-sm px-md py-xs bg-surface text-caption">
-              <button aria-pressed={mobileVersion === 'input'} onClick={() => setMobileVersion('input')} className="px-md py-xs rounded-sm border border-border-control">输入 {asset.version}</button>
-              <button aria-pressed={mobileVersion === 'candidate'} onClick={() => setMobileVersion('candidate')} className="px-md py-xs rounded-sm border border-primary text-primary">{backend ? '真实候选' : '示例候选'} {asset.candidateVersion}</button>
+              <button aria-pressed={mobileVersion === 'input'} onClick={() => setMobileVersion('input')} className="px-md py-xs rounded-sm border border-border-control aria-pressed:border-primary aria-pressed:text-primary">{backend?.referenceComparison ? '缺臂原件' : `输入 ${asset.version}`}</button>
+              <button aria-pressed={mobileVersion === 'candidate'} onClick={() => setMobileVersion('candidate')} className="px-md py-xs rounded-sm border border-border-control aria-pressed:border-primary aria-pressed:text-primary">{backend?.referenceComparison ? '修复结果' : `${backend ? '真实候选' : '示例候选'} ${asset.candidateVersion}`}</button>
             </div>
             {/* Dual Synchronized Real 3D Viewports or Overlay Mode */}
             {meshCleanup || compareLayout === 'side-by-side' ? (
@@ -274,10 +275,10 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                     testId="compare-left-3d"
                   />}
                   <div className="absolute top-md left-md z-10 px-sm py-xs rounded-sm bg-[#1C1F21]/90 border border-border-subtle font-technical text-caption text-text-primary pointer-events-none">
-                    输入版本 {asset.version}（原始缺损）
+                    {backend?.referenceComparison ? '修复前 · 缺臂原件' : `输入版本 ${asset.version}（原始缺损）`}
                   </div>
                   <div className="absolute bottom-md left-md z-10 font-technical text-caption text-text-muted tabular-nums pointer-events-none">
-                    问题边界: {asset.edgeCount} 条边 · {asset.bbox.x.toFixed(1)} × {asset.bbox.y.toFixed(1)} mm
+                    {backend?.referenceComparison ? '原始扫描 · 画面左侧缺少前臂' : `问题边界: ${asset.edgeCount} 条边 · ${asset.bbox.x.toFixed(1)} × ${asset.bbox.y.toFixed(1)} mm`}
                   </div>
                 </section>
 
@@ -302,10 +303,10 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                     testId="compare-right-3d"
                   />}
                   <div className="absolute top-md left-md z-10 px-sm py-xs rounded-sm bg-primary-container/90 border border-primary text-primary font-technical text-caption pointer-events-none">
-                    {backend ? '真实候选' : '示例候选 A'} · {asset.candidateVersion}{!backend && '（非实际文件）'}
+                    {backend?.referenceComparison ? '修复后 · 前臂归位' : `${backend ? '真实候选' : '示例候选 A'} · ${asset.candidateVersion}`}{!backend && '（非实际文件）'}
                   </div>
                   <div className="absolute bottom-md left-md z-10 font-technical text-caption text-text-muted tabular-nums pointer-events-none">
-                    {backend ? '实际计算产物 · 同相机同比例 · 质量见报告' : '演示造型 · 同相机同比例对比 · 未执行检查'}
+                    {backend?.referenceComparison ? '实扫参考 · 本地补缝' : backend ? '实际计算产物 · 同相机同比例 · 质量见报告' : '演示造型 · 同相机同比例对比 · 未执行检查'}
                   </div>
                   <div className="absolute bottom-md right-md z-10">
                     <OrientationGizmo
@@ -335,7 +336,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                   testId="compare-overlay-3d"
                 />}
                 <div className="absolute top-md left-md z-10 px-sm py-xs rounded-sm bg-primary-container/90 border border-primary text-primary font-technical text-caption pointer-events-none">
-                  叠加对比视图：输入 {asset.version} + 候选 A ({asset.candidateVersion})
+                  {backend?.referenceComparison ? '前臂试拼网格 + 本次新增补片' : `叠加对比视图：输入 ${asset.version} + 候选 A (${asset.candidateVersion})`}
                 </div>
                 <div className="absolute bottom-md left-md z-10 font-technical text-caption text-text-muted tabular-nums pointer-events-none">
                   边界边: {asset.edgeCount} → {backend ? backend.quality?.after.boundaryEdgeCount ?? '—' : 0} · 补片透明度 {patchOpacityPct}%
@@ -364,6 +365,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
             </div>
 
             <div className="flex-1 overflow-y-auto p-md flex flex-col gap-md">
+              {backend?.referenceComparison && <p className="text-caption text-text-secondary">前臂来自这尊陶俑的独立扫描。补片和质量数据以试拼后的工作网格为基准。</p>}
               {backend ? <div className="flex flex-wrap items-center gap-sm">{backend.candidates.map(item => <button key={item.id} type="button"
                 onClick={() => backend.onSelectCandidate(item.id)} aria-pressed={backend.selectedCandidateId === item.id}
                 className={`flex-1 min-w-[120px] p-sm rounded-sm text-left transition-colors duration-state-change ${backend.selectedCandidateId === item.id ? 'bg-primary-container border border-primary' : 'bg-background border border-border-subtle'}`}>

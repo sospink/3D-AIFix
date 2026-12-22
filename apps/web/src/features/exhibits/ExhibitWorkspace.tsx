@@ -39,6 +39,7 @@ export function ExhibitWorkspace({ archiveId, archiveTitle, originalUrl, sourceV
   const [playing, setPlaying] = useState(!matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [previewPlaybackId, setPreviewPlaybackId] = useState<string | null>(null);
   const [reset, setReset] = useState(0), [ready, setReady] = useState(false);
+  const [presetRotation, setPresetRotation] = useState(false);
   const [preview, setPreview] = useState<ExhibitScene | null | undefined>();
   const capture = useRef<(() => Promise<File>) | null>(null);
   const cameraFrame = useRef<(() => ExhibitCamera) | null>(null);
@@ -98,7 +99,7 @@ export function ExhibitWorkspace({ archiveId, archiveTitle, originalUrl, sourceV
     setSurface('scene');
     onEdit(false);
   };
-  const playLabel = displayMotion === 'ANIMATION' ? '角色动作' : '转台';
+  const playLabel = displayMotion === 'ANIMATION' ? (presetRotation ? '展陈旋转' : '角色动作') : '转台';
   function togglePlayback() {
     if (displayMotion !== 'STATIC') { setPlaying(value => !value); return; }
     if (version) { setPreviewPlaybackId(version.id); setPlaying(true); }
@@ -108,7 +109,8 @@ export function ExhibitWorkspace({ archiveId, archiveTitle, originalUrl, sourceV
     <div className="exhibit-bench__body">
       <main className="exhibit-stage" aria-label="实时模型预览">
         <ExhibitViewport url={url} cover={version?.coverUrl ?? null} studio={studio} scene={scene}
-          motion={displayMotion} playing={playing} reset={reset} captureRef={capture} cameraRef={cameraFrame} onReady={setReady}/>
+          motion={displayMotion} playing={playing} reset={reset} captureRef={capture} cameraRef={cameraFrame}
+          onReady={(loaded, rotation) => { setReady(loaded); setPresetRotation(!!rotation); }}/>
         <header className="exhibit-identity"><div><h1>{archiveTitle}</h1><button onClick={onDetails} title="归档详情" aria-label="归档详情"><FileText size={15}/></button></div>
           <small>采用版本 <code>{sourceVersion.slice(0, 8)}</code></small><span>{tracks.find(t => t.id === track)?.label}</span>
         </header>
@@ -132,7 +134,7 @@ export function ExhibitWorkspace({ archiveId, archiveTitle, originalUrl, sourceV
       : panelOpen ? <StudioAgentPanel className="exhibit-inspector" title="归档作品" status={current ? '已发布' : '已归档'} label="作品信息" tabs={null} onClose={() => setPanelOpen(false)} closeLabel="收起作品信息">
         <div className="exhibit-inspector__body"><h3>{version?.title ?? archiveTitle}</h3><dl>
           <div><dt>展示场景</dt><dd>{track === 'original' ? '模型视图' : scene?.title ?? '日光展厅'}</dd></div>
-          <div><dt>播放方式</dt><dd>{{ STATIC: '静态陈列', TURNTABLE: '转台', ANIMATION: '模型动作' }[motion]}</dd></div>
+          <div><dt>播放方式</dt><dd>{{ STATIC: '静态陈列', TURNTABLE: '转台', ANIMATION: presetRotation ? '展陈旋转 · 预置' : '模型动作' }[motion]}</dd></div>
           {previewingStatic && <div><dt>当前预览</dt><dd>{playLabel} · {playing ? '播放中' : '已暂停'}</dd></div>}
         </dl><ExhibitModelFiles archiveId={archiveId} exhibitId={version?.id} purpose="download" /><button onClick={onDetails}><FileText size={14}/>归档详情</button></div>
         {canEdit && <footer><button className="live-btn primary" disabled={busy} onClick={() => void begin()}>{busy ? '准备草稿…' : draft ? '继续创作' : '开始创作'}</button></footer>}

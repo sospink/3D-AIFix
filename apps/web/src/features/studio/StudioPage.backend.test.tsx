@@ -6,6 +6,8 @@ import { StudioPage, type StudioBackendBinding, type StudioSessionState } from '
 import { ComparePage, type CompareBackendBinding } from '../review/ComparePage';
 import { INITIAL_ASSETS } from '../../test-fixtures/workbench';
 import type { Asset, RepairRun } from '../../types';
+import { PlatformStatusContext } from '../platform/PlatformStatusProvider';
+import type { AssemblyBinding } from './PresetAssemblyPanel';
 
 const noop = () => undefined;
 const asset: Asset = { ...INITIAL_ASSETS[0], id: 'server-mesh-1', displayTitle: '实际上传网格',
@@ -37,13 +39,42 @@ function binding(): StudioBackendBinding {
     inputVersionId: 'actual-v2', onFocusCurrent: noop, projectAssetCount: 1,
   };
 }
-function studio(backend: StudioBackendBinding) {
-  return renderToStaticMarkup(<StudioPage asset={asset} assets={[asset]} run={run} session={session}
+function studio(backend: StudioBackendBinding, presetMode = false) {
+  return renderToStaticMarkup(<PlatformStatusContext.Provider value={{ data: {
+    api: 'UP', database: 'UP', storage: 'UP', worker: 'UP', harness: 'UP', mode: 'PILOT',
+    repairAvailable: true, presetMode,
+  }, error: null }}><StudioPage asset={asset} assets={[asset]} run={run} session={session}
     backend={backend} compactHeight={false} narrowWidth={false} onUpdateSession={noop}
     onSelectAsset={noop} onSelectProject={noop} onNavigate={noop} onUpdateAsset={noop}
     onStartRun={noop} onCancelRun={noop} onCompleteRunNow={noop} onOpenReport={noop}
-    onOpenArchiveConfirm={noop} onRejectCandidate={noop} sharedCameraPose={null} onSharedCameraChange={noop} />);
+    onOpenArchiveConfirm={noop} onRejectCandidate={noop} sharedCameraPose={null} onSharedCameraChange={noop} /></PlatformStatusContext.Provider>);
 }
+test('preset assembly is scoped to the current editable input and an available matching scan', () => {
+  const assembly: AssemblyBinding = {
+    fragments: [{ assetId: 'hand', name: '独立前臂' }], selected: 'hand', choose: noop,
+    submit: noop, reload: noop, busy: false, blocked: false,
+  };
+  const setup = { ...binding(), assembly };
+  assert.doesNotMatch(studio(setup), /预置演示|使用预置配准/);
+  assert.doesNotMatch(studio(binding(), true), /使用预置配准/);
+  assert.doesNotMatch(studio({ ...setup, readOnlyReason: '只读' }, true), /使用预置配准/);
+  assert.doesNotMatch(studio({ ...setup, canOperate: false }, true), /使用预置配准/);
+  const offline = studio(setup, true);
+  assert.match(offline, /预置演示/);
+  assert.match(offline, /使用预置配准/);
+  assert.match(offline, /独立前臂/);
+  assert.doesNotMatch(offline, /Agent 识别并补全|开始真实网格分析/);
+  const missing = studio({ ...setup, assembly: { ...assembly, fragments: [] } }, true);
+  assert.match(missing, /未找到匹配分件/);
+  assert.doesNotMatch(missing, /使用预置配准|Agent 识别并补全|开始真实网格分析/);
+  const builtin = studio({ ...setup, assembly: { ...assembly, fragments: [], builtinReference: true } }, true);
+  assert.match(builtin, /无需再上传分件/);
+  assert.match(builtin, /Agent 识别并补全/);
+  assert.doesNotMatch(builtin, /使用预置配准|未找到匹配分件|刷新分件/);
+  const checking = studio({ ...binding(), assemblyChecking: true }, true);
+  assert.match(checking, /正在核对扫描分件/);
+  assert.doesNotMatch(checking, /使用预置配准|Agent 识别并补全|开始真实网格分析/);
+});
 test('production binding retains the original studio dock/panel/rail without demo geometry assertions', () => {
   const html = studio(binding());
   assert.match(html, /authorized-geometry-slot/);

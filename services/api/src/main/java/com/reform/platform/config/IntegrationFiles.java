@@ -12,6 +12,19 @@ import org.springframework.core.env.*;
 /** Only these integration settings may be supplied by the administrator UI. */
 public class IntegrationFiles
         implements ApplicationContextInitializer<ConfigurableApplicationContext> {
+    public static final String PRESET_MODEL = "reform-preset-v1";
+
+    public static boolean preset(Environment env) {
+        return env.getProperty(
+                "aifix.preset-mode",
+                Boolean.class,
+                env.getProperty("AIFIX_PRESET_MODE", Boolean.class, false));
+    }
+
+    public static boolean usesPresets(Environment env, String group) {
+        return ("model".equals(group) || "exhibit".equals(group)) && preset(env);
+    }
+
     public static final Map<String, List<String>> GROUPS =
             Map.of(
                     "storage",
@@ -104,8 +117,22 @@ public class IntegrationFiles
         var values = new HashMap<String, Object>();
         try {
             for (String group : GROUPS.keySet()) {
+                if (usesPresets(env, group)) {
+                    for (String key : GROUPS.get(group)) values.put(key, "");
+                    continue;
+                }
                 var saved = read(directory(env), group);
                 values.putAll(group.equals("model") ? CompatibleModel.settings(env, saved) : saved);
+            }
+            if (preset(env)) {
+                values.put("HARNESS_ENABLED", "true");
+                values.put("HARNESS_WEB_ENABLED", "true");
+                values.put("HARNESS_VISION_ENABLED", "true");
+                values.put("HARNESS_VISION_PROXY_SUPPORTED", "true");
+                values.put("DEEPSEEK_API_KEY", "");
+                values.put("AI_PROXY_MODEL", PRESET_MODEL);
+                values.put("EXHIBIT_ENABLED", "false");
+                values.put("EXHIBIT_CONCURRENCY", "1");
             }
             values.put("HARNESS_PROVIDER", "proxy");
         } catch (IOException e) {

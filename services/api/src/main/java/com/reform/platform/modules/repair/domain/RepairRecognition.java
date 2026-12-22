@@ -1,6 +1,7 @@
 package com.reform.platform.modules.repair.domain;
 
 import com.reform.platform.modules.asset.domain.MultiBoundaryPatch;
+import com.reform.platform.modules.asset.domain.ScanPreset;
 import com.reform.platform.modules.asset.domain.TopologyCleanup;
 import java.util.*;
 
@@ -154,6 +155,13 @@ public final class RepairRecognition {
 
     public static Map<String, Object> classify(
             Map<String, Object> analysis, List<Map<String, Object>> savedSelections) {
+        return classify(analysis, savedSelections, false);
+    }
+
+    public static Map<String, Object> classify(
+            Map<String, Object> analysis,
+            List<Map<String, Object>> savedSelections,
+            boolean preset) {
         double diagonal = norm(point(map(analysis.get("bounds")).get("dimensions")));
         List<Ring> rings =
                 list(analysis.get("boundaryLoops")).stream()
@@ -166,10 +174,29 @@ public final class RepairRecognition {
             saved.put(String.valueOf(selection.get("boundaryLoopId")), selection);
         List<Map<String, Object>> items = new ArrayList<>();
         List<Ring> targets = new ArrayList<>();
+        String scan = preset ? ScanPreset.role(analysis) : "";
+        var labels =
+                Map.of(
+                        "B001", "背部微孔", "B002", "右前臂微孔", "B003", "右腋缺口", "B004", "底座后缘", "B005",
+                        "腿部微孔", "B006", "底座前缘", "B007", "颈后微孔");
+        boolean paired =
+                "joined".equals(scan)
+                        && rings.size() == labels.size()
+                        && rings.stream()
+                                .map(Ring::id)
+                                .collect(java.util.stream.Collectors.toSet())
+                                .equals(labels.keySet())
+                        && number(analysis.get("boundaryEdgeCount")) == 70
+                        && eligible(analysis.get("multiBoundaryPatch"))
+                        && list(analysis.get("supportedStrategies"))
+                                .contains(MultiBoundaryPatch.STRATEGY);
         int uncertain = 0;
         for (Ring r : rings) {
             var manual = saved.get(r.id);
-            var d = decide(r, rings);
+            var d =
+                    paired
+                            ? new Decision("REPAIR", labels.get(r.id) + "：沿现有边缘补齐，保留周围扫描表面。")
+                            : decide(r, rings);
             if (manual != null)
                 d =
                         "REPAIR".equals(manual.get("role"))
@@ -189,11 +216,11 @@ public final class RepairRecognition {
                             d.reason,
                             "name",
                             manual == null
-                                    ? "区域 " + (items.size() + 1)
+                                    ? (paired ? labels.get(r.id) : "区域 " + (items.size() + 1))
                                     : Objects.toString(
                                             manual.get("name"), "区域 " + (items.size() + 1)),
                             "source",
-                            manual == null ? "MEASUREMENT" : "USER"));
+                            manual == null ? (paired ? "PRESET" : "MEASUREMENT") : "USER"));
         }
         String strategy = "manual_review";
         Map<String, Object> params = Map.of();
@@ -255,6 +282,19 @@ public final class RepairRecognition {
         if (!targets.isEmpty() && strategy.equals("manual_review"))
             summary += "当前模型没有能安全执行这组标记的方法，请调整范围或查看高级选项。";
         String protection = "保留已扫描到的有效表面和指定开口，完成后检查新增补片。";
+        if (preset) {
+            if (paired) {
+                summary = "画面左侧的陶俑右前臂已按内置扫描参考试拼。" + summary;
+                protection = "按参考保留袖口、衣褶和手指间的握持通道，修补标记的小孔，完成后复核接缝。";
+            } else if ("torso".equals(scan)) {
+                summary = "画面左侧缺少陶俑的右前臂，已匹配内置前臂参考。";
+                protection = "先按参考试拼右前臂，再检查扫描缺口，保留袖口轮廓。";
+            } else if ("arm".equals(scan)) {
+                summary = "这是陶俑的右前臂参考件，位于正面画面的左侧。";
+                protection = "从缺臂主体开始修复，系统将按内置参考试拼并保留握持通道。";
+            }
+            summary = "预置演示 · " + summary;
+        }
         return Map.of(
                 "options",
                 options,

@@ -12,6 +12,6 @@ public class ExhibitStage {
     public String sourceSha256, referenceSha256, motionObjectKey, motionSha256;
     public Long motionByteSize;
     public int revision, attempts;
-    public boolean quotaReleased;
+    public boolean quotaReleased, preset;
     public Instant dueAt, createdAt, updatedAt;
 }

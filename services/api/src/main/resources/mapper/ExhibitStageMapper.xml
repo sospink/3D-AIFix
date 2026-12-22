@@ -10,12 +10,12 @@
 <select id="latest" resultType="com.reform.platform.modules.exhibit.entity.ExhibitStage">SELECT * FROM exhibit_generation_stages WHERE version_id=#{versionId} AND kind=#{kind} ORDER BY created_at DESC,id DESC LIMIT 1</select>
 <select id="activeRow" resultType="com.reform.platform.modules.exhibit.entity.ExhibitStage">SELECT * FROM exhibit_generation_stages WHERE version_id=#{versionId} AND status NOT IN ('SUCCEEDED','FAILED','CANCELLED') ORDER BY created_at DESC,id DESC LIMIT 1</select>
 <select id="active" resultType="int">SELECT COUNT(*) FROM exhibit_generation_stages WHERE version_id=#{versionId} AND status NOT IN ('SUCCEEDED','FAILED','CANCELLED')</select>
-<select id="occupied" resultType="int">SELECT COUNT(*) FROM exhibit_generation_stages WHERE status IN ('PREPARING','SUBMITTING','POLLING','TRANSFERRING')</select>
+<select id="occupied" resultType="int">SELECT COUNT(*) FROM exhibit_generation_stages WHERE preset=#{preset} AND status IN ('PREPARING','SUBMITTING','POLLING','TRANSFERRING')</select>
 <update id="failUnsubmittedWhenDisabled">UPDATE exhibit_generation_stages SET status='FAILED',quota_released=TRUE,error_code='GENERATION_SERVICE_DISABLED',lease_token=NULL,updated_at=#{now}
- WHERE status IN ('QUEUED','CHECKING','PREPARING') AND provider_id IS NULL AND receipt IS NULL</update>
+ WHERE preset=FALSE AND status IN ('QUEUED','CHECKING','PREPARING') AND provider_id IS NULL AND receipt IS NULL</update>
 <select id="admittedSince" resultType="int">SELECT COUNT(*) FROM exhibit_generation_stages WHERE created_at&gt;=#{from} AND quota_released=FALSE <if test="actor != null">AND actor=#{actor}</if></select>
 <select id="next" resultType="com.reform.platform.modules.exhibit.entity.ExhibitStage">
- SELECT * FROM exhibit_generation_stages WHERE due_at&lt;=#{now} AND
+ SELECT * FROM exhibit_generation_stages WHERE preset=#{preset} AND due_at&lt;=#{now} AND
  <choose><when test="merge">status IN ('CHECKING','MERGING')</when><otherwise>(status IN ('SUBMITTING','PREPARING','POLLING','TRANSFERRING') <if test="admit">OR status='QUEUED'</if>)</otherwise></choose>
  ORDER BY due_at,created_at,id LIMIT 1 FOR UPDATE
 </select>

@@ -24,7 +24,16 @@ def environment():
                 value = value[1:-1]
             result.setdefault(name.strip(), value)
     result.setdefault("AIFIX_SETTINGS_DIR", str(ROOT / ".local" / "service-settings"))
-
+    if result.get("AIFIX_PRESET_MODE", "").strip().lower() == "true":
+        # AI credentials must not be inherited by the Java app, runner, or geometry workers.
+        for name in tuple(result):
+            if name.startswith(("AI_PROXY_", "DEEPSEEK_", "EXHIBIT_TOKENHUB_", "EXHIBIT_COS_",
+                                "TOKENHUB_", "OPENAI_API_")):
+                result.pop(name)
+        result.update(HARNESS_ENABLED="true", HARNESS_WEB_ENABLED="true")
+        result["AIFIX_PRESET_ASSEMBLY_PATH"] = str(
+            ROOT / result.get("AIFIX_PRESET_ASSEMBLY_PATH", ".local/presets/mesh1221/assembly.glb")
+        )
     result["AIFIX_ENV_FILE"] = str(private)
     return result
 

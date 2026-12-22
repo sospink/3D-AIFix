@@ -22,6 +22,7 @@ public class SystemService {
     private final boolean harnessEnabled;
     private final String proxyKey;
     private final String proxyModel;
+    private final boolean presetMode;
 
     public SystemService(
             SystemMapper database,
@@ -29,13 +30,15 @@ public class SystemService {
             ReferenceVisionService vision,
             @Value("${app.harness-enabled:false}") boolean harnessEnabled,
             @Value("${AI_PROXY_API_KEY:}") String proxyKey,
-            @Value("${AI_PROXY_MODEL:deepseek/deepseek-flash}") String proxyModel) {
+            @Value("${AI_PROXY_MODEL:deepseek/deepseek-flash}") String proxyModel,
+            @Value("${aifix.preset-mode:false}") boolean presetMode) {
         this.database = database;
         this.storage = storage;
         this.vision = vision;
         this.harnessEnabled = harnessEnabled;
         this.proxyKey = proxyKey;
         this.proxyModel = proxyModel;
+        this.presetMode = presetMode;
     }
 
     public SystemStatus status() {
@@ -57,7 +60,8 @@ public class SystemService {
                 workers > 0 ? "UP" : "NOT_CONNECTED",
                 !harnessEnabled ? "NOT_CONFIGURED" : planners > 0 ? "UP" : "NOT_CONNECTED",
                 "PILOT",
-                reachable && storageState.equals("UP") && repairs > 0);
+                reachable && storageState.equals("UP") && repairs > 0,
+                presetMode);
     }
 
     public StorageProbe probeStorage() {
@@ -65,15 +69,19 @@ public class SystemService {
     }
 
     public SystemResources resources() {
+        String provider = presetMode ? "preset" : "proxy";
         return new SystemResources(
                 harnessEnabled,
                 "CPU",
                 List.of("obj", "stl", "glb", "ply", "zip"),
                 ModelLimits.MAX_FILE_BYTES,
-                Map.of("proxy", new SystemResources.Provider(!proxyKey.isBlank(), proxyModel)),
+                Map.of(
+                        provider,
+                        new SystemResources.Provider(
+                                presetMode || !proxyKey.isBlank(), proxyModel)),
                 storage.status(),
                 false,
-                "proxy",
+                provider,
                 proxyModel,
                 vision.capabilities());
     }

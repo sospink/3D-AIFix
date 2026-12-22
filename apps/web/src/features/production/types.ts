@@ -86,6 +86,8 @@ export interface QualityReport {
 }
 export interface AssetVersion {
   id: string; kind: 'SOURCE' | 'CANONICAL' | 'CANDIDATE'; sourceVersionId?: string;
+  presetStage?: 'STAGING' | 'JOINED' | null;
+  presetSourceVersionId?: string | null;
   taskId?: string;
   sourceUnits?: 'mm' | 'cm' | 'm'; sourceUpAxis?: 'Y' | 'Z';
   status: string; files: ModelFile[]; analysis?: MeshAnalysis | null; quality?: QualityReport | null;

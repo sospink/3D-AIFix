@@ -8,6 +8,7 @@ from .contracts import (
     HARNESS_VERSION, METHODS, PlanInput, compact_context, enforce_context_constraints, parse_draft,
 )
 from .planning_context import admission_prompt, planning_metrics
+from .managed_settings import preset_mode
 
 SYSTEM_PROMPT = """你是 RE:FORM 三维数字修复方案规划助手。
 若 get_asset_analysis 工具提供 autoRecognition，表示服务端已根据测量和确认的用途锁定策略。
@@ -87,6 +88,8 @@ boundaryLoopIds数组。不能把OPENING或未标记的边界自动并入，不�
 
 
 def main():
+    if preset_mode():
+        raise RuntimeError("PRESET_MODE_DISALLOWS_NATIVE_PLANNING")
     raw = sys.stdin.buffer.read(2 * 1024 * 1024 + 1)
     if len(raw) > 2 * 1024 * 1024:
         raise ValueError("INPUT_TOO_LARGE")

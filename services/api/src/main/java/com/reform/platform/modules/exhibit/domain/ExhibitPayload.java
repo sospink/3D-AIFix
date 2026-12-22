@@ -9,6 +9,7 @@ import tools.jackson.databind.JsonNode;
 
 /** Inspect the bytes before attaching a file. Exhibition models are self-contained GLB2. */
 public record ExhibitPayload(String contentType, boolean animated) {
+    public static final String TURNTABLE_CLIP = "REFORM_PRESET_TURNTABLE";
     public static final int MODEL_LIMIT = 100 * 1024 * 1024, IMAGE_LIMIT = 8 * 1024 * 1024;
 
     public static int limit(String kind) {
@@ -21,7 +22,13 @@ public record ExhibitPayload(String contentType, boolean animated) {
 
     public static ExhibitPayload inspect(String kind, byte[] data) {
         if (data.length == 0 || data.length > limit(kind)) throw Values.bad("展示文件大小超出范围");
-        return kind.equals("MODEL") ? model(data) : image(data);
+        return kind.equals("MODEL") ? model(data, false) : image(data);
+    }
+
+    /** Local exhibition clips turn the entire object, not a character skeleton. */
+    public static ExhibitPayload inspectTurntable(byte[] data) {
+        if (data.length == 0 || data.length > MODEL_LIMIT) throw Values.bad("展示文件大小超出范围");
+        return model(data, true);
     }
 
     private static ExhibitPayload image(byte[] data) {
@@ -47,7 +54,7 @@ public record ExhibitPayload(String contentType, boolean animated) {
         }
     }
 
-    private static ExhibitPayload model(byte[] data) {
+    private static ExhibitPayload model(byte[] data, boolean turntable) {
         try {
             var b = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
             if (b.getInt() != 0x46546c67 || b.getInt() != 2 || b.getInt() != data.length)
@@ -172,7 +179,7 @@ public record ExhibitPayload(String contentType, boolean animated) {
                     joints.add(joint.asInt());
                 }
             }
-            boolean hasMotion = false;
+            boolean hasMotion = false, hasTurntable = false;
             for (var clip : doc.path("animations")) {
                 for (var ch : clip.path("channels")) {
                     int sampler = ch.path("sampler").asInt(-1),
@@ -194,9 +201,29 @@ public record ExhibitPayload(String contentType, boolean animated) {
                             joints.contains(target)
                                     && Set.of("rotation", "translation", "scale")
                                             .contains(ch.path("target").path("path").asString(""));
+                    hasTurntable |=
+                            turntable
+                                    && doc.path("animations").size() == 1
+                                    && clip.path("channels").size() == 1
+                                    && TURNTABLE_CLIP.equals(clip.path("name").asString(""))
+                                    && "rotation"
+                                            .equals(ch.path("target").path("path").asString(""))
+                                    && "VEC4".equals(accessors.get(out).path("type").asString(""))
+                                    && accessors.get(in).path("componentType").asInt() == 5126
+                                    && accessors.get(out).path("componentType").asInt() == 5126
+                                    && accessors.get(in).path("count").asInt() == 5
+                                    && accessors.get(out).path("count").asInt() == 5
+                                    && doc.path("scenes")
+                                                    .path(doc.path("scene").asInt(0))
+                                                    .path("nodes")
+                                                    .path(0)
+                                                    .asInt(-1)
+                                            == target
+                                    && doc.path("nodes").get(target).path("children").size() == 1;
                 }
             }
-            return new ExhibitPayload("model/gltf-binary", skinned && hasMotion);
+            return new ExhibitPayload(
+                    "model/gltf-binary", turntable ? hasTurntable : skinned && hasMotion);
         } catch (RuntimeException ex) {
             throw Values.bad("展示模型需要完整、内嵌资源的 GLB 2.0 文件");
         }

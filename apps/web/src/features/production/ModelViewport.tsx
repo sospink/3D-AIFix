@@ -105,7 +105,7 @@ export function ModelViewport({ file, patch, category, patchCategory, viewportId
       const declared = Number(response.headers.get('content-length') || 0);
       if (declared > MAX_LOCAL_PREVIEW_BYTES) throw new Error('模型超过浏览器预览上限，文件仍可按权限下载。');
       const blob = await response.blob();
-      const result = await parseModelFile(new File([blob], record.name || `model.${record.format.toLowerCase()}`));
+      const result = await parseModelFile(new File([blob], record.name || `model.${record.format.toLowerCase()}`), 'authorized');
       if (abort.signal.aborted) {
         releaseServerModel('', [result.id]);
         throw new DOMException('模型加载已取消', 'AbortError');

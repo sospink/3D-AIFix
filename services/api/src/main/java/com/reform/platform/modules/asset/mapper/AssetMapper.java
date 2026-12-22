@@ -13,6 +13,9 @@ import org.apache.ibatis.annotations.Param;
  */
 @Mapper
 public interface AssetMapper extends BaseMapper<AssetEntity> {
+    List<com.reform.platform.modules.asset.vo.AssemblyOptions.Fragment> matchingFragments(
+            @Param("projectId") String projectId, @Param("sha256") String sha256);
+
     List<Map<String, Object>> findVisibleAsset(@Param("id") String id);
 
     Long countAssets(

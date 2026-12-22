@@ -130,6 +130,14 @@ final class TextureGlb {
         return faces;
     }
 
+    ObjectNode copyDocument() {
+        return doc.deepCopy();
+    }
+
+    ByteBuffer geometryBuffer() {
+        return bin.asReadOnlyBuffer();
+    }
+
     private static double[] transform(JsonNode node) {
         if (node.has("matrix")) {
             require(!node.has("scale") && !node.has("translation") && !node.has("rotation"));

@@ -9,6 +9,8 @@ import tempfile
 import threading
 import time
 
+from .preset_assembly import preset_enabled
+
 
 class GeometryFailure(ValueError):
     pass
@@ -37,6 +39,8 @@ def process_group_rss_kib(group):
 
 
 def execute_task(api, task: dict, lost: threading.Event, timeout_seconds=420) -> dict:
+    if "builtinReference" in task["payload"] and "presetAssembly" not in task["payload"]:
+        raise GeometryFailure("PRESET_ASSEMBLY_INPUT_MISMATCH")
     with tempfile.TemporaryDirectory(prefix="aifix-mesh-") as temporary:
         root = Path(temporary)
         source = root / "input.model"
@@ -46,6 +50,13 @@ def execute_task(api, task: dict, lost: threading.Event, timeout_seconds=420) ->
         env = {key: os.environ[key] for key in ("PATH", "LANG", "LC_ALL", "TMPDIR")
                if key in os.environ}
         env.update(HOME=temporary, OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
+        if "presetAssembly" in task["payload"]:
+            if task["type"] != "ANALYZE_MODEL" or not preset_enabled():
+                raise GeometryFailure("PRESET_ASSEMBLY_DISABLED")
+            location = os.environ.get("AIFIX_PRESET_ASSEMBLY_PATH")
+            if not location:
+                raise GeometryFailure("PRESET_ASSEMBLY_UNAVAILABLE")
+            env.update(AIFIX_PRESET_MODE="true", AIFIX_PRESET_ASSEMBLY_PATH=str(Path(location).absolute()))
         with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
             child = subprocess.Popen(
                 [sys.executable, "-m", "aifix_worker.geometry.execute"],

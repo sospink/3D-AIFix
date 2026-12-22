@@ -4,9 +4,24 @@ import os
 from pathlib import Path
 
 MODEL_FIELDS = ("AI_PROXY_BASE_URL", "AI_PROXY_MODEL", "AI_PROXY_API_KEY")
+PRESET_MODEL = "reform-preset-v1"
+
+
+def preset_mode() -> bool:
+    value = os.environ.get("AIFIX_PRESET_MODE", "false").strip().lower()
+    if value not in {"true", "false"}:
+        raise ValueError("AIFIX_PRESET_MODE must be true or false")
+    return value == "true"
 
 
 def load_model_settings():
+    if preset_mode():
+        # Never merge an old admin profile into an offline runner.
+        for key in (*MODEL_FIELDS, "DEEPSEEK_API_KEY"):
+            os.environ.pop(key, None)
+        os.environ.update(HARNESS_ENABLED="true", HARNESS_PROVIDER="proxy",
+                          AI_PROXY_MODEL=PRESET_MODEL)
+        return
     directory = Path(os.environ.get("AIFIX_SETTINGS_DIR", Path.home() / ".reform-aifix/settings"))
     file = directory / "model" / "model.json"
     if file.exists():

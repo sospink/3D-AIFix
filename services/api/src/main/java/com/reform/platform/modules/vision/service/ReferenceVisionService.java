@@ -47,6 +47,7 @@ public class ReferenceVisionService {
     private final ObjectStorageService storage;
     private final boolean enabled, supported, harnessEnabled;
     private final String provider, model, proxyKey;
+    private final boolean presetMode;
 
     public ReferenceVisionService(
             ReferenceVisionMapper mapper,
@@ -60,7 +61,8 @@ public class ReferenceVisionService {
             @Value("${app.harness-enabled:false}") boolean harnessEnabled,
             @Value("${HARNESS_PROVIDER:deepseek}") String provider,
             @Value("${AI_PROXY_MODEL:}") String model,
-            @Value("${AI_PROXY_API_KEY:}") String proxyKey) {
+            @Value("${AI_PROXY_API_KEY:}") String proxyKey,
+            @Value("${aifix.preset-mode:false}") boolean presetMode) {
         this.mapper = mapper;
         this.access = access;
         this.downloads = downloads;
@@ -73,6 +75,7 @@ public class ReferenceVisionService {
         this.provider = provider;
         this.model = model;
         this.proxyKey = proxyKey;
+        this.presetMode = presetMode;
     }
 
     public boolean available() {
@@ -80,7 +83,7 @@ public class ReferenceVisionService {
                 && supported
                 && harnessEnabled
                 && provider.equals("proxy")
-                && !proxyKey.isBlank()
+                && (presetMode || !proxyKey.isBlank())
                 && !model.isBlank()
                 && model.length() <= 120;
     }
@@ -93,7 +96,7 @@ public class ReferenceVisionService {
                                 ? "HARNESS_DISABLED"
                                 : !provider.equals("proxy")
                                         ? "PROVIDER_NOT_SUPPORTED"
-                                        : proxyKey.isBlank()
+                                        : (!presetMode && proxyKey.isBlank())
                                                         || model.isBlank()
                                                         || model.length() > 120
                                                 ? "PROXY_NOT_CONFIGURED"
@@ -534,7 +537,7 @@ public class ReferenceVisionService {
         return result;
     }
 
-    private static Map<String, Object> payload(
+    private Map<String, Object> payload(
             String id,
             String project,
             String asset,
@@ -557,6 +560,7 @@ public class ReferenceVisionService {
         payload.put("model", model);
         payload.put("consentAt", consent.toString());
         payload.put("evidenceSource", "USER_PROVIDED_REFERENCE_IMAGE");
+        if (presetMode) payload.put("presetMode", true);
         return payload;
     }
 

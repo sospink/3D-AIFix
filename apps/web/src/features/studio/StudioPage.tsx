@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { AppIcon } from '../../components/AppIcon';
 import { StudioAgentPanel } from '../../components/StudioAgentPanel';
+import { usePlatformStatus } from '../platform/PlatformStatusProvider';
+import { PresetAssemblyPanel, type AssemblyBinding } from './PresetAssemblyPanel';
 import { MagneticItem } from '../../components/MagneticItem';
 import { OrientationGizmo } from '../../components/OrientationGizmo';
 import { SlidingTabs } from '../../components/SlidingTabs';
@@ -45,9 +47,10 @@ export interface StudioViewportContext {
   onQuaternion: (value: [number, number, number, number]) => void;
   onAnchorProject: (anchor: ProjectedAnchor) => void;
 }
-import { GuidedRepairPanel } from './GuidedRepairPanel';
+import { GuidedRepairAction, GuidedRepairPanel } from './GuidedRepairPanel';
 import { IndependentGeometryEvidence } from './IndependentGeometryEvidence';
 import { RepairParameterEvidence } from './RepairParameterEvidence';
+import type { TrackItem } from './versionTrack';
 
 export interface StudioBackendBinding {
   versionPager?: React.ReactNode;
@@ -58,11 +61,19 @@ export interface StudioBackendBinding {
   parameterOptions?: import('./parameterEvidence').RepairOption[];
   executionParameters?: import('../production/types').RepairPlan | null;
   guided?: import('./useGuidedRepair').GuidedRepair;
+  referenceView?: { showingOriginal: boolean; show: (fit: boolean) => void };
+  reviewSourceId?: string;
+  viewportLabel?: string;
+  trackSelection?: string;
+  assembly?: AssemblyBinding;
+  assemblyChecking?: boolean;
+  assemblyLookupError?: string;
+  retryAssemblyLookup?: () => void;
   renderViewport: (context: StudioViewportContext) => React.ReactNode;
   statusLabel: string;
   currentVersionKind: string;
   selectedVersionId: string;
-  versions: { id: string; label: string; sublabel: string; sublabelClass: string; previewUrl?: string; formatLabel?: string; dashed?: boolean; disabledReason?: string }[];
+  versions: TrackItem[];
   onSelectVersion: (id: string) => void;
   analysis: MeshAnalysis | null;
   boundaryId: string;
@@ -194,6 +205,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
   backend,
 }) => {
   const prefersReducedMotion = useReducedMotion();
+  const { preset } = usePlatformStatus();
 
   // Ephemeral local UI toggles
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -338,6 +350,8 @@ export const StudioPage: React.FC<StudioPageProps> = ({
       ? '#8BC7E8'
       : '#85D4AE';
 
+  const awaitingAssembly = preset && stage === 'plan' && backend?.canOperate && !backend.readOnlyReason &&
+    (backend.assemblyChecking || !!backend.assembly || !!backend.assemblyLookupError);
   const agentStatusLabel = backend ? backend.statusLabel :
     stage === 'run'
       ? run.status === 'running'
@@ -356,16 +370,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
   const references: ReferenceAttachment[] = asset.references ?? [];
   const expandedRef = references.find((r) => r.id === expandedRefId) ?? null;
 
-  const versionItems: {
-    id: string;
-    label: string;
-    sublabel: string;
-    sublabelClass: string;
-    dashed?: boolean;
-    previewUrl?: string;
-    formatLabel?: string;
-    disabledReason?: string;
-  }[] = backend?.versions ?? [
+  const versionItems: TrackItem[] = backend?.versions ?? [
     {
       id: 'v01',
       label: 'v01 原始扫描',
@@ -392,6 +397,18 @@ export const StudioPage: React.FC<StudioPageProps> = ({
       dashed: !canReview(asset),
     },
   ];
+  const trackRef = React.useRef<HTMLDivElement>(null);
+  const activeTrackId = backend ? backend.trackSelection ?? backend.selectedVersionId : versionTrack;
+  useEffect(() => {
+    const rail = trackRef.current;
+    const active = rail?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+    if (!rail || !active || rail.scrollWidth <= rail.clientWidth) return;
+    const bounds = rail.getBoundingClientRect(), card = active.getBoundingClientRect();
+    if (card.left < bounds.left || card.right > bounds.right) {
+      rail.scrollBy({ left: card.left - bounds.left + (card.width - bounds.width) / 2,
+        behavior: prefersReducedMotion ? 'instant' : 'smooth' });
+    }
+  }, [activeTrackId, versionItems.length, prefersReducedMotion]);
 
   if (asset.localModelId && !backend) return (
     <div className="flex-1 min-h-0 relative bg-canvas">
@@ -481,7 +498,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 font-caption text-[12px]">
-            <span className="font-technical text-[#D8DCE0]">输入 {asset.version}</span>
+            <span className="font-technical text-[#D8DCE0]">{backend?.viewportLabel ?? `输入 ${asset.version}`}</span>
             <span className="text-[#3C434A]" aria-hidden="true">
               ·
             </span>
@@ -778,7 +795,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                   <MagneticItem maxOffset={2}>
                     <span className="inline-flex items-center gap-2">
                       <span className="w-[7px] h-[7px] rounded-full bg-[#EDB263] shrink-0" />
-                      <span className="font-label text-[13px] text-[#F0EEE9]">修复 Agent</span>
+                      <span className="font-label text-[13px] text-[#F0EEE9]">{preset ? '修复 Agent · 预置演示' : '修复 Agent'}</span>
                       <span className="text-[#3C434A]" aria-hidden="true">
                         ·
                       </span>
@@ -798,7 +815,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                 key="agent-expanded"
                 label="修复 Agent 协作面板"
                 testId="floating-agent-panel"
-                title="修复 Agent"
+                title={preset ? '修复 Agent · 预置演示' : '修复 Agent'}
                 status={agentStatusLabel}
                 style={{ width: `${floatingPanelWidth}px` }}
                 closeTestId="agent-panel-collapse-btn"
@@ -828,10 +845,31 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                       animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -3 }}
                       transition={{ duration: prefersReducedMotion ? .01 : .18 }}
                       className="flex flex-col gap-sm backend-studio-content">
-                      {backend.guided && stage === 'plan' && !advancedWorkflow && !backend.readOnlyReason ?
+                      {stage === 'plan' && backend.referenceView && <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between text-caption">
+                          <span>{backend.referenceView.showingOriginal ? '修复前 · 缺臂原件' : '试拼参考 · 尚未补缝'}</span>
+                          <button type="button" className="live-text-button" onClick={() => backend.referenceView?.show(backend.referenceView.showingOriginal)}>
+                            {backend.referenceView.showingOriginal ? '预览前臂试拼' : '返回缺臂原件'}
+                          </button>
+                        </div>
+                        <p className="text-text-muted text-caption">前臂与握拳来自同一尊陶俑的实扫参考。下方孔位和补缝数据以试拼网格为准。</p>
+                      </div>}
+                      {preset && stage === 'plan' && !awaitingAssembly && !backend.referenceView && <p className="text-caption text-text-secondary">
+                        按实测网格和选区匹配预置方案，不调用外部 AI。确认后由本地计算节点修复。
+                      </p>}
+                      {preset && stage === 'plan' && !backend.readOnlyReason && backend.canOperate && (
+                        backend.assembly ? <PresetAssemblyPanel binding={backend.assembly} /> :
+                          backend.assemblyChecking ? <p role="status" className="text-caption text-text-secondary">正在核对扫描分件…</p> :
+                          backend.assemblyLookupError && <p role="alert" className="text-caption text-warning">
+                            配准信息读取失败。{backend.assemblyLookupError}
+                            <button type="button" className="live-text-button" onClick={backend.retryAssemblyLookup}>重试</button>
+                          </p>
+                      )}
+                      {awaitingAssembly ? null : backend.guided && stage === 'plan' && !advancedWorkflow && !backend.readOnlyReason ?
                         <GuidedRepairPanel flow={backend.guided} focus={backend.boundaryId} onFocus={backend.onBoundaryChange}
                           analysisReady={!!backend.analysis} analysisRunning={backend.analysisRunning} analysisFailed={!!backend.analysisFailure}
-                          onAnalyze={backend.onAnalyze} onAdvanced={() => setAdvancedWorkflow(true)} /> :
+                          referenceFit={!!backend.referenceView}
+                          onAnalyze={backend.onAnalyze} onAdvanced={() => { backend.referenceView?.show(true); setAdvancedWorkflow(true); }} /> :
                         <>{advancedWorkflow && stage === 'plan' && <button type="button" className="self-start text-caption text-primary" onClick={() => setAdvancedWorkflow(false)}>← 返回快捷修复</button>}
                         <ActualStudioContent binding={backend} stage={stage} planStale={planStale} /></>}
                     </motion.div></AnimatePresence> : <AnimatePresence mode="wait" initial={false}>
@@ -1460,7 +1498,11 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                     compactHeight ? 'py-sm' : 'py-md'
                   } border-t border-[#2B3136] bg-[#1C1F21] shrink-0`}
                 >
-                  {backend ? (backend.guided && stage === 'plan' && !advancedWorkflow && !backend.readOnlyReason ? <span className="text-caption text-text-muted">输入版本 {backend.inputVersionId.slice(0,8)}</span> : <ActualStudioActions binding={backend} stage={stage} planStale={planStale} />) : <>
+                  {backend ? (awaitingAssembly || (backend.guided && stage === 'plan' && !advancedWorkflow && !backend.readOnlyReason)
+                    ? !awaitingAssembly && backend.guided?.suggestion && backend.guided.canWrite && !backend.guided.plan?.repairTaskId && !backend.guided.stale
+                      ? <GuidedRepairAction flow={backend.guided} />
+                      : <span className="text-caption text-text-muted">输入版本 {backend.inputVersionId.slice(0,8)}</span>
+                    : <ActualStudioActions binding={backend} stage={stage} planStale={planStale} />) : <>
                   {stage === 'plan' && (
                     <div className="flex flex-col gap-1.5">
                       {planStale ? (
@@ -1575,6 +1617,8 @@ export const StudioPage: React.FC<StudioPageProps> = ({
         >
           {/* Left Minimal Scale & Semantic Legend */}
           <div className="kin-geometry-key hidden xl:flex flex-col gap-1 shrink-0 pb-1">
+            {backend?.referenceView?.showingOriginal || (backend?.reviewSourceId && backend.reviewSourceId === backend.selectedVersionId) ?
+              <span className="text-caption text-text-secondary">原始扫描 · 尚未接入前臂</span> : <>
             <div className="flex items-center gap-md font-caption text-[11px] text-[#929CA5]">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-[7px] h-[7px] rounded-[2px] bg-[#D8D4CA]" />
@@ -1592,6 +1636,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
             <span className="font-technical text-[11px] text-[#7E8892] tabular-nums whitespace-nowrap">
               {backend ? backend.analysis ? `输入尺寸 ${asset.dimensionsSummary}` : '尺寸待服务端分析' : `Ø ${asset.bbox.x.toFixed(0)} × H ${asset.bbox.y.toFixed(0)} mm`}
             </span>
+            </>}
           </div>
 
           {/* Center Floating Dock (React Bits Dock proximity magnification <= 1.12x, static outer frame) */}
@@ -1639,13 +1684,13 @@ export const StudioPage: React.FC<StudioPageProps> = ({
           compactHeight ? 'h-[48px] px-[16px]' : 'h-[64px] px-[24px]'
         } shrink-0 bg-[#141617] border-t border-[#262B30] flex items-center justify-between gap-md select-none`}
       >
-        <div className="flex items-center gap-xs sm:gap-sm overflow-x-auto min-w-0 py-1">
+        <div ref={trackRef} className="flex items-center gap-xs sm:gap-sm overflow-x-auto min-w-0 py-1">
           <span className="font-caption text-[11.5px] text-[#929CA5] whitespace-nowrap shrink-0 pr-xs hidden sm:inline">
-            版本轨道
+            修复过程
           </span>
 
           {versionItems.map((item, idx) => {
-            const active = backend ? backend.selectedVersionId === item.id : versionTrack === item.id;
+            const active = activeTrackId === item.id;
             return (
               <React.Fragment key={item.id}>
                 {idx > 0 && (
@@ -1656,7 +1701,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                 <button
                   type="button"
                   disabled={backend ? !!item.disabledReason : item.id === 'v03' && !canReview(asset)}
-                  title={backend ? item.disabledReason : item.id === 'v03' && !canReview(asset) ? '候选尚未生成' : undefined}
+                  title={backend ? item.disabledReason ?? item.title : item.id === 'v03' && !canReview(asset) ? '候选尚未生成' : undefined}
                   onClick={() => backend ? backend.onSelectVersion(item.id) : handleSelectVersionTrack(item.id as VersionTrackNodeId)}
                   aria-pressed={active}
                   className={`relative ${
@@ -1683,7 +1728,9 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                     />
                   )}
 
-                  {(!compactHeight || backend) && (
+                  {backend && !item.previewUrl ? <span aria-hidden="true" className={`inline-flex shrink-0 items-center justify-center w-[44px] h-[32px] rounded-sm ${active ? 'text-primary bg-primary-container' : 'text-text-secondary bg-background'}`}>
+                    {item.dashed ? <AppIcon name="file_text" size={15} /> : <span className="text-[11px] tabular-nums">{String(idx + 1).padStart(2, '0')}</span>}
+                  </span> : (!compactHeight || backend) && (
                     <VersionThumbnail assetId={asset.id} variant={backend ? backend.currentVersionKind === 'CANDIDATE' ? 'v03' : 'v02' : item.id as VersionTrackNodeId}
                       realFile={!!backend} previewUrl={item.previewUrl} formatLabel={item.formatLabel} active={active} />
                   )}
@@ -1709,7 +1756,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
         </div>
 
         {backend?.versionPager}
-        <span className="font-caption text-[11px] text-[#7E8892] whitespace-nowrap hidden lg:inline shrink-0">
+        <span className="font-caption text-[11px] text-[#7E8892] whitespace-nowrap hidden xl:inline shrink-0">
           切换版本保持当前相机与比例
         </span>
       </footer>
@@ -1760,6 +1807,7 @@ const actualStateNames: Record<string, string> = {
 
 function ActualStudioContent({ binding: b, stage, planStale }: { binding: StudioBackendBinding; stage: WorkbenchStage; planStale: boolean }) {
   const [advanced, setAdvanced] = useState(false);
+  const { preset } = usePlatformStatus();
   const block = 'p-sm rounded-[8px] bg-[#171A1C] border border-[#2B3136]';
   const muted = 'font-caption text-[12px] text-[#929CA5]';
   const field = 'w-full px-sm py-2 bg-[#141617] text-[13px] leading-[1.55] text-[#F0EEE9] border border-[#33393E] focus:border-[#EDB263] rounded-[6px] focus:outline-none';
@@ -1796,7 +1844,8 @@ function ActualStudioContent({ binding: b, stage, planStale }: { binding: Studio
       {(!!history.length || !!b.taskHistory?.controls) && <details key={current?.id ?? b.inputVersionId} className={block}><summary className="cursor-pointer text-[12px] text-text-secondary">历史任务{b.taskHistory?.total != null ? `（${b.taskHistory.total}）` : ''}</summary><div className="mt-2 flex flex-col gap-xs">{history.map(task => record(task, false))}{b.taskHistory?.controls}</div></details>}</>;
   }
   if (stage === 'review') return <>{notices}<section className="flex flex-col gap-1.5"><div className="flex justify-between items-center"><span className={muted}>同相机版本切换</span><button type="button" onClick={b.onOpenCompare} disabled={!b.hasCandidate} className="text-[11.5px] text-primary hover:underline disabled:opacity-40">双视口对比</button></div>
-    <div className="grid grid-cols-2 gap-1.5">{[{ id: b.inputVersionId, label: '输入工作版本' }, { id: b.candidateVersionId, label: '真实候选' }].map(item => <button key={item.label} disabled={!item.id} onClick={() => item.id && b.onSelectVersion(item.id)} className={`h-[32px] rounded-[6px] border text-[12px] disabled:opacity-40 ${item.id === b.selectedVersionId ? 'bg-[#2C241A] border-[#EDB263]/60 text-[#EDB263]' : 'bg-[#171A1C] border-[#2B3136] text-[#929CA5]'}`}>{item.label}</button>)}</div></section>
+    <div className="grid grid-cols-2 gap-1.5">{[{ id: b.reviewSourceId ?? b.inputVersionId, label: b.reviewSourceId ? '修复前 · 缺臂' : '输入工作版本' }, { id: b.candidateVersionId, label: b.reviewSourceId ? '修复后 · 归位' : '真实候选' }].map(item => <button key={item.label} disabled={!item.id} onClick={() => item.id && b.onSelectVersion(item.id)} className={`h-[32px] rounded-[6px] border text-[12px] disabled:opacity-40 ${item.id === b.selectedVersionId ? 'bg-[#2C241A] border-[#EDB263]/60 text-[#EDB263]' : 'bg-[#171A1C] border-[#2B3136] text-[#929CA5]'}`}>{item.label}</button>)}</div>
+    {b.reviewSourceId && <p className={muted}>前臂取自实扫参考。以下数据对比试拼网格与补缝后的结果。</p>}</section>
     {b.hasCandidate && !b.decisionState && <p role="status" className="text-success text-[12px]">已送审，可查看修复前后对比。</p>}
     <ActualQualityEvidence quality={b.quality} />
     <RepairParameterEvidence approved parameters={b.executionParameters?.approvedParameters} options={b.executionParameters?.autoRecognition?.options} strategy={b.executionParameters?.draft?.strategy} />
@@ -1862,7 +1911,7 @@ function ActualStudioContent({ binding: b, stage, planStale }: { binding: Studio
       <label className="flex items-start gap-2 text-[12px] text-[#BBC0C5] mt-1"><input type="checkbox" className="accent-[#EDB263] mt-1 shrink-0" checked={b.confirmed} disabled={!b.canOperate || planStale || b.draft.strategy === 'manual_review'} onChange={event => b.onConfirmedChange(event.target.checked)} /><span>{b.draft.strategy === 'topology_cleanup_v1' ? '我确认移除已判定的退化面，保留有效面及顶点；候选仍需人员评审。' : '我确认上述前提、选定边界及处理范围；候选仍需人员评审。'}</span></label>
     </section> : <p className="text-[12px] text-[#929CA5]">尚未生成方案。规划只读取实算摘要，不提前生成或展示虚构补片。</p>}
     <section className="flex flex-col gap-1"><button type="button" onClick={() => setAdvanced(value => !value)} aria-expanded={advanced} className="py-1 flex justify-between items-center text-[11.5px] text-[#929CA5] hover:text-[#F0EEE9] transition-colors"><span>高级参数、执行位置与数据去向</span><AppIcon name="chevron_down" size={13} className={`transition-transform duration-150 ${advanced ? 'rotate-180' : ''}`} /></button>
-      <AnimatePresence initial={false}>{advanced && <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }} className="overflow-hidden"><div className={`${block} flex flex-col gap-1.5 text-[12px]`}><div className="flex justify-between"><span className="text-[#929CA5]">几何执行</span><span>本机 CPU Worker</span></div><div className="flex justify-between gap-sm"><span className="text-[#929CA5]">规划数据</span><span>分析、目标、选区、参考与模板来源（不传图片字节）</span></div><div className="flex justify-between"><span className="text-[#929CA5]">费用</span><span className="text-[#929CA5]">未获供应商费用回传</span></div><button type="button" onClick={b.onOpenFiles} className="text-primary text-left">查看输入文件与版本</button>{b.onOpenConsole && <button type="button" onClick={b.onOpenConsole} className="text-primary text-left">Agent 运行台 · 全局只读诊断</button>}</div></motion.div>}</AnimatePresence>
+      <AnimatePresence initial={false}>{advanced && <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }} className="overflow-hidden"><div className={`${block} flex flex-col gap-1.5 text-[12px]`}><div className="flex justify-between"><span className="text-[#929CA5]">几何执行</span><span>本机 CPU Worker</span></div><div className="flex justify-between gap-sm"><span className="text-[#929CA5]">规划数据</span><span>分析、目标、选区、参考与模板来源（不传图片字节）</span></div><div className="flex justify-between"><span className="text-[#929CA5]">费用</span><span className="text-[#929CA5]">{preset ? '预置方案不计费' : '未获供应商费用回传'}</span></div><button type="button" onClick={b.onOpenFiles} className="text-primary text-left">查看输入文件与版本</button>{b.onOpenConsole && <button type="button" onClick={b.onOpenConsole} className="text-primary text-left">Agent 运行台 · 全局只读诊断</button>}</div></motion.div>}</AnimatePresence>
     </section>
   </>;
 }
@@ -1884,6 +1933,9 @@ function ActualStudioActions({ binding: b, stage, planStale }: { binding: Studio
     : b.submitting === 'plan' ? '正在提交方案…'
     : b.planning ? '正在生成方案…' : '';
   if (stage !== 'review' && pendingText) return <button type="button" disabled aria-busy="true" className={primary}><AppIcon name="autorenew" size={15} className="animate-spin motion-reduce:animate-none" />{pendingText}</button>;
+  if (stage === 'run' && b.analysis && !b.hasActiveTask && !b.hasCandidate && !b.analysisFailure) {
+    return <button type="button" className={primary} onClick={b.onFocusCurrent}>返回修复方案</button>;
+  }
   return <div className="flex flex-col gap-1.5">
     {stage === 'plan' ? !b.analysis ? <button type="button" disabled={b.busy || b.analysisRunning || !b.canOperate} onClick={b.onAnalyze} className={primary}>{b.analysisRunning ? '正在分析网格' : '开始真实网格分析'}</button> :
       executeReady ? <button type="button" disabled={!canExecuteNow} onClick={b.onExecute} className={primary}>确认方案并执行</button> :

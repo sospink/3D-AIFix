@@ -24,6 +24,28 @@ interface ServerComposition {
 }
 const serverModels = new Map<string, ServerComposition>();
 const MAX_TRIANGLES = 1_000_000;
+// A source version may have no separate display mesh. Budget for its full indexed
+// geometry, including the copies made by the viewport, without changing upload limits.
+const DENSE_GLB_BYTES = 32 * 1024 ** 2;
+const DENSE_GLB_TRIANGLES = 1_500_000;
+const DENSE_GLB_VERTICES = 1_000_000;
+
+class PreviewCapacityError extends Error {
+  constructor(readonly faceCount: number, readonly vertexCount: number) {
+    super('当前预览上限为 100 万三角面，请先简化模型。');
+  }
+}
+
+/** A compact indexed GLB can exceed the local renderer's budget before it reaches 32 MiB. */
+export async function parseUploadPreview(file: File): Promise<Metadata | null> {
+  try {
+    return await parseModelFile(file);
+  } catch (error) {
+    if (error instanceof PreviewCapacityError && /\.glb$/i.test(file.name) &&
+        error.faceCount <= 5_000_000 && error.vertexCount <= 5_100_000) return null;
+    throw error;
+  }
+}
 
 export function validateModelFile(file: Pick<File, 'name' | 'size'>) {
   if (!/\.(glb|obj|stl|ply)$/i.test(file.name)) throw new Error('请选择 GLB、OBJ、STL 或 PLY 网格主模型。');
@@ -31,7 +53,7 @@ export function validateModelFile(file: Pick<File, 'name' | 'size'>) {
   if (file.size > MAX_LOCAL_PREVIEW_BYTES) throw new Error('当前本地预览上限为 100 MiB，请先生成轻量版本。');
 }
 
-export async function parseModelFile(file: File): Promise<Metadata> {
+export async function parseModelFile(file: File, source: 'local' | 'authorized' = 'local'): Promise<Metadata> {
   validateModelFile(file);
   const format = file.name.split('.').pop()!.toLowerCase() as Metadata['format'];
   const manager = new THREE.LoadingManager();
@@ -60,10 +82,13 @@ export async function parseModelFile(file: File): Promise<Metadata> {
   object.updateMatrixWorld(true);
   let faceCount = 0;
   let vertexCount = 0;
+  let compactIndexed = source === 'authorized' && format === 'glb' && file.size <= DENSE_GLB_BYTES;
   object.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return;
     const position = child.geometry.getAttribute('position');
     if (!position) return;
+    if (!child.geometry.index || child instanceof THREE.InstancedMesh || child instanceof THREE.SkinnedMesh ||
+        child.morphTargetInfluences?.length) compactIndexed = false;
     for (let i = 0; i < position.array.length; i++) {
       if (!Number.isFinite(position.array[i])) throw new Error('模型包含无效坐标。');
     }
@@ -73,7 +98,12 @@ export async function parseModelFile(file: File): Promise<Metadata> {
   const size = new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3());
   if (!faceCount || ![size.x, size.y, size.z].every(Number.isFinite) ||
       Math.max(size.x, size.y, size.z) <= 0) throw new Error('文件中没有可显示的三角网格。');
-  if (faceCount > MAX_TRIANGLES) throw new Error('当前预览上限为 100 万三角面，请先简化模型。');
+  if (faceCount > MAX_TRIANGLES) {
+    if (source === 'local') throw new PreviewCapacityError(faceCount, vertexCount);
+    if (!compactIndexed || faceCount > DENSE_GLB_TRIANGLES || vertexCount > DENSE_GLB_VERTICES) {
+      throw new Error('该文件超过浏览器预览上限。请查看分析后的轻量预览，原始模型无需减面。');
+    }
+  }
   const id = `local-${randomUuid()}`;
   const metadata: Metadata = { id, fileName: file.name, format, faceCount: Math.floor(faceCount),
     vertexCount, bounds: { x: size.x, y: size.y, z: size.z } };

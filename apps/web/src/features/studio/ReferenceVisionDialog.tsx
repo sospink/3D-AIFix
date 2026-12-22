@@ -8,11 +8,15 @@ import { useDownloadAccess } from '../projects/DownloadPolicyProvider';
 import { canQuoteVisionRequest, referenceVisionEnabled, readPendingVisionSubmission, readVisionNoteDraft, readVisualObservations, visualObservationExcerpt, type PendingVisionSubmission, type VisionNoteDraft } from './referenceVision';
 import type { ReferenceVisionBinding, ReferenceVisionRequest } from './referenceVisionTypes';
 import { ApiClientError } from '../../shared/api/client';
+import { usePlatformStatus } from '../platform/PlatformStatusProvider';
+
+const presetModel = 'reform-preset-v1';
 
 export function ReferenceVisionDialog({ binding: b, initialReferenceId = '', onClose }: {
   binding: ReferenceVisionBinding; initialReferenceId?: string; onClose: () => void;
 }) {
   const access = useDownloadAccess(), permitted = access.allowed('REFERENCE');
+  const { preset, ready: modeKnown } = usePlatformStatus();
   const scope = `${encodeURIComponent(b.username)}:${b.projectId}:${b.assetId}:${b.versionId}`;
   const [referenceId, setReferenceId] = useState(initialReferenceId), [filter, setFilter] = useState(initialReferenceId || 'ALL');
   const [page, setPage] = useState(1), [requestId, setRequestId] = useState(''), [consent, setConsent] = useState(false);
@@ -26,18 +30,20 @@ export function ReferenceVisionDialog({ binding: b, initialReferenceId = '', onC
   const callbacks = useRef(b); callbacks.current = b;
   const source = b.references.find(item => item.id === referenceId && item.kind === 'IMAGE' && item.file);
   const images = b.references.filter(item => item.kind === 'IMAGE' && item.file);
-  const capabilities = useRemote(`reference-vision-capability|${scope}`, liveApi.resources);
+  const capabilities = useRemote(`reference-vision-capability|${scope}|${preset}`, liveApi.resources);
   const capability = capabilities.data?.referenceVision;
-  const available = referenceVisionEnabled(capability) && !capabilities.error && !capabilities.loading;
+  const available = modeKnown && preset === (capability?.model === presetModel) &&
+    referenceVisionEnabled(capability) && !capabilities.error && !capabilities.loading;
   const history = useRemote(`${scope}|${filter}|${page}|${access.cacheKey}`, () => permitted ?
     liveApi.referenceVisionRequests(b.assetId, b.versionId, filter === 'ALL' ? null : filter, page, 12) :
     Promise.resolve({ items: [], total: 0, page: 1, size: 12 }));
   const detail = useRemote(`${scope}|${requestId}|${access.cacheKey}`, () => permitted && requestId ? liveApi.referenceVisionRequest(requestId) : Promise.resolve(null));
   const request = detail.data?.assetId === b.assetId && detail.data?.assetVersionId === b.versionId && detail.data?.projectId === b.projectId ? detail.data : null;
+  const presetResult = request?.model === presetModel;
   const result = readVisualObservations(request?.result);
   const resultKey = JSON.stringify(request?.result ?? null);
   const running = !!request && activeJob(request.status);
-  const pendingKey = `reform:vision-pending:${scope}:${referenceId}`;
+  const pendingKey = `reform:vision-pending:${scope}:${referenceId}${preset ? ':preset' : ''}`;
   const manualKey = request ? `reform:vision-note:${scope}:${request.id}` : '';
   const manualDirty = !!manual && !!manual.description.trim() && !request?.appliedReferenceId;
   const sourceForResult = request ? b.references.find(item => item.id === request.referenceId && item.file?.sha256 === request.sourceSha256) : undefined;
@@ -122,9 +128,11 @@ export function ReferenceVisionDialog({ binding: b, initialReferenceId = '', onC
     }
     finally { requestLock.current = false; postAbort.current = null; if (mounted.current) setBusy(false); }
   };
-  return <Modal title="参考图 AI 理解与人工引用" wide onClose={close}>
+  return <Modal title={preset ? '参考图预置说明与人工引用' : '参考图 AI 理解与人工引用'} wide onClose={close}>
     {!permitted ? <Notice tone="info">{access.reason('REFERENCE')}如需停止正在运行的理解，请关闭此窗口，到“修复任务”列表按项目编辑权限取消；无需读取原图或理解结果。</Notice> : <div className="flex flex-col gap-lg">
-      <p className="live-muted"><Sparkles size={14} className="inline mr-1" />分析单张参考图的可见外观，结果仅为AI建议。不会测量尺寸、恢复唯一原貌或自动执行几何修复；未人工引用前不进入规划上下文。</p>
+      <p className="live-muted"><Sparkles size={14} className="inline mr-1" />{preset
+        ? '预置演示 · 已登记的样图按文件摘要匹配本地说明，其他图片仅提供缩略图尺寸和核对提示。结果经人工引用后才进入方案。'
+        : '分析单张参考图的可见外观，结果仅为AI建议。不会测量尺寸、恢复唯一原貌或自动执行几何修复；未人工引用前不进入规划上下文。'}</p>
       {capabilities.error ? <ErrorState error={capabilities.error} retry={capabilities.reload} /> : !capabilities.data || capabilities.loading ? <Pending label="正在核对图像能力与数据去向" /> :
         !available || !capability ? <Notice tone="info">{capability?.reason || '当前未启用参考图理解，或当前提供商不支持此图像路径。'}可以查看已有记录，不能提交新图像。</Notice> :
           <section className="live-section"><h3 className="text-[14px] mb-2">本次图像与数据去向</h3>
@@ -132,13 +140,17 @@ export function ReferenceVisionDialog({ binding: b, initialReferenceId = '', onC
               if (value !== referenceId) requestSwitch({ type: 'image', id: value });
             }} disabled={busy || running} placeholder="选择一张当前参考图" options={images.map(image => ({ value: image.id, label: image.title }))} />
             {source?.file && <div className="my-3 text-[12px] text-text-secondary space-y-1"><p>{source.title} · {source.file.width} × {source.file.height}px · {bytesLabel(source.file.byteSize)}</p><p className="break-all font-technical text-[11px]">原图 SHA-256：{source.file.sha256}</p></div>}
-            <p className="live-muted break-words">本次提供商：{pending?.expectedProvider ?? capability.provider} · 本次模型：{pending?.expectedModel ?? capability.model}。本机代理可能继续转发至上游AI服务，不等同离线处理。</p>
+            {!preset && <p className="live-muted break-words">本次提供商：{pending?.expectedProvider ?? capability.provider} · 本次模型：{pending?.expectedModel ?? capability.model}。本机代理可能继续转发至上游AI服务，不等同离线处理。</p>}
             {pending && (pending.expectedProvider !== capability.provider || pending.expectedModel !== capability.model) && <Notice tone="info">当前新请求默认配置已变为{capability.provider} / {capability.model}，本次只按原意图{pending.expectedProvider} / {pending.expectedModel}核对同一请求号；不会静默改用新模型。若原请求不存在且原配置已不可用，服务端会拒绝。</Notice>}
-            <p className="live-muted">仅发送1张派生JPEG缩略图：最长边不超过{capability.maxImageEdge}px、最多{Math.round(capability.maxThumbnailBytes / 1024)}KiB；透明背景铺白、移除元信息，不自动应用EXIF方向。原图字节不发送、不改写，也不保存到全局Agent运行台。</p>
+            <p className="live-muted">{preset
+              ? '仅在平台内处理这张图，不向外部 AI 服务发送图片。'
+              : `仅发送1张派生JPEG缩略图：最长边不超过${capability.maxImageEdge}px、最多${Math.round(capability.maxThumbnailBytes / 1024)}KiB；透明背景铺白、移除元信息，不自动应用EXIF方向。原图字节不发送、不改写，也不保存到全局Agent运行台。`}</p>
             {!b.canRequest && <Notice tone="info">{b.blockedReason || '当前项目、版本或权限不允许新建图像理解请求。'}</Notice>}
             {pending && <Notice tone="info">保留的提交请求号：{pending.idempotencyKey}。先刷新历史核对；若重试提交，只复用此请求号，不产生新的调用编号。</Notice>}
-            <label className="live-checkbox my-3"><input type="checkbox" checked={consent} disabled={!source?.file || busy || running || !b.canRequest} onChange={event => setConsent(event.target.checked)} /><span className="break-words min-w-0">我同意本次将所选图片的派生缩略图发往{pending?.expectedProvider ?? capability.provider} / {pending?.expectedModel ?? capability.model}，仅用于可见外观观察；我会核对其不确定性和限制。</span></label>
-            <button type="button" className="live-btn" disabled={!source?.file || !consent || busy || running || !b.canRequest} onClick={() => void start()}>{busy ? '正在核对并提交…' : pending ? '以原请求号核对提交' : '提交本次单图理解'}</button>
+            <label className="live-checkbox my-3"><input type="checkbox" checked={consent} disabled={!source?.file || busy || running || !b.canRequest} onChange={event => setConsent(event.target.checked)} /><span className="break-words min-w-0">{preset
+              ? '我同意在本地处理所选参考图，并会核对预置说明。'
+              : `我同意本次将所选图片的派生缩略图发往${pending?.expectedProvider ?? capability.provider} / ${pending?.expectedModel ?? capability.model}，仅用于可见外观观察；我会核对其不确定性和限制。`}</span></label>
+            <button type="button" className="live-btn" disabled={!source?.file || !consent || busy || running || !b.canRequest} onClick={() => void start()}>{busy ? '正在核对并提交…' : pending ? '以原请求号核对提交' : preset ? '获取预置说明' : '提交本次单图理解'}</button>
           </section>}
       <section className="live-section"><div className="live-section-header"><h3 className="text-[14px]">本版本理解记录</h3><button type="button" className="live-text-button" disabled={history.loading || busy} onClick={() => { history.reload(); if (requestId) detail.reload(); capabilities.reload(); }}>刷新历史与状态</button></div>
         <StudioSelect aria-label="图像理解历史范围" value={filter} onValueChange={value => { setFilter(value); setPage(1); }} options={[{ value: 'ALL', label: '本版本全部参考图（含已删除来源）' }, ...(referenceId ? [{ value: referenceId, label: '仅本次选择的参考图' }] : [])]} />
@@ -149,10 +161,10 @@ export function ReferenceVisionDialog({ binding: b, initialReferenceId = '', onC
         </>}
       </section>
       {requestId && <section className="live-section">{detail.error ? <ErrorState error={detail.error} retry={detail.reload} /> : detail.data && !request ? <Notice>请求来源不属于当前项目与工作版本，未展示或引用其结果。</Notice> : !request ? <Pending label="正在读取所选请求" /> : <>
-        <div className="live-section-header"><h3 className="text-[14px]">AI建议 · 待人工核对</h3><Status value={request.status} /></div>
+        <div className="live-section-header"><h3 className="text-[14px]">{presetResult ? '预置说明' : 'AI建议'} · 待人工核对</h3><Status value={request.status} /></div>
         <p className="live-muted">{request.provider} / {request.model} · {request.requestedBy}于{dateLabel(request.consentAt)}明确同意 · 绑定上下文 r{request.contextRevision}</p><p className="font-technical text-[11px] text-text-muted break-all">原图 SHA-256：{request.sourceSha256}</p>
-        {request.normalization && <p className="live-muted break-all">实际发送：{request.normalization.width} × {request.normalization.height}px JPEG · {bytesLabel(request.normalization.byteSize)} · 派生 SHA-256 {request.normalization.sha256}</p>}
-        {running && <Notice tone="info">{request.status === 'QUEUED' ? '已排队，等待图像服务领取。' : request.status === 'CANCEL_REQUESTED' ? '取消中，等待执行端确认。' : '图像服务正在理解可见外观，尚未返回结果；没有可报告的百分比。'}关闭此窗口不会自动取消后台任务。</Notice>}
+        {request.normalization && <p className="live-muted break-all">{presetResult ? '本地缩略图' : '实际发送'}：{request.normalization.width} × {request.normalization.height}px JPEG · {bytesLabel(request.normalization.byteSize)} · 派生 SHA-256 {request.normalization.sha256}</p>}
+        {running && <Notice tone="info">{request.status === 'QUEUED' ? '已排队，等待图像服务领取。' : request.status === 'CANCEL_REQUESTED' ? '取消中，等待执行端确认。' : presetResult ? '正在匹配本地说明。' : '图像服务正在理解可见外观，尚未返回结果；没有可报告的百分比。'}关闭此窗口不会自动取消后台任务。</Notice>}
         {running && request.status !== 'CANCEL_REQUESTED' && <button type="button" className="live-btn secondary" disabled={!b.canCancel || busy} onClick={() => setConfirmAction('CANCEL')}>请求取消本次理解</button>}
         {request.status === 'FAILED' && <Notice>本次理解失败：{request.errorCode || '请查看任务状态'}。系统不会自动重发模型调用。若要重新分析，请重新勾选同意并提交一次新请求。</Notice>}
         {request.status === 'CANCELLED' && <Notice tone="info">本次理解已取消，没有可引用的结果；再次理解需要新的明确同意。</Notice>}
@@ -163,7 +175,7 @@ export function ReferenceVisionDialog({ binding: b, initialReferenceId = '', onC
             {(!sourceForResult || !contextMatches || !request.applicable) && <Notice tone="info">来源图片已移除、当前版本或上下文修订已变化，此历史结果不能直接引用。人工草稿仍保留；请先核对最新上下文，必要时在当前版本重新授权一次理解。</Notice>}
             <button type="button" className="live-text-button self-start" disabled={busy} onClick={() => { b.onReloadContext(); detail.reload(); history.reload(); }}>重新核对上下文与请求，保留人工说明</button>
             {!b.canApply && <Notice tone="info">{b.blockedReason || '当前状态只允许查看结果，不能修改版本参考。'}</Notice>}
-            <button type="button" className="live-text-button self-start" disabled={busy || !canApply} onClick={() => { try { setManual({ ...manual, description: visualObservationExcerpt(result, limit) }); setConfirmed(false); setError(''); } catch (cause) { setError(apiMessage(cause)); } }}>将可见观察填入本机草稿（仍待核对）</button>
+            <button type="button" className="live-text-button self-start" disabled={busy || !canApply} onClick={() => { try { setManual({ ...manual, description: visualObservationExcerpt(result, limit, presetResult) }); setConfirmed(false); setError(''); } catch (cause) { setError(apiMessage(cause)); } }}>将{presetResult ? '预置说明' : '可见观察'}填入本机草稿（仍待核对）</button>
             <label className="live-field">人工引用说明<textarea rows={5} maxLength={limit} value={manual.description} disabled={busy || !permitted || !b.canApply} onChange={event => { setManual({ ...manual, description: event.target.value }); setConfirmed(false); }} aria-describedby="vision-note-boundary" /></label>
             <p id="vision-note-boundary" className="live-muted">最多{limit}字。保存后标题固定为“人工引用AI识图建议”，自动附请求号、提供商、模型和原图SHA来源。此段文字将成为普通项目NOTE，项目可见成员均可读取；原图访问权限不再限制这段已发布文字。</p>
             <label className="live-checkbox"><input type="checkbox" checked={confirmed} disabled={!canApply || busy || !manual.description.trim()} onChange={event => setConfirmed(event.target.checked)} /><span>我已核对并编辑上述说明，理解其将按普通文字参考公开给项目成员；它不是实测、原貌结论或几何硬约束。</span></label>
@@ -175,7 +187,7 @@ export function ReferenceVisionDialog({ binding: b, initialReferenceId = '', onC
       {busy && <Notice tone="info">正在提交这一次授权请求。关闭窗口只会停止等待，后台可能已创建任务；之后请先核对历史，不要重复发起新的模型调用。</Notice>}
     </div>}
     {confirmAction && request && <Confirm title={confirmAction === 'CANCEL' ? '取消本次图像理解' : '发布人工引用文字参考'}
-      description={confirmAction === 'CANCEL' ? '将请求执行端停止本次图像理解，已发往AI服务的数据无法撤回；结果是否取消以服务端最终状态为准。' : '引用后成为项目文字资料，项目可见成员均可读取；原图访问权限不再限制这段已发布文字。原图不改写，当前上下文增加一条NOTE并使旧草案失效，不自动执行几何修复。'}
+      description={confirmAction === 'CANCEL' ? presetResult ? '将请求停止匹配预置说明，结果以服务端最终状态为准。' : '将请求执行端停止本次图像理解，已发往AI服务的数据无法撤回；结果是否取消以服务端最终状态为准。' : '引用后成为项目文字资料，项目可见成员均可读取；原图访问权限不再限制这段已发布文字。原图不改写，当前上下文增加一条NOTE并使旧草案失效，不自动执行几何修复。'}
       action={confirmAction === 'CANCEL' ? '确认请求取消' : '确认发布人工文字参考'} danger={confirmAction === 'CANCEL'}
       disabled={!permitted || busy || confirmAction === 'APPLY' && (!canApply || !confirmed || !manual?.description.trim()) || confirmAction === 'CANCEL' && !b.canCancel}
       onClose={() => setConfirmAction(null)} onConfirm={async () => {

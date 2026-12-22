@@ -8,6 +8,7 @@ import { Empty } from '../production/ui';
 import { ConsoleAssetPicker } from './ConsoleAssetPicker';
 import { nativeConsolePath, type ConsoleAccess, type ConsoleMode } from './consoleEntry';
 import { inspectNativeBoot } from './nativeBoot';
+import { usePlatformStatus } from '../platform/PlatformStatusProvider';
 
 import './AgentTransition.css';
 
@@ -18,6 +19,7 @@ interface Props {
 
 /** The surrounding platform chooses the scope. The embedded native client owns all messages and input. */
 export function HarnessConsolePage({ project, session, taskId, mode, assetId, onBack, backLabel, onScope }: Props) {
+  const { preset } = usePlatformStatus();
   const [picker, setPicker] = useState(false);
   const [revision, setRevision] = useState(0);
   const [snapshot, setSnapshot] = useState<{ key: string; identity: ConsoleAccess; path: string } | null>(null);
@@ -51,6 +53,7 @@ export function HarnessConsolePage({ project, session, taskId, mode, assetId, on
     <header className="shrink-0 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[#30363b] px-4 py-2">
       <button type="button" className="live-page-back inline-back" onClick={onBack}><ArrowLeft size={15}/>{backLabel}</button>
       <h1 className="min-w-0 truncate text-sm" title={displayName(project.name)}>{displayName(project.name)} · Agent</h1>
+      {preset && <span className="live-status neutral" title="本地预置回复，不调用外部大模型">预置演示</span>}
       <SlidingTabs ariaLabel="会话范围" size="sm" fullWidth={false} value={mode} items={tabs} onChange={next => {
         if (next === 'consult' && !asset) { setPicker(true); return; }
         onScope(next);

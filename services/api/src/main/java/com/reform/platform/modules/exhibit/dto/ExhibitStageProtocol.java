@@ -12,7 +12,18 @@ public final class ExhibitStageProtocol {
             String kind,
             String prompt,
             String referenceFileId,
-            boolean confirmed) {}
+            boolean confirmed,
+            Boolean preset) {
+        public Submit(
+                Integer revision,
+                String idempotencyKey,
+                String kind,
+                String prompt,
+                String referenceFileId,
+                boolean confirmed) {
+            this(revision, idempotencyKey, kind, prompt, referenceFileId, confirmed, null);
+        }
+    }
 
     public record Revision(Integer revision) {}
 
@@ -32,7 +43,8 @@ public final class ExhibitStageProtocol {
             Instant updatedAt,
             String resultFileId,
             ExhibitScene scene,
-            boolean resumable) {}
+            boolean resumable,
+            boolean preset) {}
 
     public record Claim(String id, String leaseToken, int leaseSeconds, String phase) {}
 

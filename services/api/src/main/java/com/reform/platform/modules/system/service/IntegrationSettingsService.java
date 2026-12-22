@@ -64,6 +64,14 @@ public class IntegrationSettingsService {
 
     public synchronized Settings get(String user, String group) throws IOException {
         access.requireAdmin(user);
+        if (IntegrationFiles.usesPresets(env, group)) {
+            var fields = new LinkedHashMap<String, String>();
+            for (var key : keys(group)) {
+                if (!IntegrationFiles.SECRETS.contains(key))
+                    fields.put(key, env.getProperty(key, ""));
+            }
+            return new Settings(fields, Set.of(), false, "preset");
+        }
         var runtime = effective(group);
         var saved = IntegrationFiles.read(IntegrationFiles.directory(env), group);
         var fields = new LinkedHashMap<>(runtime);
@@ -85,6 +93,9 @@ public class IntegrationSettingsService {
     public synchronized Settings save(String user, String group, Change request)
             throws IOException {
         var previous = get(user, group);
+        if (IntegrationFiles.usesPresets(env, group)) {
+            throw Values.conflict("预置演示期间不接收云端模型和展示服务配置");
+        }
         if (request == null
                 || request.fields() == null
                 || request.fields().keySet().stream()

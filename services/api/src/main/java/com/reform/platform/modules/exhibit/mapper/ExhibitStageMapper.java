@@ -29,7 +29,7 @@ public interface ExhibitStageMapper extends BaseMapper<ExhibitStage> {
 
     int active(String versionId);
 
-    int occupied();
+    int occupied(@Param("preset") boolean preset);
 
     int failUnsubmittedWhenDisabled(Instant now);
 
@@ -38,6 +38,7 @@ public interface ExhibitStageMapper extends BaseMapper<ExhibitStage> {
     ExhibitStage next(
             @Param("now") Instant now,
             @Param("merge") boolean merge,
+            @Param("preset") boolean preset,
             @Param("admit") boolean admit);
 
     int persist(ExhibitStage stage);

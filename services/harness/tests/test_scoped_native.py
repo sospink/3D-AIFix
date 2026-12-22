@@ -36,6 +36,61 @@ def test_consult_scope_includes_user_asset_version_and_project():
         scope_key(identity(assetVersionId=None), "consult")
 
 
+@pytest.mark.parametrize(("context", "question", "expected"), [
+    (dict(scanRole="joined", openingCount=7, boundaryEdgeCount=70, faceCount=1157898,
+          assetStatus="ARCHIVED", resultEdges=0, patchFaces=70, resultClosed=True),
+     "这尊秦俑的右臂怎么修复？", ("网格已闭合", "第二份实扫分件")),
+    (dict(scanRole="torso", assetStatus="READY"),
+     "我上传这个左手缺损的，跑完流程可以修复成完整的吗？",
+     ("画面左侧", "右前臂", "内置参考", "无需再上传", "Agent 识别并补全", "确认并执行")),
+])
+def test_preset_native_chat_uses_the_real_question_and_only_local_context(
+        tmp_path, monkeypatch, context, question, expected):
+    monkeypatch.setenv("AIFIX_PRESET_MODE", "true")
+    monkeypatch.setenv("AI_PROXY_BASE_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("AI_PROXY_API_KEY", "unused")
+
+    async def check():
+        pool = ScopedNativePool(tmp_path)
+        who = identity(presetMode=True, assetContext=context)
+        try:
+            viewer = await pool.get(who, "consult")
+            async with httpx.AsyncClient(trust_env=False, timeout=10) as client:
+                async def rpc(method, args):
+                    response = await client.post(
+                        viewer.origin + "/api/" + method,
+                        headers=viewer.headers(who, "consult"),
+                        json={"type": "client-request", "rpcId": str(uuid.uuid4()),
+                              "method": method, "payload": {"args": args}},
+                    )
+                    result = response.json()["result"]
+                    assert result["ok"], result.get("error")
+                    return result["value"]
+
+                routes = json.dumps(await rpc("session/modelCatalog", {}))
+                assert "reform-preset-v1" in routes and "reform-proxy" not in routes
+                sid = (await rpc("session/create", {"request": {}}))["sessionId"]
+                await rpc("session/prompt", {"request": {
+                    "sessionId": sid, "requestId": str(uuid.uuid4()), "mode": "queue",
+                    "content": [{"type": "text", "text": question}],
+                }})
+                for _ in range(60):
+                    completed = any(
+                        all(word in text for word in expected)
+                        and "使用预置配准" not in text
+                        for path in pool.root.glob(f"*/sessions/*/{sid}/session.v*.jsonl")
+                        for text in [path.read_text()]
+                    )
+                    if completed:
+                        break
+                    await asyncio.sleep(.1)
+                assert completed
+        finally:
+            await pool.close()
+
+    asyncio.run(check())
+
+
 def history(root, task, project="tutorial"):
     name = f"plan-{task}-first"
     meta = root / "metadata" / (name + ".json")

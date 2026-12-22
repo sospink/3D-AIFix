@@ -13,6 +13,7 @@ from dotenv import load_dotenv
 from yarl import URL
 
 from .console_scope import Mount, binding, scope_identity
+from .managed_settings import preset_mode
 from .native import NativeConsole
 from .console_origin import console_hosts, console_origins
 
@@ -118,6 +119,8 @@ class ConsoleGateway:
             if (request.method not in ("GET", "HEAD") or upgrade) and not origin:
                 raise web.HTTPForbidden()
             identity = await scope_identity(self.http, self.java_url, scope, cookie)
+            if identity.get("presetMode", False) is not preset_mode():
+                raise web.HTTPServiceUnavailable()
             can_send = scope.mode == "consult" or identity["canWrite"]
             if request.method not in ("GET", "HEAD") and scope.mode != "admin":
                 if request.method != "POST" or not (path in READ_POST_PATHS or
@@ -130,8 +133,10 @@ class ConsoleGateway:
 
             async def reauthorize():
                 current = await scope_identity(self.http, self.java_url, scope, cookie)
-                if binding(current) != initial:
+                if binding(current) != initial or current.get("presetMode", False) is not preset_mode():
                     raise web.HTTPForbidden()
+                if preset_mode():
+                    runtime.refresh_context(current)
                 if hasattr(runtime, "touch"):
                     runtime.touch()
         else:

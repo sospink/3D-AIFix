@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.reform.platform.modules.asset.mapper.AssetMapper">
+    <select id="matchingFragments" resultType="com.reform.platform.modules.asset.vo.AssemblyOptions$Fragment">
+        SELECT a.id AS asset_id, a.name
+        FROM assets a
+        JOIN asset_versions v ON v.id=a.current_version_id AND v.asset_id=a.id AND v.kind='CANONICAL' AND v.status='READY'
+        JOIN asset_versions src ON src.id=v.source_version_id AND src.asset_id=a.id AND src.kind='SOURCE'
+        JOIN asset_files f ON f.version_id=src.id AND f.asset_id=a.id AND f.published=true AND f.file_role='source'
+        WHERE a.project_id=#{projectId} AND a.deleted=false AND f.sha256=#{sha256}
+        ORDER BY a.created_at DESC, a.id
+    </select>
     <select id="findVisibleAsset" resultType="java.util.LinkedHashMap">
         SELECT * FROM assets
         WHERE id=#{id} AND deleted=false

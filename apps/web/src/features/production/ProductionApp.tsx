@@ -17,6 +17,7 @@ import { EvidenceCenterPage } from '../evidence/EvidenceCenterPage';
 import { LiveArchiveShowcasePage } from '../review/LiveArchiveShowcasePage';
 import { LiveOverviewPage, LiveResourcesPage, LiveSourcesPage } from '../workspace/LiveOverviewPage';
 import { AccountPage, AuditPage, LiveConnection } from './SettingsPages';
+import { PlatformStatusProvider } from '../platform/PlatformStatusProvider';
 import { apiMessage, liveApi } from './api';
 import type { PageName, Project, Route, Session } from './types';
 import { Empty, ErrorState, label, Modal, Pagination, Pending, useRefresh, useRemote } from './ui';
@@ -183,7 +184,7 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
     ? { label: '返回资产库', go: () => navigate('assets') }
     : overviewPages.includes(route.page) || (route.page === 'archives' && !route.archiveId)
       ? { label: '返回工作概览', go: overview } : undefined;
-  return <MotionConfig reducedMotion="user"><DownloadPolicyProvider projectId={currentProject?.id ?? ''} username={session.username} globalRole={session.role} projectRole={currentProject?.currentRole}><div className="live-app">
+  return <MotionConfig reducedMotion="user"><PlatformStatusProvider key={session.username}><DownloadPolicyProvider projectId={currentProject?.id ?? ''} username={session.username} globalRole={session.role} projectRole={currentProject?.currentRole}><div className="live-app">
     <TopNavBar key={session.username}
       compact={compactNav} onOpenHome={goHome} groups={navGroups} route={route} onNavigateRoute={navigateFromMenu}
       currentProject={currentProject ? `${displayName(currentProject.name)}${projectArchived(currentProject) ? ' · 已归档' : ''}` : '选择项目'} currentProjectId={currentProject?.id}
@@ -287,7 +288,7 @@ export default function ProductionApp({ navigation, onAuthenticatedChange, onDis
         <button type="button" className="live-btn danger" onClick={() => finishLeave(true)}>放弃并离开</button>
       </footer>
     </Modal>}
-  </div></DownloadPolicyProvider></MotionConfig>;
+  </div></DownloadPolicyProvider></PlatformStatusProvider></MotionConfig>;
 }
 function ArrowIcon() { return <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3 10h13m-5-5 5 5-5 5" /></svg>; }
 function SearchDialog({ project, groups, onClose, onProject, onAsset, onRoute }: { project?: Project; groups: NavigationGroup[]; onClose: () => void; onProject: (project: Project) => void; onAsset: (id: string) => void; onRoute: (route: Route) => void }) {

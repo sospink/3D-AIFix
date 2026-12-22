@@ -81,10 +81,11 @@ public class AdminOverviewService {
         var status = system.status();
         var resources = system.resources();
         var provider = resources.providers().get(resources.activePlannerProvider());
-        boolean keyConfigured = provider != null && provider.configured();
+        boolean available = provider != null && provider.configured();
+        boolean keyConfigured = available && !status.presetMode();
         boolean route =
                 resources.harnessEnabled()
-                        && keyConfigured
+                        && available
                         && resources.activePlannerModel() != null
                         && !resources.activePlannerModel().isBlank();
         var nodes =
@@ -107,7 +108,7 @@ public class AdminOverviewService {
         var accounts = mapper.accounts();
         var storage = mapper.storage();
         List<AdminOverviewView.Attention> attention = new ArrayList<>();
-        if (resources.harnessEnabled() && !keyConfigured)
+        if (resources.harnessEnabled() && !available)
             attention.add(
                     new AdminOverviewView.Attention(
                             "model-key",

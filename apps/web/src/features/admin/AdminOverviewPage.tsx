@@ -1,4 +1,5 @@
 import { IntegrationEditor } from "./IntegrationEditor";
+import { usePlatformStatus } from '../platform/PlatformStatusProvider';
 
 import { useState } from 'react';
 import { AlertTriangle, ArrowUpRight, Check, CheckCircle2, ChevronRight, Circle, Monitor, RefreshCw, ShieldCheck } from 'lucide-react';
@@ -29,6 +30,9 @@ function AdminOverviewPage({ data, loading, error, refresh, days, setDays, panel
   openPanel: (panel?: AdminPanel) => void; onUsers: () => void;
 }) {
   const [tab, setTab] = useState<ResourceTab>('compute');
+  const platform = usePlatformStatus();
+  const preset = platform.preset || data?.status.presetMode === true;
+  const plannerName = preset ? '预置演示' : data?.model.name || '未配置模型';
   const openAttention = (item: AdminAttention) => openPanel(item.target === 'AUDIT' ? 'audit' :
     item.target === 'MODELS' ? 'models' : item.target === 'SYSTEM' ? 'system' : 'resources');
   const serviceItems = data ? [
@@ -70,16 +74,16 @@ function AdminOverviewPage({ data, loading, error, refresh, days, setDays, panel
         </section>
         <aside className="pc-panel pc-config-panel">
           <h2>模型与配置</h2>
-          <div className="pc-model-label">默认规划模型</div>
-          <div className="pc-model-name"><strong title={data.model.name}>{data.model.name || '未配置模型'}</strong>
-            <span className={`pc-tag ${data.metrics.modelRoutes ? 'is-success' : ''}`}>{data.metrics.modelRoutes ? '已启用' : '未就绪'}</span>
+          <div className="pc-model-label">{preset ? '方案来源' : '默认规划模型'}</div>
+          <div className="pc-model-name"><strong title={plannerName}>{plannerName}</strong>
+            <span className={`pc-tag ${preset || data.metrics.modelRoutes ? 'is-success' : ''}`}>{preset ? '本地' : data.metrics.modelRoutes ? '已启用' : '未就绪'}</span>
             <button className="pc-secondary" type="button" onClick={() => openPanel('models')}>管理模型<ChevronRight size={14} /></button>
           </div>
           <dl className="pc-config-rows">
-            <dt>接入方式</dt><dd>OpenAI 兼容接口</dd>
+            <dt>接入方式</dt><dd>{preset ? '本地方案与素材' : 'OpenAI 兼容接口'}</dd>
             <dt>执行框架</dt><dd>DeepSeek Harness</dd>
-            <dt>API Key</dt><dd><StatusDot ready={data.model.keyConfigured} />{data.model.keyConfigured ? '已配置' : '未配置'}</dd>
-            <dt>图像理解</dt><dd><StatusDot ready={data.model.visionEnabled} />{data.model.visionEnabled ? '已启用' : '未启用'}</dd>
+            <dt>API Key</dt><dd>{preset ? '无需密钥' : <><StatusDot ready={data.model.keyConfigured} />{data.model.keyConfigured ? '已配置' : '未配置'}</>}</dd>
+            <dt>图像理解</dt><dd>{preset ? '预置说明' : <><StatusDot ready={data.model.visionEnabled} />{data.model.visionEnabled ? '已启用' : '未启用'}</>}</dd>
           </dl>
           <div className="pc-config-divider" />
           <div className="pc-section-heading"><h3>系统配置</h3><button type="button" className="pc-link" onClick={() => openPanel('system')}>查看配置<ChevronRight size={15} /></button></div>

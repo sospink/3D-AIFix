@@ -31,6 +31,11 @@ public interface StudioHistoryMapper {
             @Param("selected") String selected,
             @Param("task") String task);
 
+    List<Map<String, Object>> presetSources(
+            @Param("asset") String asset,
+            @Param("ids") List<String> ids,
+            @Param("digest") String digest);
+
     List<Map<String, Object>> currentTasks(
             @Param("asset") String asset, @Param("versions") List<String> versions);
 

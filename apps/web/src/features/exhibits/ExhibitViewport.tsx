@@ -25,7 +25,7 @@ export function ExhibitViewport({
   reset: number;
   captureRef?: MutableRefObject<(() => Promise<File>) | null>;
   cameraRef?: MutableRefObject<(() => ExhibitCamera) | null>;
-  onReady?: (value: boolean) => void;
+  onReady?: (value: boolean, presetRotation?: boolean) => void;
 }) {
   const host = useRef<HTMLDivElement>(null),
     viewer = useRef<Awaited<ReturnType<typeof createExhibitPlayer>> | null>(null);
@@ -57,10 +57,10 @@ export function ExhibitViewport({
         player.setMotion(config.motion);
         player.setPlaying(config.playing);
         player.clearModel();
-        player.loadModel(url, ctrl.signal, () => setDecoding(true)).then(() => {
+        player.loadModel(url, ctrl.signal, () => setDecoding(true)).then(presetRotation => {
           if (ctrl.signal.aborted) return;
           setReady(true);
-          latest.current.onReady?.(true);
+          latest.current.onReady?.(true, presetRotation);
         }).catch((e) => {
           if (!ctrl.signal.aborted) setState(e instanceof Error ? e.message : '展厅加载失败');
         });

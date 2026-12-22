@@ -47,6 +47,18 @@ pnpm dev           # Web 工作区，默认 localhost:3000
 
 打开 [本地工作区](http://localhost:3000/?page=workspace)，用 `.env.local` 中的 `APP_ADMIN_USERNAME` 和 `APP_ADMIN_PASSWORD` 登录。在管理员工作概览点击 **系统配置 → 查看配置**，连接对象存储和规划模型。按配置要求重启 API，在独立终端运行 `pnpm dev:harness` 启动 AI 规划执行器。需要项目 Agent 的共享会话和资产咨询时，按说明启用网关并运行 `pnpm dev:harness-web`。[Harness 配置说明](services/harness/README.md)
 
+## 比赛复演（本地预置）
+
+在项目私有 `.env.local` 设置 `AIFIX_PRESET_MODE=true`，将复演包内的 `assembly.glb` 放在 `.local/presets/mesh1221/assembly.glb`。也可以用 `AIFIX_PRESET_ASSEMBLY_PATH` 指定 Worker 可读的本地文件。客户模型不随源码分发。保留独立的 `HARNESS_TOKEN` 和 `WORKER_TOKEN`，它们只用于内部任务鉴权。确认 Worker 已安装 [PMP 和 SciPy](services/worker/README.md) 以及 `gltfpack`。
+
+使用上面的启动命令，再分别启动 `pnpm dev:harness` 和 `pnpm dev:harness-web`。改模式后重启 API、Worker 和两个 Harness 进程。`/api/v1/system/status` 应显示 `presetMode: true`，工作台显示「预置演示」。此模式不需要模型服务、TokenHub 或 COS 密钥。MySQL、项目对象存储、Worker、人工审批及已启用的区块链服务仍须可用。
+
+1. 只导入 `01-缺臂主体.glb`，使用原文件，勿重新导出或减面。画面左侧缺失的是陶俑自己的右前臂。`02-右前臂.obj` 是已用于制作预置试拼网格的实扫参考，现场无需另传。
+2. 「方案」→「Agent 识别并补全」。系统按原文件摘要核对本地试拼网格，并重新分析尚未补孔的接合件。默认保留缺臂原件视角，可点「预览前臂试拼」或展开孔位检查。「生成修复方案」→ 核对范围 →「确认并执行」。手工保留的开口不会被模板改成补面。
+3. 「检查」→「双视口对比」查看缺臂原件和完整候选。「叠加」及质量报告以试拼件为基准核对新增补片。按实际质量采用或退回。采用后打开归档核验存证。在归档展厅可选用预置材质、展陈旋转及场景。旋转是内嵌的展示动画，不是人物步态。
+
+Harness 共享会话与资产咨询在原生界面使用本地文本回复，按可见版本、选区和实际状态解释结果；与在线模型会话分开保存。预置模式不调用在线推理，不能替任意分件做自动配准。关闭预置模式不会恢复已移除的密钥。
+
 ## 修复工作流
 
 | 环节 | 操作 | 产物 |

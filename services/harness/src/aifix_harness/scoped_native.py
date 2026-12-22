@@ -17,7 +17,7 @@ import time
 import httpx
 
 from .console_origin import console_hosts
-from .managed_settings import load_model_settings
+from .managed_settings import load_model_settings, preset_mode, PRESET_MODEL
 from .native import DISABLED, NativeConsole, native_environment, trace_root
 from .runner import child_environment
 
@@ -132,6 +132,8 @@ class ProjectNative(NativeConsole):
         self.last_access = time.monotonic()
         self.last_import = 0.0
         self.workspace = root / "workspace"
+        self.preset = preset_mode()
+        self.context_text = None
         for directory in (root, root / "home", root / "sessions", self.workspace):
             directory.mkdir(mode=0o700, parents=True, exist_ok=True)
 
@@ -139,6 +141,8 @@ class ProjectNative(NativeConsole):
         if scope_key(identity, mode) != scope_key(self.identity, self.mode):
             raise PermissionError("NATIVE_SCOPE_MISMATCH")
         self.touch()
+        if self.preset:
+            self.refresh_context(identity)
         level = (
             "admin"
             if mode == "admin"
@@ -150,6 +154,18 @@ class ProjectNative(NativeConsole):
             "x-reform-console-access": level,
             "x-reform-console-actor": actor,
         }
+
+    def refresh_context(self, identity):
+        # Only bounded measurements from the Java-authorized version are shared
+        # with the local adapter. Never include the request or account metadata.
+        text = json.dumps(identity.get("assetContext") or {}, ensure_ascii=False)
+        if text != self.context_text:
+            target = self.root / "home" / "preset-context.json"
+            tmp = target.with_suffix(".pending")
+            tmp.write_text(text, encoding="utf-8")
+            tmp.chmod(0o600)
+            tmp.replace(target)
+            self.context_text = text
 
     def touch(self):
         self.last_access = time.monotonic()
@@ -178,12 +194,34 @@ class ProjectNative(NativeConsole):
             return False
 
     async def refresh_history(self, identity):
-        if self.mode != "shared" or time.monotonic() - self.last_import < 5:
+        if self.preset or self.mode != "shared" or time.monotonic() - self.last_import < 5:
             return
         await asyncio.to_thread(
             import_history, self.traces, self.root / "sessions", self.workspace, identity
         )
         self.last_import = time.monotonic()
+
+    async def preset_ready(self, client: httpx.AsyncClient) -> bool:
+        # The HTML shell can be served before the project RPC policy is installed.
+        # Check the local adapter as the requesting member, without starting a turn.
+        response = await client.post(
+            self.origin + "/api/session/modelCatalog",
+            headers=self.headers(self.identity, self.mode),
+            json={
+                "type": "client-request", "rpcId": "preset-ready",
+                "method": "session/modelCatalog", "payload": {"args": {}},
+            },
+        )
+        if not response.is_success:
+            return False
+        try:
+            result = response.json()["result"]
+            if not result["ok"]:
+                return False
+            route = result["value"]["default"]
+            return route["provider"] == "reform-preset" and route["model"] == PRESET_MODEL
+        except (KeyError, ValueError, TypeError):
+            return False
 
     async def boot(self):
         await self.refresh_history(self.identity)
@@ -212,12 +250,18 @@ class ProjectNative(NativeConsole):
                 "product-analytics",
                 "ui-brand-official",
             }
-            if self.mode == "admin"
+            if self.mode == "admin" and not self.preset
             else MEMBER_DISABLED
         )
         disabled = disabled | {"llm-deepseek", "deepseek-auth", "deepseek-llm-api-extensions"}
+        if self.preset:
+            disabled = disabled | {"llm-pi-ai"}
+            env["AIFIX_MODEL"] = PRESET_MODEL
+            env["AIFIX_PROVIDER"] = "reform-preset"
+            self.refresh_context(self.identity)
+            shutil.copyfile(PROFILE / "preset-chat.mjs", home / "preset-chat.mjs")
         patch = "".join(f"- id: {name}\n  disabled: true\n" for name in sorted(disabled))
-        if self.mode != "admin":
+        if self.mode != "admin" or self.preset:
             patch += """- id: preset-standard
   disabled: false
   config:
@@ -231,8 +275,13 @@ class ProjectNative(NativeConsole):
           complete: true
           includeRuntimeContext: false
 """
-        # The web profile already declares llm-pi-ai.
-        patch += """- id: llm-pi-ai
+        if self.preset:
+            patch += """- insert:
+    - id: reform-preset-chat
+      name: './preset-chat.mjs'
+"""
+        else:
+            patch += """- id: llm-pi-ai
   disabled: false
   config:
     providers:
@@ -315,6 +364,7 @@ class ProjectNative(NativeConsole):
                         probe.status_code == 200
                         and "__DSH_BOOT__" in probe.text
                         and owner in probe.text
+                        and (not self.preset or await self.preset_ready(client))
                     ):
                         self.ready = True
                         return
@@ -327,7 +377,7 @@ class ProjectNative(NativeConsole):
 class ScopedNativePool:
     def __init__(self, traces=None):
         self.traces = traces or trace_root()
-        self.root = self.traces / "console-projects"
+        self.root = self.traces / ("preset-projects" if preset_mode() else "console-projects")
         self.runtimes = {}
         self.lock = asyncio.Lock()
         self.reaper = None
@@ -340,6 +390,8 @@ class ScopedNativePool:
                 self.reaper = asyncio.create_task(self._reap())
             runtime = self.runtimes.get(key)
             if runtime and runtime.ready and runtime.process.returncode is None:
+                if runtime.preset:
+                    runtime.refresh_context(identity)
                 await runtime.refresh_history(identity)
                 runtime.touch()
                 return runtime

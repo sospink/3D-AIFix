@@ -62,6 +62,7 @@ public class ExhibitProvider {
 
     private String request(String endpoint, Object body, String token)
             throws IOException, InterruptedException {
+        settings.requireCloud();
         var req =
                 HttpRequest.newBuilder(URI.create(endpoint))
                         .timeout(Duration.ofSeconds(180))
@@ -256,6 +257,7 @@ public class ExhibitProvider {
     }
 
     public byte[] download(String url, int limit) throws IOException, InterruptedException {
+        settings.requireCloud();
         var req =
                 HttpRequest.newBuilder(allowedUrl(url))
                         .timeout(Duration.ofSeconds(120))

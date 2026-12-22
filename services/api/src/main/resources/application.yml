@@ -48,6 +48,8 @@ mybatis-plus:
     cache-enabled: false
   global-config:
     banner: false
+aifix:
+  preset-mode: ${AIFIX_PRESET_MODE:false}
 app:
   blockchain:
     enabled: ${BLOCKCHAIN_ENABLED:false}

@@ -393,11 +393,21 @@ def analyze(mesh: Mesh, asset_version_id: str, source: dict | None = None):
 def analyze_file(raw: bytes, payload: dict, output_dir: Path) -> Output:
     mesh, source = load_mesh(raw, payload["inputFormat"], payload["units"], payload["upAxis"],
                              candidate=payload.get("generatedInput") is True)
+    if "presetAssembly" in payload:
+        from .preset_assembly import preset_assembly_bytes
+
+        # Keep the original source metadata, as for other derived inputs. The
+        # working mesh is analysed afresh below; no measurements are replayed.
+        working = preset_assembly_bytes(payload, source)
+        mesh, _ = load_mesh(working, "glb", "m", "Y")
+        del working
     preparation = None
     if payload.get("preprocessing") is not None:
         mesh, preparation = preprocess(mesh, payload["preprocessing"])
     output_dir.mkdir(parents=True, exist_ok=True)
     analysis = analyze(mesh, payload["assetVersionId"], source)
+    if "presetAssembly" in payload:
+        analysis["presetAssembly"] = dict(payload["presetAssembly"])
     if preparation is not None:
         analysis["preprocessing"] = preparation
     canonical, preview, report = (output_dir / name for name in (

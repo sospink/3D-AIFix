@@ -216,7 +216,8 @@ class ReferenceVisionIntegrationTest {
                 true,
                 provider,
                 model,
-                "unit-test-only-not-a-real-key");
+                "unit-test-only-not-a-real-key",
+                false);
     }
 
     @Test

@@ -8,7 +8,7 @@ export interface SuggestedArea {
   decision: 'REPAIR' | 'PRESERVE' | 'UNCERTAIN';
   role: ContextSelection['role'];
   reason: string;
-  source: 'MEASUREMENT' | 'USER';
+  source: 'MEASUREMENT' | 'USER' | 'PRESET';
 }
 export interface RepairSuggestion {
   options?: import('./parameterEvidence').RepairOption[];

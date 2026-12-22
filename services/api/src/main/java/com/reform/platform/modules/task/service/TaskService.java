@@ -1,6 +1,7 @@
 package com.reform.platform.modules.task.service;
 
 import com.reform.platform.common.Values;
+import com.reform.platform.config.IntegrationFiles;
 import com.reform.platform.modules.auth.service.Access;
 import com.reform.platform.modules.reference.service.VersionContextService;
 import com.reform.platform.modules.repair.service.WorkflowService;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -31,6 +33,7 @@ public class TaskService {
     private final WorkflowService flow;
     private final Access access;
     private final ReferenceVisionService vision;
+    private final boolean presetMode;
     private static final Set<String> WORKER_TYPES = TaskType.workerTypes();
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -39,12 +42,14 @@ public class TaskService {
             WorkerNodeMapper workerNodeMapper,
             WorkflowService flow,
             Access access,
-            ReferenceVisionService vision) {
+            ReferenceVisionService vision,
+            @Value("${aifix.preset-mode:false}") boolean presetMode) {
         this.taskRunMapper = taskRunMapper;
         this.workerNodeMapper = workerNodeMapper;
         this.flow = flow;
         this.access = access;
         this.vision = vision;
+        this.presetMode = presetMode;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -54,6 +59,10 @@ public class TaskService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public String createPlan(String username, Map<String, Object> payload) {
+        if (presetMode) {
+            payload = new LinkedHashMap<>(payload);
+            payload.put("presetMode", true);
+        }
         return insert(username, TaskType.AGENT_PLAN.name(), payload, 1);
     }
 
@@ -251,6 +260,10 @@ public class TaskService {
     public void completePlan(String id, String token, Map<String, Object> result) {
         var task = flow.requireLease(id, token, Set.of("AGENT_PLAN"));
         var payload = JSON.readValue(task.get("payload").toString(), Map.class);
+        if (Boolean.TRUE.equals(payload.get("presetMode")) != presetMode
+                || presetMode != IntegrationFiles.PRESET_MODEL.equals(result.get("model"))) {
+            throw Values.conflict("当前规划模式与任务不一致，请重新规划");
+        }
         com.reform.platform.modules.agent.service.PlanResultValidator.validate(
                 result,
                 payload.get("assetVersionId").toString(),

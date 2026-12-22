@@ -25,7 +25,13 @@
         updated_by=#{user},updated_at=#{now} WHERE project_id=#{project}
     </update>
     <select id="fileCategory" resultType="map">
-        SELECT a.project_id,f.asset_id,f.version_id,f.file_role,v.kind FROM asset_files f
+        <!-- An assembly staging file is an alias for the original bytes, not the joined mesh. -->
+        SELECT a.project_id,f.asset_id,f.version_id,f.file_role,
+          CASE WHEN v.kind='CANONICAL' AND EXISTS (
+              SELECT 1 FROM asset_working_actions p WHERE p.asset_id=v.asset_id
+              AND p.version_id=v.id AND p.operation='PRESET_ASSEMBLY'
+          ) THEN 'SOURCE' ELSE v.kind END AS kind
+        FROM asset_files f
         JOIN asset_versions v ON v.id=f.version_id AND v.asset_id=f.asset_id
         JOIN assets a ON a.id=f.asset_id AND a.deleted=false WHERE f.id=#{id} AND f.published=true
     </select>

@@ -39,6 +39,7 @@ public class RepairPlanService {
     private final VersionContextService contexts;
     private final RepairTemplateService templates;
     private final boolean harnessEnabled;
+    private final boolean presetMode;
     private final AssetQueryService queries;
     private final WorkflowQueueService queueService;
     private final ProjectService projects;
@@ -51,6 +52,7 @@ public class RepairPlanService {
             VersionContextService contexts,
             RepairTemplateService templates,
             @Value("${app.harness-enabled:false}") boolean harnessEnabled,
+            @Value("${aifix.preset-mode:false}") boolean presetMode,
             AssetQueryService queries,
             WorkflowQueueService queueService,
             ProjectService projects) {
@@ -61,6 +63,7 @@ public class RepairPlanService {
         this.contexts = contexts;
         this.templates = templates;
         this.harnessEnabled = harnessEnabled;
+        this.presetMode = presetMode;
         this.queries = queries;
         this.queueService = queueService;
         this.projects = projects;
@@ -126,6 +129,7 @@ public class RepairPlanService {
         payload.put("analysis", compactAnalysis(analysis));
         payload.put("analysisSummary", "服务端网格分析：" + summary(analysis));
         payload.put("evidenceSource", "MESH_ANALYSIS");
+        if (presetMode) payload.put("presetMode", true);
         payload.put("contextRevision", contextSnapshot.get("revision"));
         payload.put("selectionContext", contextSnapshot.get("selectionContext"));
         payload.put("references", contextSnapshot.get("references"));
