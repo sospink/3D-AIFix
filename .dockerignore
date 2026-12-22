@@ -6,8 +6,11 @@
 **/.pytest_cache
 **/.env*
 .git
-deepseek-harness/
+backend/deepseek-harness/
+**/.local
+**/.run
 .run
 .local
 **/.ruff_cache
-docs
+**/docs
+product/design

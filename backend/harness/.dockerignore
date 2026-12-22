@@ -1,0 +1,6 @@
+*
+!requirements.lock.txt
+!pyproject.toml
+!src/
+!src/**
+**/__pycache__

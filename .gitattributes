@@ -1,1 +1,3 @@
-services/api/mvnw.cmd text eol=crlf
+*.cmd text eol=crlf
+*.sh text eol=lf
+backend/api/mvnw text eol=lf

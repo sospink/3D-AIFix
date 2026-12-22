@@ -1,0 +1,13 @@
+.env*
+!.env.example
+*.env.local
+.local/
+.run/
+target/
+node_modules/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.log
+.DS_Store

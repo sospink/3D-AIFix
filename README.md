@@ -1,14 +1,14 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/brand/reform-logo.svg">
-    <img src="apps/web/public/brand/reform-logo-light.svg" width="280" alt="RE:FORM">
+    <source media="(prefers-color-scheme: dark)" srcset="product/web/public/brand/reform-logo.svg">
+    <img src="product/web/public/brand/reform-logo-light.svg" width="280" alt="RE:FORM">
   </picture>
 </p>
 
 # RE:FORM · 物品三维数字修复与资产管理平台
 
 <p align="center">
-  <a href="#快速开始">快速开始</a> · <a href="#修复工作流">修复工作流</a> · <a href="#系统架构">系统架构</a> · <a href="docs/API.md">API 文档</a> · <a href="deploy/native/README.md">部署指南</a> · <a href="docs/IMPLEMENTATION_STATUS.md">验收记录</a>
+  <a href="#快速开始">快速开始</a> · <a href="#修复工作流">修复工作流</a> · <a href="#系统架构">系统架构</a> · <a href="backend/docs/API.md">API 文档</a> · <a href="backend/deploy/native/README.md">部署指南</a> · <a href="product/docs/IMPLEMENTATION_STATUS.md">验收记录</a>
 </p>
 
 **RE:FORM** 帮助扫描、建模和评审团队在浏览器里协作修复残缺的三维模型。操作员标记缺口，结合参考资料确认 AI 提出的修复方案。几何计算节点生成候选模型，评审员在同一视角下比较修复前后的形状。每个被采用的结果都保留原始模型、修复参数、质量报告和评审意见，供后续交付与核验。
@@ -17,41 +17,65 @@
 
 ## 快速开始
 
-本节面向从源码启动本地开发环境的开发者。准备 Git、Node.js 22.12 或更高的 22.x 版本、pnpm 10.30.2、JDK 21、Python 3.12、uv，以及已启动的本机 MySQL 和 `mysql` 命令行客户端。模型上传与下载还需要 MinIO 或其他 S3 兼容对象存储。
+`competition-version` 只有三个源码目录。分工与平台登录角色分开管理；使用哪个文件夹不会给账号增加权限。
 
-**1. 获取源码并安装依赖。**
+| 交给谁 | 目录和说明 | 运行内容 |
+| --- | --- | --- |
+| 产品经理 | [product](product/README.md) | 项目介绍、UI 设计、React / Three.js 网页、动画呈现 |
+| 后端工程师 | [backend](backend/README.md) | Java、MySQL、MinIO、区块链、任务调度、Harness 规划及对话网关 |
+| 人工智能工程师 | [ai](ai/README.md) | 仅 Worker：网格分析、修复、动画计算、结果校验与进度回传 |
+
+硬件同学使用厂商扫描和切片软件，通过网页交接文件，无需部署第四份代码。可选原厂导出目录同步工具归 `backend/capture` 管理。
+
+### 方式一：一台电脑运行整套系统
+
+适用于 macOS、Ubuntu，以及 Windows 中的 WSL2 Ubuntu。Windows 用户应在同一 Linux 环境内准备下述依赖，尽量将代码解压到 Linux 主目录。首次准备需要联网；当天无需外部 AI、TokenHub 或 GPU。数据库和存储须运行，启用链上存证时还需能访问 WeBASE-Front。
+
+准备 Node.js 22.12+（22.x）、pnpm 10.30.2、JDK 21、Python 3.10+、uv、CMake 3.20+、C++20 编译器、make、curl、tar、MySQL 8 与命令行客户端、MinIO。项目通过 uv 准备 Python 3.12 虚拟环境。默认本机端口为 3000、8080、8091、3081、3306 和 9000。
 
 ```sh
-git clone https://github.com/sospink/3D-AIFix.git
-cd 3D-AIFix
-pnpm install --frozen-lockfile
-uv sync --project services/worker --python 3.12 --extra dev --extra radial --locked
-uv sync --project services/harness --python 3.12 --extra dev --locked
+# 在解压后的整仓根目录执行
+python3 run.py setup
+python3 run.py init
+python3 run.py material "/实际路径/运行素材/assembly.glb"
+python3 run.py check
+python3 run.py start
 ```
 
-**2. 初始化数据库与本地配置。**
+`setup` 安装前端和 Python 依赖并构建 Java、PMP 和 gltfpack。`init` 掩码读取 MySQL root 密码，初始化 `reform_aifix` 和本机私有配置；不会覆盖已有 `.env.local`。MinIO 在 Docker 中时，可将首次 `init` 换为 `python3 run.py init --minio-container 容器名`。否则配置 `.env.local` 的 `S3_*` 或登录管理员设置对象存储并按提示重启。初始管理员名和密码见本机 `.env.local`；已有数据库沿用原账号密码。
 
-```sh
-python3 scripts/configure_local.py
-```
+只开发普通功能时可在 `init` 后直接 `start`。`material` 和 `check` 用于 Mesh 1221 赛前准备，缺少网格时 `check` 会指出缺项。分发的启动包不含客户模型、密钥、运行缓存或仅供研究的上游源码快照。正式运行的依赖由各目录锁文件安装。
 
-按提示输入本机 MySQL 的 root 密码。脚本为 `reform_aifix` 建库并创建专用数据库账号，将初始管理员密码和内部服务令牌写入私有 `.env.local`。已有 `.env.local` 时，脚本会保留当前配置。使用已有数据库时，可按 [环境配置示例](.env.example) 填写连接参数。
+打开 [本地平台](http://127.0.0.1:3000/)。日常只需 `python3 run.py start` 或 `pnpm start`，Ctrl+C 停止本组服务。源码修改后使用本节末尾的开发命令，或重新 `setup` 构建。单机只用根目录 `.env.local`，不需要配对、SSH 或分别启动子目录。
 
-**3. 启动工作区。** 在仓库根目录打开三个终端，各运行一条命令。
+### 方式二：三台电脑各拿一个目录
+
+不需要根目录脚本。以下每一行在对应目录执行；`connect` 单开终端并保持连接。Windows 产品岗可直接使用 Node；Windows 后端可用 `.\run.cmd` 代替 `python3 run.py`。Worker 请在 Ubuntu 虚拟机或 WSL2 中运行。**单机和分机是二选一**，不要在相同端口同时启动。
+
+1. **backend**：`python3 run.py setup` → `python3 run.py init` → 配置存储 → `python3 run.py pair` → `python3 run.py start`。给 AI 岗单独发送 `.local/worker.env.local`，不要发送 `.env.local`。准备 SSH 服务，允许本机端口转发，向另两岗提供可登录的系统账号和地址。
+2. **product**：`node run.mjs setup` → `node run.mjs connect 用户名@后端地址` → 另开终端 `node run.mjs start`。后端 API、网关从本机 8080、8091 接入，前端 3000 转回后端。
+3. **ai**：`python3 run.py setup` → `python3 run.py pair 配对文件路径` → `python3 run.py material 试拼网格路径` → `python3 run.py check` → `python3 run.py connect 用户名@后端地址` → 另开终端 `python3 run.py start`。只运行一个 Worker，不接触后端管理员或任何 Harness 密钥。
+4. 三个系统内均访问 `http://127.0.0.1:3000/`。若虚拟机使用 NAT，可将宿主机某个端口转发到虚拟机的 SSH 端口，在 `connect 用户名@宿主机地址` 后追加该端口。回环地址只指当前系统；在 Ubuntu 虚拟机里建立的连接，优先在虚拟机浏览器中查看。
+
+自检 `http://127.0.0.1:8080/api/v1/system/status`：`api`、`database`、`storage`、`worker`、`harness` 都应为 `UP`，`presetMode` 和 `repairAvailable` 为 `true`。服务在线后再实际上传模型；系统状态不能替代文件可读、修复或链上验证。
+
+### 分进程开发（整仓）
 
 ```sh
 pnpm dev:api       # 业务 API，默认 127.0.0.1:8080
 pnpm dev:worker    # CPU 几何计算节点
+pnpm dev:harness   # 后端规划服务
+pnpm dev:harness-web
 pnpm dev           # Web 工作区，默认 localhost:3000
 ```
 
-打开 [本地工作区](http://localhost:3000/?page=workspace)，用 `.env.local` 中的 `APP_ADMIN_USERNAME` 和 `APP_ADMIN_PASSWORD` 登录。在管理员工作概览点击 **系统配置 → 查看配置**，连接对象存储和规划模型。按配置要求重启 API，在独立终端运行 `pnpm dev:harness` 启动 AI 规划执行器。需要项目 Agent 的共享会话和资产咨询时，按说明启用网关并运行 `pnpm dev:harness-web`。[Harness 配置说明](services/harness/README.md)
+每个进程单独开终端。原在线模式的技术说明见 [Harness](backend/harness/README.md)，比赛模式不填写模型密钥。
 
 ## 比赛复演（本地预置）
 
-在项目私有 `.env.local` 设置 `AIFIX_PRESET_MODE=true`，将复演包内的 `assembly.glb` 放在 `.local/presets/mesh1221/assembly.glb`。也可以用 `AIFIX_PRESET_ASSEMBLY_PATH` 指定 Worker 可读的本地文件。客户模型不随源码分发。保留独立的 `HARNESS_TOKEN` 和 `WORKER_TOKEN`，它们只用于内部任务鉴权。确认 Worker 已安装 [PMP 和 SciPy](services/worker/README.md) 以及 `gltfpack`。
+在项目私有 `.env.local` 设置 `AIFIX_PRESET_MODE=true`，将复演包内的 `assembly.glb` 放在 `.local/presets/mesh1221/assembly.glb`。也可以用 `AIFIX_PRESET_ASSEMBLY_PATH` 指定 Worker 可读的本地文件。客户模型不随源码分发。保留独立的 `HARNESS_TOKEN` 和 `WORKER_TOKEN`，它们只用于内部任务鉴权。确认 Worker 已安装 [PMP 和 SciPy](ai/worker/README.md) 以及 `gltfpack`。
 
-使用上面的启动命令，再分别启动 `pnpm dev:harness` 和 `pnpm dev:harness-web`。改模式后重启 API、Worker 和两个 Harness 进程。`/api/v1/system/status` 应显示 `presetMode: true`，工作台显示「预置演示」。此模式不需要模型服务、TokenHub 或 COS 密钥。MySQL、项目对象存储、Worker、人工审批及已启用的区块链服务仍须可用。
+分机只把 `assembly.glb` 放在 AI 岗 `ai/.local/presets/mesh1221/`。工作台显示「预置演示」。不要把整台电脑的配置复制给其他同学。
 
 1. 只导入 `01-缺臂主体.glb`，使用原文件，勿重新导出或减面。画面左侧缺失的是陶俑自己的右前臂。`02-右前臂.obj` 是已用于制作预置试拼网格的实扫参考，现场无需另传。
 2. 「方案」→「Agent 识别并补全」。系统按原文件摘要核对本地试拼网格，并重新分析尚未补孔的接合件。默认保留缺臂原件视角，可点「预览前臂试拼」或展开孔位检查。「生成修复方案」→ 核对范围 →「确认并执行」。手工保留的开口不会被模板改成补面。
@@ -71,9 +95,9 @@ Harness 共享会话与资产咨询在原生界面使用本地文本回复，按
 | 归档与存证 | 采用后冻结交付材料。启用 FISCO BCOS 时，平台异步上链，可在存证中心输入交易哈希，分别核对链上回执和归档文件。 | 归档包、文件摘要和存证回执 |
 | 展厅发布 | 在已启用展示制作的项目中，操作员从归档制作并发布展示版本。访客可旋转模型、播放动作，或切回修复原件。 | 引用同一修复归档的展示版本 |
 
-**模型接入。** 支持 OBJ、STL、有面的 PLY、静态 GLB 和带材质资源的 OBJ ZIP。静态 GLB 和二进制 STL 的上传上限为 256 MiB、500 万个输入三角面，其他格式的文件上限为 200 MiB。扫描仪通过原厂导出文件接入。目录同步工具支持文件稳定性检查、分块上传和断点续传。[采集端说明](services/capture/README.md)
+**模型接入。** 支持 OBJ、STL、有面的 PLY、静态 GLB 和带材质资源的 OBJ ZIP。静态 GLB 和二进制 STL 的上传上限为 256 MiB、500 万个输入三角面，其他格式的文件上限为 200 MiB。扫描仪通过原厂导出文件接入。目录同步工具支持文件稳定性检查、分块上传和断点续传。[采集端说明](backend/capture/README.md)
 
-**修复与精度。** 已验证的案例包括规则器物补面、高面数网格退化面清理，以及经人工确认的多缺口补片。对于缺失手臂的雕像，操作员可以指定完好一侧作为参照，生成研究性补建候选。质量报告分别记录拓扑、观测区域保留情况和导出复查结果。评估缺失部分与实物原貌的误差，需要独立参照。[算法与可选依赖](services/worker/README.md) · [样件与实测结果](docs/IMPLEMENTATION_STATUS.md)
+**修复与精度。** 已验证的案例包括规则器物补面、高面数网格退化面清理，以及经人工确认的多缺口补片。对于缺失手臂的雕像，操作员可以指定完好一侧作为参照，生成研究性补建候选。质量报告分别记录拓扑、观测区域保留情况和导出复查结果。评估缺失部分与实物原貌的误差，需要独立参照。[算法与可选依赖](ai/worker/README.md) · [样件与实测结果](product/docs/IMPLEMENTATION_STATUS.md)
 
 ## 系统架构
 
@@ -83,7 +107,7 @@ flowchart LR
     Capture[扫描文件采集端] --> API
     Worker[Python 几何 Worker] <-->|领取任务与回传结果| API
     Harness[DeepSeek Harness] <-->|领取规划任务与回传草案| API
-    Harness --> Model[兼容接口的模型服务]
+    Harness --> Model[比赛本地预置 / 可选在线模型]
     API --> DB[(MySQL)]
     API --> Store[(S3 兼容对象存储)]
     API -->|可选存证| Front[WeBASE-Front] --> Chain[FISCO BCOS]
@@ -91,25 +115,25 @@ flowchart LR
 
 | 模块 | 职责 |
 | --- | --- |
-| [Web 工作区](apps/web/) | React、TypeScript、Three.js。管理项目、操作三维视口、评审候选和查看归档。 |
-| [业务 API](services/api/) | Java 21、Spring Boot、MyBatis-Plus、Flyway。校验权限，维护版本和业务状态，通过 MySQL 任务租约调度计算。 |
-| [几何 Worker](services/worker/) | Python、NumPy、Trimesh。执行网格分析、受控修复和导出复查，默认使用 CPU。 |
-| [AI 规划服务](services/harness/) | 适配 DeepSeek Harness，管理规划工具、模型请求和项目会话。原生运行时使用[固定上游版本](docs/HARNESS_UPSTREAM.md)。 |
-| [存证合约](contracts/fisco/) | Solidity 0.6.10。将归档标识与文件摘要写入 FISCO BCOS，供后续比对。 |
+| [Web 工作区](product/web/) | React、TypeScript、Three.js。管理项目、操作三维视口、评审候选和查看归档。 |
+| [业务 API](backend/api/) | Java 21、Spring Boot、MyBatis-Plus、Flyway。校验权限，维护版本和业务状态，通过 MySQL 任务租约调度计算。 |
+| [几何 Worker](ai/worker/) | Python、NumPy、Trimesh。执行网格分析、受控修复和导出复查，默认使用 CPU。 |
+| [AI 规划服务](backend/harness/) | 适配 DeepSeek Harness，管理规划工具、模型请求和项目会话。原生运行时使用[固定上游版本](backend/docs/HARNESS_UPSTREAM.md)。 |
+| [存证合约](backend/contracts/fisco/) | Solidity 0.6.10。将归档标识与文件摘要写入 FISCO BCOS，供后续比对。 |
 
 ## 权限与数据
 
 管理员管理平台账号、服务配置和运行状态。项目所有者分配成员和文件权限。操作员导入模型、确认修复方案并制作展示版本。评审员决定候选是否采用。访客查看获授权的资产、展厅和存证信息。Java API 在读取文件、修改版本和执行核验时检查当前权限。
 
-原始模型、参考图和修复产物保存在对象存储中，MySQL 保存业务记录与版本关系。文本规划使用几何摘要和人员提供的参考说明。参考图片的视觉分析需单独启用并由用户确认。链上保存归档键、资产键、原件摘要、结果摘要和存证材料摘要。[权限与数据契约](docs/CONTRACTS.md) · [合约与核验说明](contracts/fisco/README.md)
+原始模型、参考图和修复产物保存在对象存储中，MySQL 保存业务记录与版本关系。文本规划使用几何摘要和人员提供的参考说明。参考图片的视觉分析需单独启用并由用户确认。链上保存归档键、资产键、原件摘要、结果摘要和存证材料摘要。[权限与数据契约](backend/docs/CONTRACTS.md) · [合约与核验说明](backend/contracts/fisco/README.md)
 
 ## 开发与验证
 
 运行完整工程检查前，在仓库根目录补齐采集端及运维测试环境。
 
 ```sh
-uv sync --project services/capture --python 3.12 --extra dev --locked
-UV_PROJECT_ENVIRONMENT="$PWD/.local/ops-venv" uv sync --project scripts/ops --python 3.12 --group dev --locked
+uv sync --project backend/capture --python 3.12 --extra dev --locked
+UV_PROJECT_ENVIRONMENT="$PWD/.local/ops-venv" uv sync --project backend/scripts/ops --python 3.12 --group dev --locked
 pnpm check
 ```
 
@@ -121,7 +145,7 @@ pnpm check
 
 ## 文档
 
-- [API 说明](docs/API.md) · [跨服务契约](docs/CONTRACTS.md)
-- [Linux 原生部署与回滚](deploy/native/README.md) · [容器部署与备份恢复](deploy/README.md)
-- [开发约定](AGENTS.md) · [建设计划](docs/PLAN.md) · [任务台账](docs/TODO.md)
-- [实现状态与验收记录](docs/IMPLEMENTATION_STATUS.md) · [上游源码及许可记录](docs/HARNESS_UPSTREAM.md)
+- [API 说明](backend/docs/API.md) · [跨服务契约](backend/docs/CONTRACTS.md)
+- [Linux 原生部署与回滚](backend/deploy/native/README.md) · [容器部署与备份恢复](backend/deploy/README.md)
+- [开发约定](AGENTS.md) · [建设计划](product/docs/PLAN.md) · [任务台账](product/docs/TODO.md)
+- [实现状态与验收记录](product/docs/IMPLEMENTATION_STATUS.md) · [上游源码及许可记录](backend/docs/HARNESS_UPSTREAM.md)

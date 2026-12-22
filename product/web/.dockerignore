@@ -1,0 +1,8 @@
+node_modules
+dist
+tests
+.env*
+.local
+.run
+.git
+*.log

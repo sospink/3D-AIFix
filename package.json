@@ -7,17 +7,19 @@
     "node": ">=22.12.0 <25"
   },
   "scripts": {
+    "start": "python3 run.py start",
+    "station:check": "python3 run.py check",
     "dev": "pnpm --filter @reform/web dev",
     "build": "pnpm --filter @reform/web build",
     "lint": "pnpm --filter @reform/web lint",
     "test": "pnpm --filter @reform/web test",
-    "dev:api": "python3 scripts/dev.py api",
-    "dev:worker": "python3 scripts/dev.py worker",
-    "dev:harness": "python3 scripts/dev.py harness",
-    "dev:harness-web": "python3 scripts/dev.py harness-web",
-    "check": "python3 scripts/check.py",
-    "smoke": "python3 scripts/smoke.py",
-    "smoke:harness": "python3 scripts/harness_smoke.py",
-    "acceptance": "python3 scripts/acceptance.py"
+    "dev:api": "python3 backend/scripts/dev.py api",
+    "dev:worker": "python3 backend/scripts/dev.py worker",
+    "dev:harness": "python3 backend/scripts/dev.py harness",
+    "dev:harness-web": "python3 backend/scripts/dev.py harness-web",
+    "check": "python3 backend/scripts/check.py",
+    "smoke": "python3 backend/scripts/smoke.py",
+    "smoke:harness": "python3 backend/scripts/harness_smoke.py",
+    "acceptance": "python3 backend/scripts/acceptance.py"
   }
 }

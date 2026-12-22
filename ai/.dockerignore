@@ -1,0 +1,11 @@
+*
+!worker/
+!worker/native/
+!worker/native/**
+!worker/requirements.lock.txt
+!worker/pyproject.toml
+!worker/src/
+!worker/src/**
+!scripts/
+!scripts/build-meshoptimizer.sh
+**/__pycache__

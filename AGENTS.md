@@ -1,9 +1,9 @@
 # 3D-AIFix 开发约定
 
-- 本目录是正式主项目；先读 README.md 与 docs/IMPLEMENTATION_STATUS.md。
-- 开发前端前必读[apps/web/AGENTS.md](apps/web/AGENTS.md)；开发Java后端前必读[services/api/AGENTS.md](services/api/AGENTS.md)。根目录仅记录共同约束，具体分层和验收要求在对应目录。
-- 前端 apps/web、后端 services/api、计算 services/worker；不要再往根目录直接放 src 或服务源码。
-- 智能规划适配在 services/harness；根目录 deepseek-harness 是上游固定源码快照，不直接修改，不加入前端workspace或安装整仓依赖。
+- 本目录是正式主项目；先读 README.md 与 product/docs/IMPLEMENTATION_STATUS.md。
+- 开发前端前必读[product/web/AGENTS.md](product/web/AGENTS.md)；开发Java后端前必读[backend/api/AGENTS.md](backend/api/AGENTS.md)。根目录仅记录共同约束，具体分层和验收要求在对应目录。
+- 前端 product/web、后端 backend/api、计算 ai/worker；不要再往根目录直接放 src 或服务源码。
+- 智能规划适配在 backend/harness；backend/deepseek-harness 是上游固定源码快照，不直接修改，不加入前端workspace或安装整仓依赖。
 - Harness只生成待评审草案；模型Key仅在私有环境文件，使用独立HARNESS_TOKEN，不共享Worker令牌。禁用默认shell和日志上传，不自动执行修复。
 - 保留现有 UI；页面使用业务化名称。旧 s08 等 screen 查询值暂为兼容协议，不是页面文件命名规范。
 - 产品UI以现有Demo原页面与组件为准：正式入口必须复用TopNavBar、WorkspacePages、AssetLibraryPage、ImportWizardPage、AnalysisPage、StudioPage、RunDetailPage、ComparePage等原组件，通过数据适配和动作回调接Java；不要另建简化版正式页面。Live*仅可作为数据/权限/任务控制器，不维护第二套视觉DOM。新增业务页沿用原设计令牌与组件。
@@ -13,7 +13,7 @@
 - Java 是业务状态和数据库写入的唯一入口。Worker 通过内部 HTTP 接口领任务、续租与回传，不直连 MySQL。
 - Java后端按modules业务模块分层；Controller只处理HTTP，不直接依赖Mapper/JdbcTemplate、不放业务事务、不调用其他Controller。业务规则/授权/事务在Service，常规CRUD实际使用MyBatis-Plus，关联/锁/条件更新SQL放具名Mapper/XML，禁止通用raw-SQL转发器。
 - 后端固定请求/响应和数据库记录使用明确类型；动态算法报告和历史冻结JSON保留受控扩展结构，不通过重构重新序列化归档/存证材料。时间、NULL、错误、分页和前端/Python协议保持兼容。
-- Java四空格格式由Spotless/AOSP检查，提交前运行services/api中的`./mvnw spotless:apply`及测试。不要为了通过架构检查添加未使用实体/Mapper、放宽授权或删除测试。
+- Java四空格格式由Spotless/AOSP检查，提交前运行backend/api中的`./mvnw spotless:apply`及测试。不要为了通过架构检查添加未使用实体/Mapper、放宽授权或删除测试。
 - 首期使用 MySQL 与本地 S3，无 RabbitMQ、Redis、Celery 或新增调度服务。
 - 旧独立Demo已按用户要求删除，不恢复演示入口或本机模拟执行；前端合成测试输入只允许在test-fixtures中供测试引用。不得把首页展示、探针或预计算造型宣称为实际修复。
 - 凭据只进入忽略的 .env.local，不写入 VITE_ 变量、源码、Dockerfile、日志或提交。
