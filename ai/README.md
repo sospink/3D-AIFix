@@ -15,7 +15,7 @@ sudo apt update
 sudo apt install -y build-essential cmake curl ca-certificates openssh-client
 ```
 
-安装好 `uv` 后，在 **ai 文件夹** 中执行：
+安装好 `uv` 后，将后端同学发来的 `worker.env.local` 和复演包里的 `运行素材/assembly.glb` 放到你的 Linux 主目录。以下命令在 **ai 文件夹** 执行。若文件还在 Windows 下载目录，请在 WSL 终端把 `~/assembly.glb` 等换成带引号的 Linux 路径，例如 `"/mnt/c/Users/你的用户名/Downloads/运行素材/assembly.glb"`；Ubuntu 虚拟机则先把文件复制进虚拟机。
 
 ```sh
 python3 run.py setup
@@ -36,6 +36,8 @@ python3 run.py check
 python3 run.py connect student@192.168.1.20
 ```
 
+例如宿主机映射 SSH 端口为 2222，使用 `python3 run.py connect student@192.168.1.20 2222`。连接和启动必须在同一个 Ubuntu 系统里进行；连接断开后重开 `connect`。
+
 终端二启动 Worker：
 
 ```sh
@@ -43,5 +45,7 @@ python3 run.py start
 ```
 
 保持两个窗口运行，Ctrl+C 退出。Worker 通过本机转发的 `127.0.0.1:8080` 获取任务，不接收其他机器的入站连接。产品岗已连接时，可在同系统浏览器访问 `http://127.0.0.1:3000/`。若已有 HTTPS 后端，可在本目录的 `.env.local` 改 `WORKER_API_URL`，填服务根地址，不带 `/api/v1`。
+
+`pair` 自动生成 `ai/.env.local`，默认保留 `AIFIX_PRESET_MODE=true` 和回环地址。这里只需要 Worker 令牌，不需要 Harness、数据库或外部 AI 密钥。`check` 检查本机环境和文件，不验证远端令牌。启动后在同一系统打开 [后端状态](http://127.0.0.1:8080/api/v1/system/status)，确认 `worker=UP`、`presetMode=true`。若无法访问，先查 SSH；若接口可达但 Worker 报鉴权失败，请后端同学核对配对文件是否来自正在运行的那套服务。
 
 `worker/src/aifix_worker/geometry/` 是修复算法；`geometry/progress.py` 是进度通道；`exhibit_motion.py` 和 `exhibit/` 是兼容资产的动画处理。`python3 run.py test` 可在没有后端时跑几何测试。实扫复演时只需在网页上传登记过的 `01-缺臂主体.glb`。前臂来自实扫参考；检查时可回看真实补片，不能将演出误作通用断臂生成能力。

@@ -24,7 +24,30 @@ python3 run.py init
 
 `setup` 构建 API 并安装 Harness；首次需要联网。`init` 掩码输入本机 MySQL root 密码，新建项目专用数据库用户和 `.env.local`。如果 MinIO 已在本机 Docker 容器中，首次可改用 `python3 run.py init --minio-container 容器名`。已有私有配置不会被覆盖。已有环境也可手填 `.env.example` 中的字段并保存为 `.env.local`，使用两个各不少于 32 字符且不同的内部令牌。
 
-在 `.env.local` 核对 `AIFIX_PRESET_MODE=true`。填写 `S3_ENABLED=true`、S3 地址、桶名及访问密钥，或在启动后由管理员在系统设置完成并按提示重启。首次创建桶需有建桶权限。可选的链服务另填 `BLOCKCHAIN_*` 并确认合约与签名账户匹配。比赛预置不需要在线模型密钥。管理员账号和首次密码在本机 `.env.local`，已有数据库不会重置密码。
+### 配置数据库和存储
+
+分机只改 `backend/.env.local`，不要把整仓的 `.env.local` 复制过来。保持 `AIFIX_PRESET_MODE=true`，保留内部 `WORKER_TOKEN`、`HARNESS_TOKEN` 即可。比赛不需要外部模型、TokenHub 或腾讯 COS 密钥。若改完配置没有生效，检查当前终端是否已经设置同名变量；终端变量优先。
+
+| 项目 | 首次准备 |
+| --- | --- |
+| MySQL | `init` 默认用本机 MySQL 客户端经 TCP 连接 `127.0.0.1`，通常为 3306。若 Ubuntu 的 root 只支持本机 socket 登录，或数据库在另一台机器，请让数据库管理员创建 `reform_aifix` 和仅限该库的账号，再按 `.env.example` 创建私有配置，填写 `DB_HOST`、`DB_PORT`、`DB_NAME`、`DB_USERNAME`、`DB_PASSWORD`。 |
+| 管理员与配对 | 正常用 `init` 自动创建。手工配置时另填 `APP_ADMIN_USERNAME`、`APP_ADMIN_PASSWORD`、两个不同且各不少于 32 字符的随机内部令牌。首次登录用此管理员账号，已有数据库沿用原密码。 |
+| MinIO | 上传、修复和归档必需。可在系统设置中配置，或按下面的例子填写本机文件后重启。`--minio-container` 只尝试读取已有容器的凭据，不安装服务，不改变端口映射。 |
+| 区块链 | 展示真实上链时设 `BLOCKCHAIN_ENABLED=true`，按已部署网络填 `BLOCKCHAIN_FRONT_URL`、`BLOCKCHAIN_CHAIN_ID`、`BLOCKCHAIN_GROUP_ID`、`BLOCKCHAIN_CONTRACT_ADDRESS` 和 `BLOCKCHAIN_SIGNER_ADDRESS`。签名私钥保留在 WeBASE。关闭时仍可修复、评审和归档。 |
+
+以下为已有桶的示例。请替换两处占位值；端口使用 **S3 API**（通常 9000），不要使用管理控制台端口。若桶尚未创建，可提前创建，或给账号建桶权限并设 `S3_CREATE_BUCKET=true`。桶需允许该账号检查桶、上传和读取项目对象。
+
+```dotenv
+S3_ENABLED=true
+S3_ENDPOINT=http://127.0.0.1:9000
+S3_REGION=us-east-1
+S3_BUCKET=reform-aifix
+S3_ACCESS_KEY=替换为本机MinIO访问标识
+S3_SECRET_KEY=替换为本机MinIO访问密钥
+S3_CREATE_BUCKET=false
+```
+
+### 启动和配对
 
 ```sh
 python3 run.py check
@@ -38,7 +61,9 @@ python3 run.py start
 
 ## 三台机器如何相连
 
-在后端系统上准备允许端口转发的 SSH 服务与受限学生系统账号。默认只开放 SSH，不把数据库、存储、8080、8091 或 3081 暴露给局域网。给另两人各自的 SSH 登录名、后端可达地址及端口。Ubuntu 虚拟机可使用桥接地址，或只将宿主机的一个端口转发到虚拟机的 SSH 端口。SSH 系统账号与平台登录账号是两套账号。
+在后端系统上准备 SSH 服务和受限学生系统账号，产品岗需要本地与远程转发，AI 岗需要本地转发。保持脚本使用的 8080、8091、3000 默认端口，后端机的 3000 要留给产品岗回送网页。局域网只需开放 SSH；无需暴露数据库、存储、API 或网关。给另两人各自的 SSH 登录名、后端可达地址及端口。Ubuntu 虚拟机可使用桥接地址，或将宿主机端口如 2222 转发到虚拟机的 SSH 端口 22。SSH 系统账号与平台登录账号是两套账号。
+
+`check` 只核对本机配置和构建文件。三岗启动后查看 [实际状态](http://127.0.0.1:8080/api/v1/system/status)：`api`、`database`、`storage`、`worker`、`harness` 均为 `UP`，`presetMode`、`repairAvailable` 均为 `true`。若 `storage` 为 `NOT_CONFIGURED`，先启用存储；若为 `DOWN`，检查端口、桶和权限。另请 AI 岗核验试拼件，产品岗实际上传一次。
 
 产品岗连接后，后端机在 `http://127.0.0.1:3000/` 打开网页。AI 岗启动 Worker 后，在系统概览确认加入。创建参与人员、分配项目权限，确认原始文件、工作模型和候选文件可读。只有管理员、所有者或评审员可以采用。若设置了区块链，采用归档才会提交真实存证。
 

@@ -50,14 +50,22 @@ python3 run.py start
 
 ### 方式二：三台电脑各拿一个目录
 
-不需要根目录脚本。以下每一行在对应目录执行；`connect` 单开终端并保持连接。Windows 产品岗可直接使用 Node；Windows 后端可用 `.\run.cmd` 代替 `python3 run.py`。Worker 请在 Ubuntu 虚拟机或 WSL2 中运行。**单机和分机是二选一**，不要在相同端口同时启动。
+**分机只读各自目录的配置，不用根目录的 `.env.local`。** 三台电脑使用同一版代码，先让后端机启动。`setup` 需要联网，比赛前应在各自电脑完成一次。已有配置后，日常只运行表中的启动命令。
 
-1. **backend**：`python3 run.py setup` → `python3 run.py init` → 配置存储 → `python3 run.py pair` → `python3 run.py start`。给 AI 岗单独发送 `.local/worker.env.local`，不要发送 `.env.local`。准备 SSH 服务，允许本机端口转发，向另两岗提供可登录的系统账号和地址。
+| 电脑 | 首次要准备的配置与文件 | 每次开机（在各自目录执行） |
+| --- | --- | --- |
+| [backend](backend/README.md) | MySQL 8、MinIO、支持双向端口转发的 SSH 服务。`init` 生成 `backend/.env.local`；`pair` 导出 Worker 专用文件。要上链时再配 `BLOCKCHAIN_*` | 启动 MySQL、MinIO、SSH 后执行 `python3 run.py start` |
+| [product](product/README.md) | Node、pnpm、SSH 客户端、后端 SSH 账号和地址；默认不填环境变量。复演用 `01-缺臂主体.glb` | `node run.mjs connect 用户名@后端地址`，另开终端 `node run.mjs start` |
+| [ai](ai/README.md) | 后端 SSH 账号和地址、后端单独交付的 `worker.env.local` 和复演包中的 `运行素材/assembly.glb`。`pair` 生成 `ai/.env.local` | `python3 run.py connect 用户名@后端地址`，另开终端 `python3 run.py start` |
+
+Windows 产品岗可直接使用 Node；Windows 后端可用 `.\run.cmd` 代替 `python3 run.py`。Worker 请在 Ubuntu 虚拟机或 WSL2 中运行。**单机和分机是二选一**，不要在相同端口同时启动。分机的 `connect` 命令按默认端口转发，保持 3000、8080、8091 不变；非默认 SSH 端口可以追加在命令末尾。
+
+1. **backend**：`python3 run.py setup` → `python3 run.py init` → [配置存储](backend/README.md#配置数据库和存储) → `python3 run.py check` → `python3 run.py pair` → `python3 run.py start`。给 AI 岗单独发送 `.local/worker.env.local`，不要发送 `.env.local`。准备 SSH 服务，允许本地和远程端口转发，向另两岗提供可登录的系统账号和地址。
 2. **product**：`node run.mjs setup` → `node run.mjs connect 用户名@后端地址` → 另开终端 `node run.mjs start`。后端 API、网关从本机 8080、8091 接入，前端 3000 转回后端。
 3. **ai**：`python3 run.py setup` → `python3 run.py pair 配对文件路径` → `python3 run.py material 试拼网格路径` → `python3 run.py check` → `python3 run.py connect 用户名@后端地址` → 另开终端 `python3 run.py start`。只运行一个 Worker，不接触后端管理员或任何 Harness 密钥。
 4. 三个系统内均访问 `http://127.0.0.1:3000/`。若虚拟机使用 NAT，可将宿主机某个端口转发到虚拟机的 SSH 端口，在 `connect 用户名@宿主机地址` 后追加该端口。回环地址只指当前系统；在 Ubuntu 虚拟机里建立的连接，优先在虚拟机浏览器中查看。
 
-自检 `http://127.0.0.1:8080/api/v1/system/status`：`api`、`database`、`storage`、`worker`、`harness` 都应为 `UP`，`presetMode` 和 `repairAvailable` 为 `true`。服务在线后再实际上传模型；系统状态不能替代文件可读、修复或链上验证。
+连接后从三台电脑分别打开 [网页转发自检](http://127.0.0.1:3000/api/v1/system/status)：`api`、`database`、`storage`、`worker`、`harness` 都应为 `UP`，`presetMode` 和 `repairAvailable` 为 `true`。若网页打不开，先在后端机检查 [API 自检](http://127.0.0.1:8080/api/v1/system/status)，再检查产品岗两个终端。`worker` 未上线时核对 AI 岗连接与配对；`storage` 异常时核对 MinIO 端口、桶及权限；`harness` 异常时查后端规划进程。服务在线后再实际上传模型。
 
 ### 分进程开发（整仓）
 
@@ -73,9 +81,15 @@ pnpm dev           # Web 工作区，默认 localhost:3000
 
 ## 比赛复演（本地预置）
 
-在项目私有 `.env.local` 设置 `AIFIX_PRESET_MODE=true`，将复演包内的 `assembly.glb` 放在 `.local/presets/mesh1221/assembly.glb`。也可以用 `AIFIX_PRESET_ASSEMBLY_PATH` 指定 Worker 可读的本地文件。客户模型不随源码分发。保留独立的 `HARNESS_TOKEN` 和 `WORKER_TOKEN`，它们只用于内部任务鉴权。确认 Worker 已安装 [PMP 和 SciPy](ai/worker/README.md) 以及 `gltfpack`。
+**比赛不需要 DeepSeek、GPT、TokenHub 或腾讯 COS 密钥。** 单机版在根目录、分机版在 `backend` 和 `ai` 的 `.env.local` 保持 `AIFIX_PRESET_MODE=true`。保留 `init` 生成的 `HARNESS_TOKEN` 和 `WORKER_TOKEN`，它们是内部身份凭据。`material` 把试拼件装到启动目录的 `.local/presets/mesh1221/assembly.glb`，分机时只装在 AI 机。客户模型不随源码分发。
 
-分机只把 `assembly.glb` 放在 AI 岗 `ai/.local/presets/mesh1221/`。工作台显示「预置演示」。不要把整台电脑的配置复制给其他同学。
+| 环节 | 现场应该看到什么 |
+| --- | --- |
+| 识别与方案 | 工作台显示「预置演示」。本地试拼参考、部位说明和方案模板匹配已登记的主体。Worker 重新分析网格，手动保留的开口不补。 |
+| Harness 与参考图 | 资产咨询可问「右臂是怎么补齐的」「当前修复到哪一步」。`03-断面参考.png` 和 `04-前臂参考.png` 有本地说明；未登记图片只提示尺寸。 |
+| 执行与采用 | 确认后 Worker 实际计算、回传进度。标准样件全选 7 孔的基线为开放边 70 → 0。产生候选后显示「待评审」，须由有权限的账号采用，再归档。 |
+| 归档与存证 | 归档文件实际写入对象存储。已启用区块链才会向 WeBASE-Front 提交；现场须能连接链服务，核对链与文件两项结果。 |
+| 展示与发布 | 预置青铜、陶土、白玉，雨后庭院或晴日柱廊。做完「展陈旋转」后，发布选择「播放模型动作」，展厅可播放 16 秒旋转；不生成行走步态。 |
 
 1. 只导入 `01-缺臂主体.glb`，使用原文件，勿重新导出或减面。画面左侧缺失的是陶俑自己的右前臂。`02-右前臂.obj` 是已用于制作预置试拼网格的实扫参考，现场无需另传。
 2. 「方案」→「Agent 识别并补全」。系统按原文件摘要核对本地试拼网格，并重新分析尚未补孔的接合件。默认保留缺臂原件视角，可点「预览前臂试拼」或展开孔位检查。「生成修复方案」→ 核对范围 →「确认并执行」。手工保留的开口不会被模板改成补面。

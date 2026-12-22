@@ -32,6 +32,8 @@ node run.mjs setup
 node run.mjs connect student@192.168.1.20
 ```
 
+这是后端电脑的 SSH 账号，不是网页登录账号。若后端同学给的是宿主机映射端口 2222，则使用 `node run.mjs connect student@192.168.1.20 2222`。在同一台产品机上保留 3000、8080、8091 这三个端口，不要同时启动整仓。
+
 终端二执行：
 
 ```sh
@@ -43,3 +45,10 @@ node run.mjs start
 SSH 将后端的 8080、8091 转到本机，并将本机 3000 转回后端。三台电脑都使用同一个本地网址。默认无需 `.env.local`。若已有其他授权代理，在 `web/.env.local` 设置 `API_PROXY_TARGET`、`HARNESS_PROXY_TARGET`，浏览器仍用同源 `/api/v1` 和 `/harness-native`，不要将业务令牌写进前端。
 
 自检：`node run.mjs check`、`node run.mjs test`、`node run.mjs build`。构建产物为 `web/dist`。
+
+## 赛前走一次业务
+
+1. 浏览器打开 [转发自检](http://127.0.0.1:3000/api/v1/system/status)。五项服务 `api`、`database`、`storage`、`worker`、`harness` 均为 `UP`，`presetMode`、`repairAvailable` 均为 `true`。连接中断重新执行 `connect`。网页可开但接口不通时，检查连接窗口及后端服务。
+2. 用后端同学分配的平台账号登录，进入有操作权限的项目。让 AI 同学先在自己的电脑上运行 `check`。网页只上传复演包里的 `01-缺臂主体.glb` 原文件，不能减面或重新导出。`assembly.glb` 只供 Worker 使用。
+3. 工作台「方案」→「Agent 识别并补全」→「生成修复方案」→「确认并执行」。标准样件全选 7 处补孔，核对双视口与质量报告。Harness 使用本地回复；选区可加 `03-断面参考.png`、`04-前臂参考.png` 查看预置说明。
+4. 「待评审」表示已经生成候选。请有评审权限的同学核对并采用，再从归档开始创作。可选青铜、展陈旋转、雨后庭院；发布时选择「播放模型动作」。这是 360° 展陈，预置模式不生成行走动作。
