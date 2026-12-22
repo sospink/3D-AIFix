@@ -54,7 +54,8 @@ export interface QualityReport {
   fit?: { donorProvenance?: { selection: { centerMm: number[]; radiusMm: number };
     selectionHitFaceCount: number; selectedClippedFaceCount: number; selectedReflectedGeometrySha256: string } };
   strategy?: string;
-  multiBoundaryPatch?: { checksPassed: boolean; removedDegenerateFaceCount: number; retainedFacesPreserved: boolean; allVerticesPreserved: boolean; closedBoundaryLoopIds: string[]; preservedOpeningIds?: string[] };
+  multiBoundaryPatch?: { checksPassed: boolean; removedDegenerateFaceCount: number; retainedFacesPreserved: boolean; allVerticesPreserved: boolean; closedBoundaryLoopIds: string[]; preservedOpeningIds?: string[];
+    perLoop?: { boundaryLoopId: string; addedFaces: number }[] };
   topologyCleanup?: {
     removedFaceCount: number; retainedFacesPreserved: boolean;
     allVerticesPreserved: boolean; checksPassed: boolean;
@@ -110,6 +111,9 @@ export interface RepairPlan {
   templateSnapshot?: RepairTemplateSnapshot | null;
 }
 export interface Job {
+  repairStage?: string | null;
+  repairedLoops?: number | null;
+  repairLoopTotal?: number | null;
   id: string; type?: string; taskType?: string; status: string; assetId?: string;
   assetName?: string; projectId?: string; inputVersionId?: string; planId?: string;
   createdAt?: string; updatedAt?: string; errorCode?: string | null; result?: Record<string, unknown> | null;

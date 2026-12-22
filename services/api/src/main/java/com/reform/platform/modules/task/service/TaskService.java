@@ -35,6 +35,15 @@ public class TaskService {
     private final ReferenceVisionService vision;
     private final boolean presetMode;
     private static final Set<String> WORKER_TYPES = TaskType.workerTypes();
+    private static final List<String> REPAIR_STAGES =
+            List.of(
+                    "READING",
+                    "ANALYZING",
+                    "PATCHING",
+                    "CHECKING",
+                    "EXPORTING",
+                    "VERIFYING",
+                    "PUBLISHING");
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     public TaskService(
@@ -208,6 +217,38 @@ public class TaskService {
     public void heartbeat(String id, String token) {
         var row = flow.requireLease(id, token, WORKER_TYPES);
         heartbeatTyped(id, token, row.get("task_type").toString());
+    }
+
+    /** A progress snapshot cannot renew a lease, publish files or approve a result. */
+    @Transactional
+    public void recordRepairProgress(String id, String token, String stage, int repaired) {
+        var row = flow.requireLease(id, token, Set.of("REPAIR_MODEL"));
+        var payload = Values.object(row.get("payload"));
+        var ids = Values.object(payload.get("parameters")).get("boundaryLoopIds");
+        if (!"multi_boundary_patch_v1".equals(payload.get("strategy"))
+                || !(ids instanceof List<?> targets)
+                || targets.isEmpty()
+                || targets.size() > 8) {
+            throw Values.conflict("当前修复策略不支持逐孔进度");
+        }
+        int step = REPAIR_STAGES.indexOf(stage);
+        int patching = REPAIR_STAGES.indexOf("PATCHING");
+        if (step < 0
+                || repaired < 0
+                || repaired > targets.size()
+                || (step < patching && repaired != 0)
+                || (step > patching && repaired != targets.size())) {
+            throw Values.bad("进度与已批准的修复范围不符");
+        }
+        if (row.get("repair_stage") instanceof String prior) {
+            int count = ((Number) row.get("repaired_loops")).intValue();
+            if (step < REPAIR_STAGES.indexOf(prior) || repaired < count)
+                throw Values.conflict("修复进度不可回退");
+            if (stage.equals(prior) && repaired == count) return;
+        }
+        requireLease(
+                taskRunMapper.updateRepairProgress(
+                        id, token, stage, repaired, targets.size(), now()));
     }
 
     public void heartbeatTyped(String id, String token, String type) {

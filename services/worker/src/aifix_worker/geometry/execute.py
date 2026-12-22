@@ -18,9 +18,12 @@ def main():
     raw = Path(request["input"]).read_bytes()
     output = Path(request["output"])
     payload = request["payload"]
-    operation = analyze_file if request["type"] == "ANALYZE_MODEL" else repair_file
-    result = operation(raw, payload, output)
-    if request["type"] == "REPAIR_MODEL":
+    if request["type"] == "ANALYZE_MODEL":
+        result = analyze_file(raw, payload, output)
+    else:
+        from .progress import progress_writer
+        report = progress_writer(Path("repair.progress")) if request.get("reportProgress") else None
+        result = repair_file(raw, payload, output, progress=report)
         write_execution_receipt(payload, result)
     print(json.dumps({"result": result.result,
                       "files": {role: str(file) for role, file in result.files.items()}}))

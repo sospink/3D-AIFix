@@ -41,6 +41,7 @@ import { PlanDraftSummary } from './PlanDraftSummary';
 import { describeTaskFailure } from '../../domain/taskFailures';
 
 export interface StudioViewportContext {
+  renderLayer?: React.ComponentProps<typeof SpatialViewport3D>['renderLayer'];
   resetSignal: number;
   cameraPreset?: { preset: CameraSnapPreset; seq: number };
   onSelectRegion: () => void;
@@ -51,8 +52,15 @@ import { GuidedRepairAction, GuidedRepairPanel } from './GuidedRepairPanel';
 import { IndependentGeometryEvidence } from './IndependentGeometryEvidence';
 import { RepairParameterEvidence } from './RepairParameterEvidence';
 import type { TrackItem } from './versionTrack';
+import { RepairPlayback } from './RepairPlayback';
+import type { RepairPlayerBinding } from './useRepairPlayback';
+import { progressCaption } from './repairPlaybackData';
+import { PlayCircle } from 'lucide-react';
 
 export interface StudioBackendBinding {
+  playback?: RepairPlayerBinding;
+  onReplay?: () => void;
+  onWatch?: () => void;
   versionPager?: React.ReactNode;
   assetPager?: React.ReactNode;
   taskHistory?: { items: Job[]; total?: number; controls: React.ReactNode };
@@ -435,6 +443,8 @@ export const StudioPage: React.FC<StudioPageProps> = ({
       {/* Full-Width Continuous 3D Spatial Viewport (No docked left or right sidebars) */}
       <main className="app-page-background flex-1 min-h-0 w-full relative overflow-hidden">
         {backend ? backend.renderViewport({
+          renderLayer: backend.playback ? renderer => <RepairPlayback key={backend.playback!.request.taskId}
+            renderer={renderer} binding={backend.playback!} /> : undefined,
           resetSignal,
           cameraPreset,
           onSelectRegion: () => onUpdateSession({ selectedRegion: backend.boundaryId ? 'R-01' : null, agentPanelOpen: true, interactionMode: 'select' }),
@@ -468,6 +478,9 @@ export const StudioPage: React.FC<StudioPageProps> = ({
           testId="studio-3d-viewport"
         />}
 
+        {backend?.playback && <button type="button" className="repair-view-fallback live-btn secondary"
+          onClick={backend.playback.close}>返回工作台</button>}
+        {!backend?.playback && <>
         {/* Top-Left Minimal Asset Identity ONLY (Asset Name, Input Version, Source Tag) */}
         <div
           className={`absolute ${
@@ -1675,6 +1688,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({
             />
           </div>
         </div>
+        </>}
       </main>
 
       {/* Independent Bottom Version Rail (64px standard / 48px compact) */}
@@ -1839,13 +1853,17 @@ function ActualStudioContent({ binding: b, stage, planStale }: { binding: Studio
         </div>
       </details>;
     }
-    return <>{notices}<section className={`${block} flex flex-col gap-1`}><span className="font-label text-[13px] text-[#F0EEE9]">{b.selectedCandidateTaskId ? '当前候选的执行记录' : '当前输入的执行记录'}</span></section>
+    return <>{notices}<section className={`${block} flex flex-col gap-1`}><span className="font-label text-[13px] text-[#F0EEE9]">{b.selectedCandidateTaskId ? '当前候选的执行记录' : '当前输入的执行记录'}</span>
+      {current?.repairStage && current.status==='RUNNING' && <span role="status" className="text-caption text-primary">{progressCaption(current)}</span>}
+      {b.onWatch && <button type="button" className="live-btn secondary" onClick={b.onWatch}><PlayCircle size={15}/>查看修复过程</button>}
+    </section>
       {current ? record(current, true) : <p className={muted}>当前版本尚无执行记录。</p>}
       {(!!history.length || !!b.taskHistory?.controls) && <details key={current?.id ?? b.inputVersionId} className={block}><summary className="cursor-pointer text-[12px] text-text-secondary">历史任务{b.taskHistory?.total != null ? `（${b.taskHistory.total}）` : ''}</summary><div className="mt-2 flex flex-col gap-xs">{history.map(task => record(task, false))}{b.taskHistory?.controls}</div></details>}</>;
   }
   if (stage === 'review') return <>{notices}<section className="flex flex-col gap-1.5"><div className="flex justify-between items-center"><span className={muted}>同相机版本切换</span><button type="button" onClick={b.onOpenCompare} disabled={!b.hasCandidate} className="text-[11.5px] text-primary hover:underline disabled:opacity-40">双视口对比</button></div>
     <div className="grid grid-cols-2 gap-1.5">{[{ id: b.reviewSourceId ?? b.inputVersionId, label: b.reviewSourceId ? '修复前 · 缺臂' : '输入工作版本' }, { id: b.candidateVersionId, label: b.reviewSourceId ? '修复后 · 归位' : '真实候选' }].map(item => <button key={item.label} disabled={!item.id} onClick={() => item.id && b.onSelectVersion(item.id)} className={`h-[32px] rounded-[6px] border text-[12px] disabled:opacity-40 ${item.id === b.selectedVersionId ? 'bg-[#2C241A] border-[#EDB263]/60 text-[#EDB263]' : 'bg-[#171A1C] border-[#2B3136] text-[#929CA5]'}`}>{item.label}</button>)}</div>
     {b.reviewSourceId && <p className={muted}>前臂取自实扫参考。以下数据对比试拼网格与补缝后的结果。</p>}</section>
+    {b.onReplay && <button type="button" className="live-btn secondary w-full" onClick={b.onReplay}><PlayCircle size={15}/>回放修复过程</button>}
     {b.hasCandidate && !b.decisionState && <p role="status" className="text-success text-[12px]">已送审，可查看修复前后对比。</p>}
     <ActualQualityEvidence quality={b.quality} />
     <RepairParameterEvidence approved parameters={b.executionParameters?.approvedParameters} options={b.executionParameters?.autoRecognition?.options} strategy={b.executionParameters?.draft?.strategy} />

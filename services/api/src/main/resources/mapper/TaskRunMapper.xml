@@ -84,7 +84,8 @@
     </select>
 
     <select id="findTaskView" resultType="java.util.LinkedHashMap">
-        SELECT id,task_type,status,attempt,payload,result_json,error_code,project_id,asset_id,input_version_id,plan_id,owner_username,created_at,updated_at FROM task_runs
+        SELECT id,task_type,status,attempt,payload,result_json,error_code,project_id,asset_id,input_version_id,plan_id,owner_username,created_at,updated_at,
+               repair_stage,repaired_loops,repair_loop_total FROM task_runs
         WHERE id=#{id}
     </select>
 
@@ -95,8 +96,15 @@
     </select>
 
     <update id="claimTask">
-        UPDATE task_runs SET status='RUNNING',worker_id=#{workerId},lease_token=#{leaseToken},lease_until=#{leaseUntil},attempt=#{attempt},updated_at=#{updatedAt}
+        UPDATE task_runs SET status='RUNNING',worker_id=#{workerId},lease_token=#{leaseToken},lease_until=#{leaseUntil},attempt=#{attempt},updated_at=#{updatedAt},
+          repair_stage=NULL,repaired_loops=NULL,repair_loop_total=NULL
         WHERE id=#{id} AND status='QUEUED'
+    </update>
+
+    <update id="updateRepairProgress">
+        UPDATE task_runs SET repair_stage=#{stage},repaired_loops=#{repaired},repair_loop_total=#{total}
+        WHERE id=#{id} AND task_type='REPAIR_MODEL' AND lease_token=#{token}
+          AND status='RUNNING' AND lease_until&gt;#{now}
     </update>
 
     <update id="renewTaskLease">

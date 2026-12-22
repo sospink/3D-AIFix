@@ -10,6 +10,7 @@ import threading
 import time
 
 from .preset_assembly import preset_enabled
+from .progress import ProgressRelay
 
 
 class GeometryFailure(ValueError):
@@ -44,6 +45,8 @@ def execute_task(api, task: dict, lost: threading.Event, timeout_seconds=420) ->
     with tempfile.TemporaryDirectory(prefix="aifix-mesh-") as temporary:
         root = Path(temporary)
         source = root / "input.model"
+        progress = ProgressRelay(api, task, root)
+        progress.send("READING", 0)
         api.download_input(task, source)
         if shutil.disk_usage(root).free < max(256 * 1024**2, source.stat().st_size * 4):
             raise GeometryFailure("INSUFFICIENT_WORKER_DISK")
@@ -57,6 +60,7 @@ def execute_task(api, task: dict, lost: threading.Event, timeout_seconds=420) ->
             if not location:
                 raise GeometryFailure("PRESET_ASSEMBLY_UNAVAILABLE")
             env.update(AIFIX_PRESET_MODE="true", AIFIX_PRESET_ASSEMBLY_PATH=str(Path(location).absolute()))
+        progress.send("ANALYZING", 0)
         with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
             child = subprocess.Popen(
                 [sys.executable, "-m", "aifix_worker.geometry.execute"],
@@ -66,6 +70,7 @@ def execute_task(api, task: dict, lost: threading.Event, timeout_seconds=420) ->
             try:
                 child.stdin.write(json.dumps({
                     "input": str(source), "output": str(root / "output"),
+                    "reportProgress": progress.enabled,
                     "type": task["type"], "payload": task["payload"],
                 }).encode())
                 child.stdin.close()
@@ -74,6 +79,7 @@ def execute_task(api, task: dict, lost: threading.Event, timeout_seconds=420) ->
                 while child.poll() is None:
                     if lost.wait(.1):
                         raise GeometryFailure("TASK_LEASE_LOST")
+                    progress.read()
                     if time.monotonic() >= deadline:
                         raise GeometryFailure("GEOMETRY_TIMEOUT")
                     if time.monotonic() >= next_memory_check:
@@ -91,6 +97,9 @@ def execute_task(api, task: dict, lost: threading.Event, timeout_seconds=420) ->
                     raise GeometryFailure(result.get("errorCode", "GEOMETRY_PROCESSING_FAILED"))
                 if lost.is_set():
                     raise GeometryFailure("TASK_LEASE_LOST")
+                if progress.enabled:
+                    progress.read()
+                    progress.send("PUBLISHING", len(task["payload"]["parameters"]["boundaryLoopIds"]))
                 artifacts = {}
                 for role, location in result["files"].items():
                     file = Path(location).resolve()

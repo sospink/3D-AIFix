@@ -12,6 +12,7 @@ import { ComparePage, type CompareBackendBinding } from '../review/ComparePage';
 import { AnalysisPage } from '../analysis/AnalysisPage';
 import { automaticRepairBlocked, measuredBatch, geometryPreservationPassed, supportsTopologyCleanup } from '../analysis/analysisDiagnostics';
 import { useGuidedRepair } from './useGuidedRepair';
+import { useRepairPlayback } from './useRepairPlayback';
 import { usePresetAssembly } from './usePresetAssembly';
 import { focusRepairLoops } from '../../three/repairFocus';
 import type { Asset, RepairRun, ScreenId } from '../../types';
@@ -154,6 +155,10 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
   const showOriginal = !!original && !analysisOpen && !measure && (selectedVersion?.presetStage === 'STAGING' ||
     (selectedVersion?.presetStage === 'JOINED' && selectedVersion.id === canonical?.id && inspectFit !== selectedVersion.id && stage !== 'check'));
   const reviewQuality = reviewCandidate?.quality ?? null;
+  const playback = useRepairPlayback({
+    input: reviewInput, versions, candidate: reviewCandidate, jobs, refresh: asset.reload, notify,
+    onFinish: id => { setSelectedVersionId(id); setStage('check'); setPanelOpen(viewport.width >= 1280); },
+  });
   const candidateDecision = asset.data?.decisions?.find(record => record.candidateVersionId === reviewCandidate?.id);
   const exhibitEligible = canEdit && candidateDecision?.decision === 'ADOPT' && !!reviewCandidate && downloadAccess.allowed('ARCHIVE') && downloadAccess.allowed('CANDIDATE');
   const exhibitLink = useRemote(`${project.id}:${reviewCandidate?.id}:${exhibitEligible}:${downloadAccess.cacheKey}`,()=>exhibitEligible ? exhibitApi.lookup(project.id,reviewCandidate!.id) : Promise.resolve(null));
@@ -243,7 +248,7 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
       }
     } else if (initialAnalysisOpen && !analysisOpen) {
       setSelectedVersionId(currentInput?.id ?? source?.id ?? ''); setStage('plan');
-    } else if (candidate && previousCandidate.current !== candidate.id && !compare && !analysisOpen) {
+    } else if (candidate && previousCandidate.current !== candidate.id && !compare && !analysisOpen && !playback.player) {
       setSelectedVersionId(candidate.id); setStage('check');
     } else if (asset.data.status === 'ARCHIVED' && adopted && !previousCandidate.current && !analysisOpen) {
       setSelectedVersionId(adopted.id); setStage('check');
@@ -365,7 +370,9 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
       parameters.symmetryPlane = { normal: vector, offsetMm: Number(offset), source: 'user_confirmed' };
     }
     if (measuredPlane && draft?.parameters) parameters = { ...draft.parameters };
-    setLastJob({ ...await liveApi.approve(planId, parameters), type: 'REPAIR_MODEL' });
+    const job=await liveApi.approve(planId, parameters);
+    setLastJob({ ...job, type: 'REPAIR_MODEL' });
+    playback.watch?.(job.id,true);
     plan.reload(); setStage('execute'); notify('已确认方案并提交真实几何修复任务');
   }, 'repair');
   const cancelTask = (id: string) => act(async () => { await liveApi.cancel(id); notify('取消请求已保存，等待执行端确认'); });
@@ -427,6 +434,7 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
         setInspectFit(''); setMeasure(false); setInteractionMode('orbit');
         setCamera(ARM_CAMERA); setCameraSource('repair-result');
       }
+      playback.watch?.(job.id,true);
       setLastJob({ ...job, type: 'REPAIR_MODEL' }); setStage('execute'); plan.reload(); asset.reload();
     },
   });
@@ -477,6 +485,7 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
     planId: planId || '尚无方案', inputVersion: canonical?.id ?? source?.id ?? '', candidateFile: reviewFile?.name ?? '尚无产物', executionLocation: '本机CPU Worker', elapsedSeconds: 0,
     status: activeRepair ? 'running' : candidate ? 'completed' : 'cancelled', stages: [] };
   const chooseVersion = (id: string) => {
+    if(playback.player)playback.player.close();
     const showPlan = id === plan.data?.id;
     const target = showPlan ? plan.data!.assetVersionId : id;
     const version = [...versions, ...versionHistory.items, ...candidateHistory.items].find(item => item.id === target);
@@ -537,6 +546,10 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
   const displayedPlan = readonlyVersion ? viewedHistoricalPlan : plan.data;
   const binding: StudioBackendBinding = {
     guided,
+    playback: playback.player,
+    onReplay: playback.replay,
+    onWatch: activeRepair && playback.watch && activeRepair.inputVersionId===reviewInput?.id &&
+      activeRepair.status!=='CANCEL_REQUESTED' ? ()=>playback.watch?.(activeRepair.id) : undefined,
     referenceView: original && selectedVersion?.presetStage === 'JOINED' && isCurrentInput ? {
       showingOriginal: showOriginal,
       show: fit => {
@@ -553,6 +566,7 @@ export function LiveStudioPage({ assetId, project, session, notify, onBack, onAr
       !radialPairIsSaved(draft.parameters, context.data?.selectionContext.selections ?? [])
       ? '成对修复需要两个边界都已保存为待修复，请核对范围后重新规划。' : undefined,
     renderViewport: context => <ModelViewport file={file} patch={patch} category={displayedVersion && file ? modelDownloadCategory(displayedVersion, file) : 'WORKING'} viewportId={`studio-server-${assetId}`} referenceBounds={normalizedBounds}
+      renderLayer={context.renderLayer}
       emptyLabel={selectedVersion?.files.some(value => value.role === 'source' && value.format === 'zip') ? 'ZIP原始资源包不直接显示三维预览。请切换已发布的工作版本；分析失败时可在版本与资料中修正输入。' : selectedVersion?.status === 'ANALYZING' ? '正在建立并分析新工作输入，预览将在真实产物发布后显示。' : undefined}
       coordinateScale={(canonicalCoordinates || !!normalizedBounds) && file?.format === 'glb' ? 1000 : 1} upAxis={canonicalCoordinates ? 'Y' : displayedVersion?.sourceUpAxis ?? asset.data!.upAxis}
       boundary={!showOriginal && selectedVersion?.id === canonical?.id && focusedContext !== 'OBSERVED' ? focusedLoop : null} wireframe={wireframe} patchOnly={!!patch && patchOnly} patchOpacity={patchOpacity / 100} showPatch={!!patch}

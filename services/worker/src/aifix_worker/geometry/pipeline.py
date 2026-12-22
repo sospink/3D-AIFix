@@ -425,8 +425,8 @@ def analyze_file(raw: bytes, payload: dict, output_dir: Path) -> Output:
                    "analysis": analysis}, add_preview({"canonical": canonical, "preview": preview, "report": report}, "canonical", len(mesh.faces)))
 
 
-def repair_file(raw: bytes, payload: dict, output_dir: Path) -> Output:
-    output = _repair_candidate(raw, payload, output_dir)
+def repair_file(raw: bytes, payload: dict, output_dir: Path, *, progress=None) -> Output:
+    output = _repair_candidate(raw, payload, output_dir, progress=progress)
     from ..evaluation.geometry import frozen_quality, quality_checks
     quality = output.result["quality"]
     input_sha = hashlib.sha256(raw).hexdigest()
@@ -442,7 +442,7 @@ def repair_file(raw: bytes, payload: dict, output_dir: Path) -> Output:
     return output
 
 
-def _repair_candidate(raw: bytes, payload: dict, output_dir: Path) -> Output:
+def _repair_candidate(raw: bytes, payload: dict, output_dir: Path, *, progress=None) -> Output:
     start = time.monotonic()
     if payload.get("assumptionsConfirmed") is not True:
         raise ValueError("APPROVED_PLAN_REQUIRED")
@@ -454,7 +454,7 @@ def _repair_candidate(raw: bytes, payload: dict, output_dir: Path) -> Output:
     validate_repair_selection(payload, before)
     if payload.get("strategy") == multi_boundary.METHOD:
         from .preview_lod import add_preview
-        quality, files = multi_boundary.execute(mesh, before, payload, output_dir, _topology_summary, load_candidate_mesh, ALGORITHM_VERSION)
+        quality, files = multi_boundary.execute(mesh, before, payload, output_dir, _topology_summary, load_candidate_mesh, ALGORITHM_VERSION, progress=progress)
         files = add_preview(files, "candidate", quality["after"]["faceCount"])
         return Output({"kind": "MESH_REPAIR", "assetVersionId": payload["assetVersionId"], "quality": quality}, files)
 

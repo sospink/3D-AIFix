@@ -55,6 +55,7 @@ export interface SpatialViewport3DProps {
   /** Explicit actual geometry anchor; null disables demo semantic anchors. */
   anchorPoint?: [number, number, number] | null;
   onPreviewImage?: (dataUrl: string) => void;
+  renderLayer?: (renderer: THREE.WebGLRenderer) => React.ReactNode;
   boundingBoxMeasurement?: boolean;
 }
 
@@ -105,6 +106,7 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
   testId = 'spatial-viewport-3d',
   anchorPoint,
   onPreviewImage,
+  renderLayer,
   boundingBoxMeasurement = false,
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -112,6 +114,8 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
   homeCameraRef.current = homeCameraPose;
   const [webglError, setWebglError] = useState(false);
   const [firstFrame, setFirstFrame] = useState(false);
+  const layerActive = useRef(false);
+  layerActive.current = !!renderLayer && firstFrame;
 
   // Store latest props & callbacks in refs so scene never tears down on UI updates
   const callbacksRef = useRef({
@@ -162,6 +166,7 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
 
   // Internal imperative scene handles
   const sceneHandleRef = useRef<{
+    renderer: THREE.WebGLRenderer;
     scene: THREE.Scene;
     camera: THREE.PerspectiveCamera;
     controls: OrbitControls;
@@ -464,6 +469,10 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
           }
         }
 
+        if (layerActive.current) {
+          renderBusy = false;
+          return;
+        }
         renderer.render(scene, camera);
         if (!presented) {
           presented = true;
@@ -609,6 +618,7 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
     };
 
     sceneHandleRef.current = {
+      renderer,
       scene,
       camera,
       controls,
@@ -799,6 +809,19 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
     };
   }, [viewportId, presentation]);
 
+  // The process layer borrows this WebGL context. It must never become the
+  // version thumbnail, or move the inspection camera underneath it.
+  const hasLayer = !!renderLayer;
+  useEffect(() => {
+    const handle = sceneHandleRef.current;
+    if (!handle) return;
+    if (hasLayer) {
+      handle.controls.enabled = false;
+      return () => { handle.controls.enabled = true; };
+    }
+    handle.requestRender();
+  }, [hasLayer, viewportId, presentation]);
+
   // Swap 3D asset geometry cleanly without recreating WebGL context
   useEffect(() => {
     const h = sceneHandleRef.current;
@@ -869,6 +892,7 @@ export const SpatialViewport3D: React.FC<SpatialViewport3DProps> = ({
       data-wireframe={wireframe ? 'on' : 'off'}
       data-patch-only={patchOnly ? 'on' : 'off'}
       className={`absolute inset-0 w-full h-full overflow-hidden touch-none select-none ${firstFrame ? 'canvas-first-frame' : ''}`}
-    />{!firstFrame && <CanvasLoading label="正在渲染首帧" />}</>
+    />{!firstFrame && <CanvasLoading label="正在渲染首帧" />}
+    {firstFrame && sceneHandleRef.current && renderLayer?.(sceneHandleRef.current.renderer)}</>
   );
 };

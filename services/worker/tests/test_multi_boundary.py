@@ -68,7 +68,14 @@ def test_three_dimensional_infill_and_export(tmp_path, single, preserve, monkeyp
             "boundaryLoopIds": ["B001"] if preserve else fit["boundaryLoopIds"],
         },
     )
-    output = repair_file(src.read_bytes(), p, tmp_path / "candidate")
+    events = []
+    output = repair_file(src.read_bytes(), p, tmp_path / "candidate",
+                         progress=lambda step, count: events.append((step, count)))
+    repaired = 1 if single or preserve else 2
+    assert events == [
+        *(("PATCHING", i) for i in range(repaired + 1)),
+        ("CHECKING", repaired), ("EXPORTING", repaired), ("VERIFYING", repaired),
+    ]
     q = output.result["quality"]
     assert q["patchFaceCount"] == (1 if single or preserve else 2)
     assert q["multiBoundaryPatch"]["removedDegenerateFaceCount"] == (0 if single else 1)

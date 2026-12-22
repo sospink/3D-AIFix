@@ -65,6 +65,50 @@ class PresetIntegrationTest {
     }
 
     @Test
+    void onlyCurrentLeaseCanAdvanceTheApprovedRepairScope() {
+        scan("torso", "p", ScanPreset.TORSO);
+        var payload =
+                Values.encode(
+                        Map.of(
+                                "strategy",
+                                "multi_boundary_patch_v1",
+                                "parameters",
+                                Map.of("boundaryLoopIds", List.of("B001", "B003"))));
+        db.update(
+                "INSERT INTO task_runs(id,owner_username,project_id,asset_id,input_version_id,task_type,payload,status,created_at,updated_at) VALUES('repair','alice','p','torso','torso-work','REPAIR_MODEL',?,'QUEUED',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+                payload);
+        var job = tasks.claim("w", List.of("REPAIR_MODEL"));
+        String lease = job.get("leaseToken").toString();
+        tasks.recordRepairProgress("repair", lease, "PATCHING", 1);
+        tasks.recordRepairProgress("repair", lease, "PATCHING", 1);
+        var status = tasks.get("repair", "alice");
+        assertEquals("RUNNING", status.get("status"));
+        assertEquals(1, status.get("repairedLoops"));
+        assertEquals(2, status.get("repairLoopTotal"));
+        assertThrows(ResponseStatusException.class, () -> tasks.get("repair", "stranger"));
+        assertThrows(
+                ResponseStatusException.class,
+                () -> tasks.recordRepairProgress("repair", "bad", "PATCHING", 2));
+        assertThrows(
+                ResponseStatusException.class,
+                () -> tasks.recordRepairProgress("repair", lease, "PATCHING", 0));
+        assertThrows(
+                ResponseStatusException.class,
+                () -> tasks.recordRepairProgress("repair", lease, "PATCHING", 3));
+        assertThrows(
+                ResponseStatusException.class,
+                () -> tasks.recordRepairProgress("repair", lease, "CHECKING", 1));
+        tasks.recordRepairProgress("repair", lease, "EXPORTING", 2);
+        assertThrows(
+                ResponseStatusException.class,
+                () -> tasks.recordRepairProgress("repair", lease, "PATCHING", 2));
+        tasks.cancel("repair", "alice");
+        assertThrows(
+                ResponseStatusException.class,
+                () -> tasks.recordRepairProgress("repair", lease, "PUBLISHING", 2));
+    }
+
+    @Test
     void cloudSettingsStayReadOnlyEvenForAnAdministrator() throws Exception {
         mvc.perform(get("/api/v1/system/status"))
                 .andExpect(status().isOk())

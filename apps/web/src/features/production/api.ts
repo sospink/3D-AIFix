@@ -113,7 +113,7 @@ export const liveApi = {
   getPlan: (id: string) => request<RepairPlan>('/plans/' + id),
   approve: (id: string, parameters: Record<string, unknown>) => request<Job>('/plans/' + id + '/approve', json('POST', { assumptionsConfirmed: true, parameters })),
   jobs: (projectId: string, q = '', status = '', page = 1, size = 20) => request<PageResult<Job>>('/jobs' + query({ projectId, q, status, page, size })),
-  job: (id: string) => request<Job>('/jobs/' + id),
+  job: (id: string, signal?: AbortSignal) => request<Job>('/jobs/' + encodeURIComponent(id), {signal}),
   cancel: (id: string) => request<void>('/jobs/' + id + '/cancel', json('POST')),
   decision: (assetId: string, candidateVersionId: string, decision: 'ADOPT' | 'REJECT', note: string) => request('/assets/' + assetId + '/decisions', json('POST', { candidateVersionId, decision, note })),
   archives: (projectId: string, q = '', page = 1, size = 20, status = '') => request<PageResult<ArchiveRecord>>('/archives' + query({ projectId, q, page, size, status })),

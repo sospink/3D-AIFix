@@ -1,0 +1,206 @@
+.repair-view-fallback {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 13;
+}
+.live-viewport:has(.repair-playback) ~ .repair-view-fallback {
+  display: none;
+}
+.repair-playback {
+  --motion-accent: #e2e626;
+  --edge: clamp(18px, 3.1vw, 56px);
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  overflow: hidden;
+  isolation: isolate;
+  color: #fcfcfc;
+  background: linear-gradient(180deg, #0b0c1059, transparent 18%, transparent 74%, #08090de0);
+}
+.repair-playback__detail,
+.repair-playback__loading {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.repair-playback__loading {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  background: #141617cc;
+  pointer-events: auto;
+}
+.repair-playback header,
+.repair-playback__bar {
+  position: absolute;
+  inset-inline: var(--edge);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.repair-playback header {
+  top: clamp(14px, 3vh, 36px);
+  z-index: 1;
+}
+.repair-playback button,
+.repair-playback__status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 15px;
+  min-height: 38px;
+  font-size: 13px;
+  background: #1c1d21c9;
+  border: 1px solid #ffffff25;
+  border-radius: 999px;
+  backdrop-filter: blur(12px);
+  transition:
+    background 0.18s,
+    transform 0.18s;
+}
+.repair-playback button:hover {
+  background: #383a3e;
+}
+.repair-playback header .repair-playback__expand {
+  width: 40px;
+  padding: 0;
+}
+.live-viewport:fullscreen {
+  background: #101115;
+}
+.repair-playback button:focus-visible,
+.repair-playback input:focus-visible {
+  outline: 2px solid var(--motion-accent);
+  outline-offset: 3px;
+}
+.repair-playback button:active {
+  transform: scale(0.96);
+}
+.repair-playback svg {
+  width: 16px;
+  height: 16px;
+}
+.repair-playback__status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--motion-accent);
+}
+.repair-playback__caption {
+  position: absolute;
+  left: var(--edge);
+  bottom: clamp(88px, 13vh, 138px);
+  text-shadow: 0 2px 14px #000c;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .repair-playback__caption {
+    animation: repair-caption-in 0.37s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes repair-caption-in {
+    from {
+      opacity: 0;
+      transform: translateY(7px);
+    }
+  }
+}
+.repair-playback__caption small {
+  font:
+    12px/1.4 ui-monospace,
+    monospace;
+  letter-spacing: 0.06em;
+  color: var(--motion-accent);
+}
+.repair-playback__caption small span {
+  margin-left: 12px;
+  color: #d3d7db;
+}
+.repair-playback__caption h2 {
+  font-size: clamp(24px, 2.65vw, 50px);
+  font-weight: 500;
+  line-height: 1.25;
+  margin: 8px 0;
+}
+.repair-playback__caption p {
+  font-size: clamp(12px, 1vw, 16px);
+  color: #d4d4da;
+}
+.repair-playback__bar {
+  bottom: clamp(14px, 3vh, 40px);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.repair-playback__bar button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+}
+.repair-playback__bar em {
+  font-style: normal;
+  color: #babac0;
+}
+.repair-playback__track {
+  flex: 1;
+  position: relative;
+  display: grid;
+  align-items: center;
+}
+.repair-playback__track i {
+  position: absolute;
+  width: 2px;
+  height: 9px;
+  background: #fff9;
+  pointer-events: none;
+}
+.repair-playback__track input {
+  appearance: none;
+  width: 100%;
+  height: 3px;
+  margin: 15px 0;
+  cursor: pointer;
+  border-radius: 2px;
+  accent-color: var(--motion-accent);
+}
+.repair-playback__track input::-webkit-slider-thumb {
+  appearance: none;
+  background: var(--motion-accent);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+@media (max-width: 760px), (max-height: 640px) {
+  .repair-playback__caption {
+    bottom: 66px;
+  }
+  .repair-playback {
+    background: linear-gradient(180deg, #0b0c1059, transparent 18%, transparent 67%, #08090ded 95%);
+  }
+  .repair-playback__caption h2 {
+    margin: 2px 0;
+    font-size: 22px;
+  }
+  .repair-playback__bar em {
+    display: none;
+  }
+  .repair-playback header {
+    gap: 6px;
+  }
+  .repair-playback header button,
+  .repair-playback__status {
+    font-size: 12px;
+    min-height: 40px;
+    padding-inline: 12px;
+  }
+  .repair-playback__loading {
+    flex-direction: column;
+    text-align: center;
+    padding: 20px;
+  }
+}

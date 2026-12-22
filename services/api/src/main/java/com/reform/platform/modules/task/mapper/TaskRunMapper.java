@@ -20,6 +20,14 @@ public interface TaskRunMapper extends BaseMapper<TaskRunEntity> {
 
     List<Map<String, Object>> findTaskStatus(@Param("id") String id);
 
+    int updateRepairProgress(
+            @Param("id") String id,
+            @Param("token") String token,
+            @Param("stage") String stage,
+            @Param("repaired") int repaired,
+            @Param("total") int total,
+            @Param("now") Timestamp now);
+
     List<Map<String, Object>> findRepairTaskIds(@Param("planId") String planId);
 
     List<Map<String, Object>> findRepairTasks(@Param("planId") String planId);

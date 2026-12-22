@@ -12,6 +12,7 @@ import type { DownloadCategory } from '../../domain/downloadPolicy';
 import { useDownloadAccess } from '../projects/DownloadPolicyProvider';
 
 interface Props {
+  renderLayer?: React.ComponentProps<typeof SpatialViewport3D>['renderLayer'];
   regions?: { id: string; points: number[][]; color: string; active: boolean }[];
   onPickBoundary?: (id: string) => void;
   file: ModelFile | null; patch?: ModelFile | null; viewportId: string;
@@ -35,7 +36,7 @@ interface Props {
   onPreviewImage?: (dataUrl: string) => void;
 }
 /** Reuse the existing spatial lighting/camera while binding authorized server files seamlessly across version switches. */
-export function ModelViewport({ file, patch, category, patchCategory, viewportId, referenceBounds, boundary, regions, onPickBoundary, upAxis = 'Y', coordinateScale = 1, wireframe = false, patchOpacity = .8, patchOnly = false, showPatch = true, resetSignal, cameraPreset, camera, cameraSource, homeCamera, presentation, emptyLabel, onCamera, interactionMode = 'orbit', measureMode = false, onSelectRegion, onPickObservedPoint, onQuaternion, onAnchorProject, onPreviewImage }: Props) {
+export function ModelViewport({ file, patch, category, patchCategory, viewportId, referenceBounds, boundary, regions, onPickBoundary, upAxis = 'Y', coordinateScale = 1, wireframe = false, patchOpacity = .8, patchOnly = false, showPatch = true, resetSignal, cameraPreset, camera, cameraSource, homeCamera, presentation, emptyLabel, onCamera, interactionMode = 'orbit', measureMode = false, onSelectRegion, onPickObservedPoint, onQuaternion, onAnchorProject, onPreviewImage, renderLayer }: Props) {
   const access = useDownloadAccess();
   const blockedCategory = !access.allowed(category) ? category : patch && !access.allowed(patchCategory ?? category) ? patchCategory ?? category : null;
   const allowed = access.ready && !blockedCategory;
@@ -178,7 +179,7 @@ export function ModelViewport({ file, patch, category, patchCategory, viewportId
   if (error) return <div className="live-viewport"><div className="live-error-state"><Notice>{error}</Notice><button type="button" className="live-btn secondary" onClick={() => setRetry(n => n + 1)}>重新加载模型</button></div></div>;
   if (!assetKey || loadedSecurityScope !== securityScope) return <div className="live-viewport"><CanvasLoading label="正在准备模型" /></div>;
   return <div className="live-viewport">
-    <SpatialViewport3D assetId={assetKey} showPatch={showPatch} showBoundary={!!boundary || !!regions?.length} patchOpacity={patchOpacity} patchOnly={patchOnly} wireframe={wireframe} measureMode={measureMode} boundingBoxMeasurement anchorPoint={anchorPoint} selectedRegion={boundary ? 'R-01' : null} interactionMode={interactionMode} resetSignal={resetSignal} cameraPreset={cameraPreset} externalCameraPose={camera} homeCameraPose={homeCamera} presentation={presentation} cameraSyncSourceId={cameraSource} viewportId={viewportId} onCameraPoseChange={onCamera} onSelectRegion={onSelectRegion} onPickBoundary={onPickBoundary} onPickObservedPoint={onPickObservedPoint} onQuaternionChange={onQuaternion} onAnchorProject={onAnchorProject} onPreviewImage={onPreviewImage} />
+    <SpatialViewport3D assetId={assetKey} showPatch={showPatch} showBoundary={!!boundary || !!regions?.length} patchOpacity={patchOpacity} patchOnly={patchOnly} wireframe={wireframe} measureMode={measureMode} boundingBoxMeasurement anchorPoint={anchorPoint} selectedRegion={boundary ? 'R-01' : null} interactionMode={interactionMode} resetSignal={resetSignal} cameraPreset={cameraPreset} externalCameraPose={camera} homeCameraPose={homeCamera} presentation={presentation} cameraSyncSourceId={cameraSource} viewportId={viewportId} onCameraPoseChange={onCamera} onSelectRegion={onSelectRegion} onPickBoundary={onPickBoundary} onPickObservedPoint={onPickObservedPoint} onQuaternionChange={onQuaternion} onAnchorProject={onAnchorProject} onPreviewImage={onPreviewImage} renderLayer={renderLayer} />
     {switching && <CanvasLoading label="正在切换版本" />}
   </div>;
 }

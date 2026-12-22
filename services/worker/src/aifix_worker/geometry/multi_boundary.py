@@ -110,7 +110,7 @@ def _fill_one(clean, collar, offset, refine):
     return new, np.r_[used, np.arange(offset, offset + nv)][added]
 
 
-def build(mesh, before, payload):
+def build(mesh, before, payload, *, progress=None):
     params = payload.get("parameters")
     contract = before.get("multiBoundaryPatch", {})
     if (
@@ -139,6 +139,8 @@ def build(mesh, before, payload):
     current = clean
     pieces = []
     openings = {}
+    if progress:
+        progress("PATCHING", 0)
     for loop_id, loop in zip(ids, boundary_loops(clean), strict=True):
         from .patch_quality import local_patch_quality
 
@@ -180,6 +182,8 @@ def build(mesh, before, payload):
                 "localPatchQuality": verification,
             }
         )
+        if progress:
+            progress("PATCHING", len(pieces))
     candidate = current
     detail = {
         "closedBoundaryLoopIds": [i for i in ids if i in supplied],
@@ -256,14 +260,17 @@ def verify_patch_intersections(clean, candidate, per_loop):
     }
 
 
-def execute(mesh, before, payload, folder, summarize, load_mesh, version):
+def execute(mesh, before, payload, folder, summarize, load_mesh, version, *, progress=None):
     import json
     from .topology_cleanup import check_export
     from .quality import mesh_input_quality
     from .preview_lod import LOD_THRESHOLD, add_preview
     from ..model_limits import MAX_CANDIDATE_FACES, MAX_DENSE_VERTICES
 
-    clean, candidate, fit = build(mesh, before, payload)
+    clean, candidate, fit = build(mesh, before, payload, progress=progress)
+    count = len(fit["closedBoundaryLoopIds"])
+    if progress:
+        progress("CHECKING", count)
     added = len(candidate.faces) - len(clean.faces)
     if (
         len(candidate.faces) > MAX_CANDIDATE_FACES
@@ -289,6 +296,8 @@ def execute(mesh, before, payload, folder, summarize, load_mesh, version):
             np.r_[a.material_ids, np.full(added, a.material_ids[0])],
         )
     folder.mkdir(parents=True, exist_ok=True)
+    if progress:
+        progress("EXPORTING", count)
     files = {
         key: folder / name
         for key, name in [
@@ -304,6 +313,8 @@ def execute(mesh, before, payload, folder, summarize, load_mesh, version):
     else:
         candidate.write_obj(files["candidate"])
         candidate.write_glb(files["preview"], len(clean.faces))
+    if progress:
+        progress("VERIFYING", count)
     exported, _ = load_mesh(files["preview"].read_bytes(), "glb", "m", "Y")
     ext_topology = summarize(exported)
     if not _opening_topology(

@@ -7,6 +7,7 @@ import com.reform.platform.modules.task.service.TaskService;
 import com.reform.platform.modules.worker.dto.WorkerProtocol.Failure;
 import com.reform.platform.modules.worker.dto.WorkerProtocol.Hello;
 import com.reform.platform.modules.worker.dto.WorkerProtocol.Lease;
+import com.reform.platform.modules.worker.dto.WorkerProtocol.RepairProgress;
 import com.reform.platform.modules.worker.dto.WorkerProtocol.Result;
 import jakarta.validation.Valid;
 import java.util.Map;
@@ -56,6 +57,12 @@ public class WorkerController {
     @PostMapping("/tasks/{id}/complete")
     public Object complete(@PathVariable String id, @Valid @RequestBody Result input) {
         tasks.complete(id, input.leaseToken(), input.result());
+        return Api.data(Map.of("accepted", true));
+    }
+
+    @PostMapping("/tasks/{id}/progress")
+    public Object progress(@PathVariable String id, @Valid @RequestBody RepairProgress input) {
+        tasks.recordRepairProgress(id, input.leaseToken(), input.stage(), input.repairedLoops());
         return Api.data(Map.of("accepted", true));
     }
 

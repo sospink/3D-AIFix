@@ -57,6 +57,14 @@ class WorkerApi:
         self._post(f"/internal/worker/tasks/{task['id']}/heartbeat",
                    {"leaseToken": task["leaseToken"]})
 
+    def repair_progress(self, task, stage: str, repaired: int):
+        response = self.http.post(
+            f"/internal/worker/tasks/{task['id']}/progress",
+            json={"leaseToken": task["leaseToken"], "stage": stage, "repairedLoops": repaired},
+            timeout=.65,
+        )
+        response.raise_for_status()
+
     def complete(self, task, result):
         self._post(f"/internal/worker/tasks/{task['id']}/complete",
                    {"leaseToken": task["leaseToken"], "result": result})

@@ -2,6 +2,7 @@
 @import "./components/StudioSelect.css";
 @import "./components/CanvasLoading.css";
 @import "./components/Skeleton.css";
+@import "./features/studio/repairPlayback.css";
 @import "./kin-theme.css";
 
 @theme {

@@ -28,7 +28,7 @@
  AND EXISTS (SELECT 1 FROM asset_files f WHERE f.asset_id=v.asset_id AND f.version_id=v.id
     AND f.published=true AND f.file_role='source' AND f.format_name='glb' AND f.sha256=#{digest})
 </select>
-<sql id="taskFields">id,task_type,status,attempt,error_code,input_version_id,plan_id,created_at,updated_at</sql>
+<sql id="taskFields">id,task_type,status,attempt,error_code,input_version_id,plan_id,created_at,updated_at,repair_stage,repaired_loops,repair_loop_total</sql>
 <sql id="taskFilter">asset_id=#{asset} <if test="exclude != null and exclude != ''">AND id != #{exclude}</if></sql>
 <select id="taskCount" resultType="long">SELECT COUNT(*) FROM task_runs WHERE <include refid="taskFilter"/></select>
 <select id="tasks" resultType="map">SELECT <include refid="taskFields"/> FROM task_runs WHERE <include refid="taskFilter"/> ORDER BY created_at DESC,id DESC LIMIT #{limit} OFFSET #{offset}</select>
